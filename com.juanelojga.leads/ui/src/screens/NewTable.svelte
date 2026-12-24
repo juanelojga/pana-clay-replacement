@@ -67,16 +67,25 @@
     try {
       const { items } = await store.api.listRuns({ table_id: draft.tableId });
       // A rejected request never started. Another search can come from chat.
-      if (
-        !draft.startError &&
-        items.some((run) => run.kind === 'company_search' && run.total === Number(draft.maximum))
-      ) {
+      const match = items.some(
+        (run) =>
+          run.id > draft.previousRun &&
+          run.kind === 'company_search' &&
+          run.description === draft.description.trim() &&
+          run.total === Number(draft.maximum),
+      );
+      if (!draft.startError && match) {
         done(draft.tableId);
         return true;
       }
+      draft.previousRun = Math.max(draft.previousRun, ...items.map((run) => run.id));
       draft.checkRun = false;
-      if (draft.startError) {
-        fail('description', draft.startError);
+      if (draft.startError || items.some((run) => run.state === 'running')) {
+        fail(
+          'description',
+          draft.startError ||
+            'This table already has a run in progress. Stop it or wait for it to finish.',
+        );
         return true;
       }
       return false;

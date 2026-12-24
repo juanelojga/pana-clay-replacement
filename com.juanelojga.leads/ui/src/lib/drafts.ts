@@ -27,6 +27,7 @@ export const newDraft = () => ({
   result: null as ImportResult | null,
   checkRun: false,
   startError: '',
+  previousRun: 0,
 });
 export const columnDraft = () => ({ name: '', type: 'text' as DataType, choices: '' });
 export type Drafts = {

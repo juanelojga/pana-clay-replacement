@@ -34,7 +34,7 @@ Stop working immediately if stopped or finished. Report results with the count, 
 Start a run only when the person asks. Test on five first and ask before the rest. For “Find 50 hospital software companies in Texas and Mexico”, create the company table, search for five, show those five, then wait for approval. “Find the rest” or “Find 30 more” uses the same table and the remaining or new requested count. Do not repeat the test.
 
 - Event `company_search_started` takes `{table_id, description, max_rows: 5, try_treg: false, expected_cost: 0}` and returns run_id. Allow 1–100 per run. Follow the wake-up steps above immediately.
-- Query `list_runs` takes `{table_id}` and returns the 20 most recent runs. For “How is the run going?” report done, failed and left, including any interruption.
+- Query `list_runs` takes `{table_id}` and returns the 20 most recent runs, including the requested description for company searches. For “How is the run going?” report done, failed and left, including any interruption.
 - Event `run_stopped` takes `{id}` from `list_runs` for “Stop the run”. It returns left. Stop working on that run.
 - Event `run_resumed` takes `{id}` for “Resume the run” or “Finish the rest” on a stopped or stalled run. It returns left. Follow the wake-up steps.
 

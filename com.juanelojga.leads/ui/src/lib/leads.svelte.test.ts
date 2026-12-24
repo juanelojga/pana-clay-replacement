@@ -85,6 +85,7 @@ it('polls the active page only while visible and stops after completion', async 
     column_name: '',
     scope: 'search',
     kind: 'company_search' as const,
+    description: 'Hospital software',
     state: 'running' as const,
     done: 0,
     total: 2,

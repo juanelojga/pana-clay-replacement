@@ -602,6 +602,7 @@ class Searches(Research):
         self.assertEqual(self.query("pending_work"), {"ok": True, "items": []})
         self.notify.side_effect = OSError
         self.assertEqual(self.search(), {"ok": True, "run_id": 1})
+        self.assertEqual(self.runs()[0]["description"], "Hospital software")
         self.notify.assert_called_once_with(
             "Pana Leads has research waiting. Call the pending_work query of "
             "com.juanelojga.leads and work through it."

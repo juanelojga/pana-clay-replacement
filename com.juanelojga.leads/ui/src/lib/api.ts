@@ -13,6 +13,7 @@ export type RunSummary = {
 export type Run = RunSummary & {
   column_id: number | null;
   column_name: string;
+  description: string;
   scope: string;
   failed: number;
   left: number;

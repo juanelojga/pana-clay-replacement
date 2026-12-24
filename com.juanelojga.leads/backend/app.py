@@ -1444,6 +1444,7 @@ def list_runs() -> Result:
             "items": [
                 {
                     **{k: r[k] for k in dict(r) if k not in {"table_id", "activity", "request"}},
+                    "description": json.loads(r["request"]).get("description", ""),
                     "stalled": stalled(r),
                     "left": remaining(r),
                 }

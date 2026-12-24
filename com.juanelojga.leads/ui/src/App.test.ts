@@ -523,3 +523,27 @@ it('keeps the failed search when a different search from chat prevents retry', a
   expect((screen.getByLabelText('Maximum companies') as HTMLInputElement).value).toBe('7');
   expect((await api.listRuns({ table_id: 1 })).items).toHaveLength(1);
 }, 12000);
+
+it('keeps the search when the response is lost and chat got there first with another description', async () => {
+  const api = setup();
+  const send = api.companySearchStarted;
+  vi.spyOn(api, 'companySearchStarted').mockImplementationOnce(async (payload) => {
+    await send({ ...payload, description: 'Textile mills' });
+    throw new Error('disconnected');
+  });
+  render(App, { api });
+  await click('New table');
+  await fireEvent.click(await screen.findByLabelText('Find companies'));
+  await input('Table name', 'Trial');
+  await input('Companies to find', 'Metal workers');
+  await click('Find companies');
+  await click('Find 5 companies');
+  await screen.findByText(
+    'This table already has a run in progress. Stop it or wait for it to finish.',
+  );
+  expect((screen.getByLabelText('Companies to find') as HTMLInputElement).value).toBe(
+    'Metal workers',
+  );
+  expect((screen.getByLabelText('Maximum companies') as HTMLInputElement).value).toBe('5');
+  expect((await api.listRuns({ table_id: 1 })).items).toHaveLength(1);
+}, 12000);

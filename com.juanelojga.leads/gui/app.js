@@ -3933,7 +3933,8 @@ var ks = () => ({
 	dedupe: "",
 	result: null,
 	checkRun: !1,
-	startError: ""
+	startError: "",
+	previousRun: 0
 }), As = () => ({
 	name: "",
 	type: "text",
@@ -4531,8 +4532,8 @@ function cc(e, t) {
 	async function _() {
 		o.checkRun = !0;
 		try {
-			let { items: e } = await r().api.listRuns({ table_id: o.tableId });
-			return !o.startError && e.some((e) => e.kind === "company_search" && e.total === Number(o.maximum)) ? (m(o.tableId), !0) : (o.checkRun = !1, o.startError ? (h("description", o.startError), !0) : !1);
+			let { items: e } = await r().api.listRuns({ table_id: o.tableId }), t = e.some((e) => e.id > o.previousRun && e.kind === "company_search" && e.description === o.description.trim() && e.total === Number(o.maximum));
+			return !o.startError && t ? (m(o.tableId), !0) : (o.previousRun = Math.max(o.previousRun, ...e.map((e) => e.id)), o.checkRun = !1, o.startError || e.some((e) => e.state === "running") ? (h("description", o.startError || "This table already has a run in progress. Stop it or wait for it to finish."), !0) : !1);
 		} catch (e) {
 			return e instanceof os && e.message === "That table no longer exists." ? (o.tableId = 0, o.checkRun = !1, h("new-name", e.message)) : F(c, g), !0;
 		}
