@@ -213,7 +213,7 @@ A trick that already shipped with a schema made by `install.sh` has `user_versio
 
 ### Add a query or event
 
-With the Svelte template, run `npm run trick:add -- <folder> event|query <name> --field key:type`. It writes the manifest entry, a `@trick.handler` stub that reads each field with `trick.payload()` or `trick.param()`, a typed method in `ui/src/lib/api.ts`, a mock handler, a `SKILL.md` line and an integration test. Fill in each `TODO(trick:add)`; `npm run trick:check -- <folder>` fails while any file names a handler the manifest lacks, or the other way round. The whole flow: [Build a trick](build-a-trick.md#3-add-each-handler).
+With the Svelte template, run `npm run trick:add -- <folder> event|query <name> --field key:type`. For events, add `--notify who` to choose [who wakes](#who-an-event-wakes). It writes the manifest entry, a `@trick.handler` stub that reads each field with `trick.payload()` or `trick.param()`, a typed method in `ui/src/lib/api.ts`, a mock handler, a `SKILL.md` line and an integration test. Fill in each `TODO(trick:add)`; `npm run trick:check -- <folder>` fails while any file names a handler the manifest lacks, or the other way round. The whole flow: [Build a trick](build-a-trick.md#3-add-each-handler).
 
 ### Rust sketch
 

@@ -95,6 +95,7 @@ npm run trick:add -- com.you.todo query list_todos --returns object
 | Flag | Meaning |
 | --- | --- |
 | `--field key:type` | One per field. `type` is `string` (the default), `integer`, `number` or `boolean`. For a query it becomes a string param, converted in the handler with `trick.param(key, int)`. |
+| `--notify who` | Events only. Choose `self`, `owner`, `others`, `self_and_owner`, `targets` or `none` to set [who wakes](backend.md#who-an-event-wakes). Omit the flag to leave the key out. |
 | `--returns object\|array` | Queries only. It documents the reply; Pana does not enforce it. |
 | `--no-gui` | Skip `api.ts`, for handlers that only the agent calls. |
 
@@ -262,7 +263,7 @@ More: [testing §15](testing.md#15-common-mistakes) and the [pre-install checkli
 | Command | What it does |
 | --- | --- |
 | `npm run new-trick -- <id> "<Name>" [--description "..."] [--dir .] [--claude-launch]` | Scaffold from the template, then build. |
-| `npm run trick:add -- <f> event\|query <name> [--field k:type]… [--returns object\|array] [--no-gui]` | Add a handler to all six files. |
+| `npm run trick:add -- <f> event\|query <name> [--field k:type]… [--notify who] [--returns object\|array] [--no-gui]` | Add a handler to all six files. |
 | `npm run trick:add -- <f> component <id>…` | Add design components to `ui/vite.config.ts`. |
 | `npm run trick:remove -- <f> event\|query <name>` | Remove a handler from all six files, the inverse of `trick:add`; lists the uses to remove by hand. |
 | `npm run trick:check -- <f> [--strict] [--base <ref>]` | Manifest validation, handler names in sync, leftovers; warns when the branch changed `version`. |

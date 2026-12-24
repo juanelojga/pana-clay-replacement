@@ -14,7 +14,7 @@ npm run new-trick -- <id> "<Name>" --description "<one line: what it does for th
 
 1. Run once per event and per query:
    ```bash
-   npm run trick:add -- <id> event <name> --field key:type [--field ...]
+   npm run trick:add -- <id> event <name> --field key:type [--field ...] [--notify who]
    npm run trick:add -- <id> query <name> [--field key:type] [--returns object|array] [--no-gui]
    ```
    Use `--no-gui` for handlers that only the agent calls.
