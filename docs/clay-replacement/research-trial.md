@@ -30,7 +30,7 @@ The searches took 126.983 seconds of run time, or 207.508 seconds including appr
 
 We kept two borderline cases so the test would reflect the actual output. [Octadesk](https://www.octadesk.com/) describes its support channels in Portuguese. Pana checked its Brazilian location after saving the row. [Mercately](https://www.mercately.com/) emphasizes sales.
 
-The remaining 45 took 97.798 seconds. Pana saved batches of 8, 10, 10, 10 and 7 at 22:23:14, 22:23:39, 22:23:40, 22:23:59 and 22:24:15 UTC. All 45 were accepted, with no duplicates or rejections. Pana counted 359 page requests for research and 45 to recheck the saved links. Of the 20 failed requests, 13 were blocked, six could not connect and one returned a missing page.
+The remaining 45 took 97.798 seconds. Pana claimed work at 22:22:38, 22:23:14, 22:23:39, 22:23:40 and 22:23:59 UTC. It saved batches of 8, 10, 10, 10 and 7 at 22:23:14, 22:23:39, 22:23:40, 22:23:59 and 22:24:15 UTC. All 45 were accepted, with no duplicates or rejections. Pana counted 359 page requests for research and 45 to recheck the saved links. Of the 20 failed requests, 13 were blocked, six could not connect and one returned a missing page.
 
 Pana classified 19 of the additional companies as serving Latin America and 26 as serving the US. For 25 of these 45 the basis was an address or office. We counted 50 distinct domains on the screen. The location checks and request counts come from Pana’s report.
 
@@ -63,11 +63,11 @@ Pana returned 46 Yes answers and four Not found answers. The fit results were 44
 
 ## Delivery and session limits
 
-**Observed in chat.** In the [separate five-company test](https://github.com/juanelojga/pana-clay-replacement/issues/36#issuecomment-8048013218), Pana reported the full message arriving at 22:16:50 UTC while it was working. It reported the same message in the trial runs at 22:20:48 and 22:22:37 UTC. All three runs started from chat, so they establish delivery during active work.
+**Observed in chat.** In the [separate five-company test](https://github.com/juanelojga/pana-clay-replacement/issues/36#issuecomment-8048013218), Pana reported the full message arriving at 22:16:50 UTC while it was working. It reported the same message in the trial runs at 22:20:48 and 22:22:37 UTC. All three runs started from chat. This confirms that the busy session received the text. We saw no interruption of a turn and did not measure the delay before Pana acted on a queued message.
 
 > Pana Leads has research waiting. Call the pending_work query of com.juanelojga.leads and work through it.
 
-**Confirmed from the host code.** The [delivery and timeout rules](../backend.md) allow 15 minutes from session start. A wake during an active chat inherits its remaining time. A session may also stop after five minutes of silence on its first turn or two minutes on later turns. In-memory messages can be lost on restart. Save work before sending a wake and check pending work before claiming again.
+**Confirmed from the host code.** A message sent while the owner is chatting queues behind the current turn. The [delivery and timeout rules](../backend.md#5-how-the-gui-and-the-agent-call-it) allow 15 minutes from session start. A wake during an active chat inherits its remaining time. A session may also stop after five minutes of silence on its first turn or two minutes on later turns. In-memory messages can be lost on restart. Save work before sending a wake and check pending work before claiming again.
 
 ## Source checks by company
 
