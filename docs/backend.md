@@ -41,7 +41,7 @@ Nothing on this page has been run end to end yet. [Open questions](#open-questio
 
 | Field | Shape | Notes |
 | --- | --- | --- |
-| `events.<name>` | `{ "schema": { "<field>": "<type>" }, "handler": "<relative path>" }` | Every schema key is required; extra keys are ignored. [CODE] |
+| `events.<name>` | `{ "schema": { "<field>": "<type>" }, "handler": "<relative path>", "notify": "<who>" }` | Every schema key is required; extra keys are ignored. `notify` picks which Panas wake: see [Who an event wakes](#who-an-event-wakes). [CODE] |
 | `queries.<name>` | `{ "params": { ... }, "handler": "<relative path>", "returns": "object" \| "array" }` | `returns` is descriptive only, not enforced. [CODE] |
 | `app_support_dir` | string | Name of the data folder. Defaults to the trick id. [CODE] |
 | `links` | `{ "<param>": "what it is, from <query>" }` | Deep-link params the GUI reads. The validator fails if the GUI reads one not declared here. [DOC + CODE] |
@@ -78,10 +78,10 @@ Nothing on this page has been run end to end yet. [Open questions](#open-questio
 | **Event payload** | `TRICK_PAYLOAD_<KEY>` (key uppercased), **JSON-encoded**: a string keeps its quotes (`"hello"`), so parse it. [CODE] |
 | **Query params** | `TRICK_PARAM_<KEY>`, raw strings. Declare them `string` in the schema: an `integer` param likely fails validation ([testing](testing.md#4-test-handlers-through-the-server)). [CODE + INF] |
 | **Other env** | `TRICK_ID`, `TRICK_EVENT` or `TRICK_QUERY`, `TRICK_APP_SUPPORT` (data folder), `TRICK_CALLER_ROLE` (`owner` or `guest`). The full server environment is inherited too. [CODE] |
-| **Guests of a shared trick** | Also `TRICK_CALLER_ID`, `TRICK_CALLER_EMAIL`, `TRICK_CALLER_PERMISSION`, set by the server from a signed token, so the guest cannot fake them. Agent and GUI calls look the same. [CODE] |
+| **Guests of a shared trick** | Also `TRICK_CALLER_ID`, `TRICK_CALLER_EMAIL` and `TRICK_CALLER_PERMISSION` (`write` or `read`), set by the server from a signed token, so the guest cannot fake them. None of the three is set for the owner. Agent and GUI calls look the same: see [Pana or the screen](#pana-or-the-screen). [CODE] |
 | **Output** | Valid JSON on stdout and exit 0, returned verbatim with HTTP 200. Non-zero exit or invalid JSON gives HTTP 500 with a generic error; stderr goes to the server log only. [CODE] |
 | **Timeout** | 30 s, then the handler is killed and the caller gets 504. [CODE] |
-| **Size** | About 2 MiB for the whole environment; larger payloads get "payload too large". [CODE] |
+| **Size** | About 128 KB per payload field (Linux caps each environment variable; checked locally by Pana) and about 2 MiB for the whole environment (not tested). Larger payloads get a 413, "payload too large". Send big imports in chunks across several events. [CODE] |
 | **Permissions** | Every handler, `install.sh` and `uninstall.sh` must exist and be executable. [CODE] |
 
 Return `{"ok": true, ...}` / `{"ok": false, "error": "..."}`: the starter GUI checks `r.ok` and shows `r.error`.
@@ -275,6 +275,44 @@ Build the static binary on your laptop (`cargo build --release --target x86_64-u
 - **Waking the agent:** a handler can POST `{"msg": "..."}` (max 500 characters, 1 s debounce) to `/_api/notify`. [CODE]
 - **Shared tricks:** guests' calls (GUI or their Pana) run in the host's folder, against the host's data, with the `TRICK_CALLER_*` values above. Enforce per-guest limits yourself from `TRICK_CALLER_EMAIL` or `TRICK_CALLER_ID`. A revoked share fails with 410 on the next call. [CODE]
 
+### Who an event wakes
+
+Pana read this in the server code and the live SDK on Dec 24 2026. It fired no events to test it.
+
+| `notify` | Wakes |
+| --- | --- |
+| `self` | The Pana of the person who tapped. If their Pana fired the event, nobody wakes. The default behaves like `self`, at most once a minute per person and event. [CODE] |
+| `owner`, `others`, `self_and_owner` | As named. [CODE] |
+| `targets` | The emails the handler returns in a top-level `notify_targets` list, which the server strips from the reply. Whoever fired the event is always skipped. An empty or missing list wakes nobody. [CODE] |
+| `none` | Nobody. [CODE] |
+
+- **Without an accepted guest, events wake nobody**, `self` included. To wake the owner, call `/_api/notify`. [CODE]
+- A guest's `self` event wakes the guest's Pana, not the host's, at most 6 times a minute per share. [CODE; the central service between them was not read]
+- A `targets` wake reaches a guest's Pana at most once a minute per share and sender. Extra wakes are dropped, so always show the status in the GUI too. [CODE]
+- A woken Pana gets the event name, never the payload. Store the request and offer a query for it. [CODE]
+- `/_api/notify` called on the host wakes only the owner's Pana and needs no token. [CODE]
+- To wake one guest from a background process, fire one of the trick's own events locally with `targets`. No installed trick does this yet, so test it first. [INF from CODE]
+
+### Pana or the screen
+
+Pana read this in the server code, the live SDK and shipped tricks on Dec 24 2026. It fired no events to test it.
+
+- **A handler cannot tell Pana's call from a tap in the GUI.** The SDK sends an `X-Trick-Interface: gui` header, and the server assumes the agent without it. The server uses the header for usage stats and to decide who to wake, and never passes it to the handler. Any caller can set it, so it would prove nothing anyway. [CODE]
+- **The manifest cannot reserve an event for a person.** An event call uses only `handler`, `schema` and `notify`. Any other field is ignored. [CODE]
+- **Owner calls:** the GUI sends the owner's session token and the agent calls locally with none. Both arrive as `TRICK_CALLER_ROLE=owner`, with no ID, email or permission. [CODE]
+- **Guest calls:** the GUI and the guest's Pana both use a guest token for the same share, so their `TRICK_CALLER_*` values should match. [CODE on the host and guest side; the central service that issues the token was not read]
+- **A `read` guest cannot fire events.** The event gets a 403 before the handler runs, and queries still work. The server checks the current share on every call. Every share a Pana creates today is `write`. [CODE; no real read-only share was tried]
+- **To keep an action for a person, use a convention. It is not a lock.**
+  - Tell Pana in `SKILL.md` never to fire the event. The browser access trick does this for three events. [CODE]
+  - Or use two steps, as Routines does: the first call changes nothing and returns `needs_confirmation`, Pana asks in chat, then sends the event again with a `confirmed` field. The handler cannot check that the person said yes. [CODE; the flow was not run]
+  - Either way, record who did it and when, and offer an undo.
+
+### Work longer than 30 seconds
+
+- A process a handler starts keeps running after the reply if it is detached and its output is redirected. Otherwise the call can hang until the 30 s limit. [CODE]
+- A server restart stops it, detached or not. Save progress as it goes, and resume or mark stale jobs. [CODE; not tested]
+- There is no documented way for a trick to list the people it is shared with. Record `TRICK_CALLER_EMAIL` when a guest first calls; it is empty for the owner. [CODE]
+
 ## 6. Secrets, scheduling, network, sandbox
 
 | Topic | What is true |
@@ -386,4 +424,4 @@ Confirm these on a real Pana before building on them:
 2. ~~Host CPU architecture and libc, and which runtimes are installed.~~ Answered for staging in [What is on the host](#what-is-on-the-host). Still open: the `node` version, and whether other Pana instances match staging.
 3. The GUI SDK internals (`trick.v3.js`): confirm the query/event URL mapping and the shape of the returned object.
 4. OS-level network and sandbox limits were not tested.
-5. Whether a guest's event also wakes the host's Pana (token cost on the host).
+5. ~~Whether a guest's event also wakes the host's Pana.~~ It depends on `notify`: see [Who an event wakes](#who-an-event-wakes). Still open: what happens when `notify_targets` names someone who is not a guest.

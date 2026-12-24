@@ -4,7 +4,7 @@
 
 A domain can appear only once. For example, `WWW.Atlas.Example` and `atlas.example` identify the same company. Enter a hostname such as `atlas.example`, without a protocol or path.
 
-Imports, enrichment, contact verification and outreach are outside this first version. See the [initial investigation](docs/clay-replacement/initial-investigation.md) and [draft product requirements](docs/clay-replacement/clay-prd-v2-treg.md).
+Imports, enrichment, contact verification and outreach are outside this first version. See the [initial investigation](docs/clay-replacement/initial-investigation.md) and [product requirements](docs/clay-replacement/prd.md), agreed from the [original draft](docs/clay-replacement/clay-prd-v2-treg.md).
 
 ## Setup
 
