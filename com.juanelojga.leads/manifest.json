@@ -1,7 +1,7 @@
 {
   "id": "com.juanelojga.leads",
   "name": "Pana Leads",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "icon": "hugeicons:table",
   "entrypoint": "gui/index.html",
   "app_support_dir": "com.juanelojga.leads",
