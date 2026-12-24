@@ -229,7 +229,7 @@ npm run trick:verify -- com.you.todo     # trick:check --strict, lint, rebuild, 
 
 ## 10. Release
 
-1. **Leave `version` alone.** When a merge into `release/next` or `main` changes `gui/`, `backend/`, `scripts/`, `SKILL.md`, `install.sh`, `uninstall.sh` or anything in `manifest.json` besides `version`, [`.github/workflows/bump.yml`](../.github/workflows/bump.yml) bumps that trick's patch version and commits it. After a merge into `main` it also merges `main` back into `release/next`. For a minor or major version, run `npm run trick:bump -- com.you.todo minor` in a PR of its own.
+1. **Leave `version` alone.** When a merge into `release/next` changes `gui/`, `backend/`, `scripts/`, `SKILL.md`, `install.sh`, `uninstall.sh` or anything in `manifest.json` besides `version`, [`.github/workflows/bump.yml`](../.github/workflows/bump.yml) bumps that trick's patch version in a PR it opens and merges itself. For a minor or major version, run `npm run trick:bump -- com.you.todo minor` in a PR of its own.
 2. **Commit `ui/` and `gui/` together.** Pana serves only `gui/`, and Backstage runs no build.
 3. **Push a branch and open a PR against `release/next`.** CI runs `npm run check` and `trick:verify` and `trick:test` for every trick.
 4. **Backstage installs by branch**:

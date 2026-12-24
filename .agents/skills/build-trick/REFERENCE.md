@@ -88,7 +88,7 @@ Then preview the built trick with the real handlers:
 ## Ship
 
 1. Create a branch from `release/next` (never commit to `main` or `release/next` directly).
-2. Commit `ui/` and `gui/` together on that branch (`implement` does this). Push and open the PR only when Juan asks. Leave `version` in `manifest.json` alone: `.github/workflows/bump.yml` bumps it when the PR merges into `release/next`, and again on release to `main`.
+2. Commit `ui/` and `gui/` together on that branch (`implement` does this). Push and open the PR only when Juan asks. Leave `version` in `manifest.json` alone: `.github/workflows/bump.yml` bumps it when the PR merges into `release/next`.
 3. Open the PR against `release/next`, with the body the `pr` skill shapes.
 4. Tell Juan:
    - Backstage installs the branch on the Preview channel as `<id>.beta`.

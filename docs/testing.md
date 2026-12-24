@@ -197,7 +197,7 @@ Send debug output to stderr (`echo "debug" >&2`, `print(..., file=sys.stderr)`):
 
 Only tricks with a `gui/` get a tile. [DOC]
 
-**Versions.** `version` is required by both validators. Backstage records `from_version` and `to_version` from it, so every change that ships needs a new one. In this repo [`.github/workflows/bump.yml`](../.github/workflows/bump.yml) bumps the patch version of each trick a merge into `release/next` or `main` changed, so PRs leave it alone. [CODE + INF]
+**Versions.** `version` is required by both validators. Backstage records `from_version` and `to_version` from it, so every change that ships needs a new one. In this repo [`.github/workflows/bump.yml`](../.github/workflows/bump.yml) bumps the patch version of each trick a merge into `release/next` changed, so PRs leave it alone. [CODE + INF]
 
 **The SDK.** `/sdk/trick.v3.js` is a short-lived (5 minute) redirect to a content-fingerprinted URL. Keep the `{{CP_BASE_URL}}/sdk/trick.v3.js` import exactly as written; never hard-code a control-plane URL or version, and never copy the SDK into the trick. [CODE]
 
@@ -480,7 +480,9 @@ This repo's workflow is [`.github/workflows/check.yml`](../.github/workflows/che
 
 The checkout uses `fetch-depth: 0` so `trick:check` can warn when a branch changed a trick's `version` since it left `origin/release/next`.
 
-[`.github/workflows/bump.yml`](../.github/workflows/bump.yml) runs after every push to `release/next` and `main`. It runs `trick:bump -- --changed-since <the commit before the push>`, which bumps the patch version of each trick whose shipped files or manifest changed, and commits the result. After a push to `main` it then merges `main` back into `release/next`, so both branches share the version history and the next release PR does not conflict.
+[`.github/workflows/bump.yml`](../.github/workflows/bump.yml) runs after every push to `release/next`. It runs `trick:bump -- --changed-since <the commit before the push>`, which bumps the patch version of each trick whose shipped files or manifest changed, and squash-merges the result through a PR of its own, because the rulesets block direct pushes. `main` gets those versions from the release PR, so merge a release only after the bump has landed.
+
+[`.github/workflows/release-gate.yml`](../.github/workflows/release-gate.yml) fails any PR into `main` that does not come from `release/next`. A bump that lands while a release PR is open does not start it, because GitHub starts no workflow for changes made with `GITHUB_TOKEN`. If the `only-release-next` check stays pending, close and reopen the release PR.
 
 Pin the versions to the host's, so a test never passes in CI on a feature the host lacks. Keep end-to-end tests out of CI unless you also run a static server and the mock in the job; the host-side run against `.beta` is the one that matters. [INF]
 

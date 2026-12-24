@@ -37,8 +37,8 @@ npm run trick:verify -- com.you.todo    # before every commit
 - **Render data as text in Svelte, never with `{@html}`.** Copy design-system markup from `docs/components/<id>.md` and keep every `role`, `aria-*` and `data-*` attribute.
 - **Query params arrive as strings.** Declare them `string` in the manifest and convert them with `trick.param(key, int)`.
 - **Some docs are generated: never edit them by hand.** `docs/README.md`, `docs/components/`, `docs/templates/` and `docs/tokens.md` come from `scripts/generate-docs.mjs` (run `npm run docs`). All the other `docs/*.md` files are written by hand.
-- **Branches.** Open every PR against `release/next`. `main` changes only through a release PR from `release/next`. Backstage installs `main` on Production, `release/next` on Development and any other branch on Preview.
-- **PRs never touch a trick's `version`.** `.github/workflows/bump.yml` bumps the patch version of every trick a merge into `release/next` or `main` changed, then merges `main` back into `release/next`.
+- **Branches.** Open every PR against `release/next`. Squash and merge it. `main` changes only through a release PR from `release/next`, merged with a merge commit. GitHub rulesets enforce this. Backstage installs `main` on Production, `release/next` on Development and any other branch on Preview.
+- **PRs never touch a trick's `version`.** `.github/workflows/bump.yml` bumps the patch version of every trick a merge into `release/next` changed, through a PR it opens and merges itself. Wait for that PR before merging a release into `main`.
 - **Missing platform facts.** When the docs don't cover the SDK, Backstage, the host or the validator, follow [ask-pana](.agents/skills/ask-pana/SKILL.md) to verify the facts.
 
 ## Agent skills
