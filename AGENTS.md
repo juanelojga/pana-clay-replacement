@@ -1,6 +1,6 @@
 # pana-clay-replacement
 
-A **Pana trick** meant to replace Clay. The trick itself is not designed or scaffolded yet: this repo currently holds the base it will be built on, copied from [pana-system-design](https://github.com/juanelojga/pana-system-design).
+[Pana Leads](com.juanelojga.leads/) is the Clay replacement trick. Its first version manages a searchable company list. Run `npm run setup` in each new checkout or worktree. Use the Pana Design System as a component reference. Keep Design Showcase in its own repository.
 
 The base is docs and tooling for building **Pana tricks**: apps that run inside Pana, the personal AI agent. Each trick is a folder holding:
 

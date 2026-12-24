@@ -7,7 +7,7 @@ Everything on this page is in this repo: the template in [`templates/svelte-tric
 ## 1. Make a trick
 
 ```bash
-npm install
+npm run setup
 npm run new-trick -- com.you.mytrick "My trick"
 ```
 

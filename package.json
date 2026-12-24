@@ -12,6 +12,7 @@
     }
   },
   "scripts": {
+    "setup": "git submodule update --init --recursive && npm ci",
     "shots": "node scripts/capture-screenshots.mjs",
     "docs": "node scripts/generate-docs.mjs",
     "all": "npm run shots && npm run docs",

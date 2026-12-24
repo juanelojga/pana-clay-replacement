@@ -59,3 +59,11 @@ The GitHub issue that describes one **Trick**, or one change to it, after a gril
 
 **Ticket**:
 One vertical slice of a **Spec**: a GitHub sub-issue that usually delivers one **Handler** end to end.
+
+### Pana Leads
+
+**Company**
+An organization on the prospect list, identified by its **Company domain**. Different companies can share a display name.
+
+**Company domain**
+The website hostname a person supplies for a **Company**. Capitalization, a leading `www.` and a final dot make no difference. Other subdomains stay distinct.

@@ -1,0 +1,23 @@
+{
+  "id": "com.juanelojga.leads",
+  "name": "Pana Leads",
+  "version": "0.1.0",
+  "icon": "hugeicons:table",
+  "entrypoint": "gui/index.html",
+  "app_support_dir": "com.juanelojga.leads",
+  "events": {
+    "company_added": {
+      "schema": { "name": "string", "domain": "string" },
+      "handler": "scripts/run.sh"
+    },
+    "company_removed": { "schema": { "id": "integer" }, "handler": "scripts/run.sh" }
+  },
+  "queries": {
+    "overview": { "params": {}, "handler": "scripts/run.sh", "returns": "object" },
+    "list_companies": {
+      "params": { "search": "string", "before": "string" },
+      "handler": "scripts/run.sh",
+      "returns": "object"
+    }
+  }
+}
