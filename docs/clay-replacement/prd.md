@@ -4,7 +4,7 @@
 
 Pana Leads (`com.juanelojga.leads`) turns a description of who you want to reach into a list of qualified people with work emails, approved by a person. Pana does the research. [treg](https://treg.to/) is the only paid data provider: it checks emails and fills gaps Pana leaves.
 
-This replaces the earlier draft, which git keeps. Terms follow the [glossary](../../GLOSSARY.md). The [initial investigation](initial-investigation.md) has the cost comparisons and market research behind it.
+This is the agreed version. The [original draft](clay-prd-v2-treg.md) stays for reference; where they differ, this page wins. Terms follow the [glossary](../../GLOSSARY.md). The [initial investigation](initial-investigation.md) has the cost comparisons and market research behind it.
 
 ## 1. Problem and goal
 

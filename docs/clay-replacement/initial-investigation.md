@@ -2,7 +2,7 @@
 
 **Initial investigation · 23 December 2026**
 
-[Original research notes](initial-investigation.txt) · [Agreed PRD](prd.md), which replaces the draft discussed on this page
+[Original research notes](initial-investigation.txt) · [Draft PRD](clay-prd-v2-treg.md) §§ 4, 6, 10–11 · [Agreed PRD](prd.md)
 
 **Can Pana find the right person at enough companies to make a list useful?** That is the first question to test. A verifier can check an address once we have a candidate. It cannot tell us whether we picked the right employer, found the right buyer or missed a better contact.
 
