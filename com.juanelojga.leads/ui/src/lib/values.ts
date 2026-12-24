@@ -1,5 +1,7 @@
-import type { Column, Cell, DataType } from './api';
-export const types: Record<DataType, string> = {
+import type { Column, Cell, ColumnType } from './api';
+export const types: Record<ColumnType, string> = {
+  ai: 'AI',
+  fit_score: 'Fit score',
   text: 'Text',
   number: 'Number',
   link: 'Link',
@@ -10,14 +12,27 @@ export const types: Record<DataType, string> = {
 };
 export const options = (values: string[]) => values.map((value) => ({ value, label: value }));
 export const typeOptions = Object.entries(types).map(([value, label]) => ({ value, label }));
-export const kind = (column: Column) =>
-  column.builtin === 'domain' ? 'text' : column.type === 'link' ? 'url' : column.type;
+export const isResearch = (type: ColumnType) => type === 'ai' || type === 'fit_score';
+export const isData = (c: Column) => !isResearch(c.type);
+export function kind(column: Column) {
+  if (column.type === 'ai') return column.settings.answer === 'number' ? 'number' : 'textarea';
+  if (column.type === 'fit_score' || column.builtin === 'domain') return 'text';
+  return column.type === 'link' ? 'url' : column.type;
+}
+export const conditions = ['is', 'is_not', 'is_empty', 'is_not_empty', 'greater_than', 'less_than'];
+export const operators = (keys: string[]) =>
+  keys.map((value) => ({ value, label: value.replaceAll('_', ' ') }));
 export function fieldOptions(c: Column) {
-  if (c.type === 'choice')
-    return [{ label: 'Empty', value: '' }, ...options(c.settings.choices ?? [])];
+  const empty = { label: 'Empty', value: '' };
+  if (c.type === 'fit_score') return [empty, ...options(['Fit', 'Maybe', 'No fit'])];
+  if (c.settings.answer === 'yes_no') return [empty, ...options(['Yes', 'No'])];
+  if (c.type === 'choice' || c.settings.answer === 'choice')
+    return [empty, ...options(c.settings.choices ?? [])];
   return undefined;
 }
 export function hint(c: Column) {
+  if (isResearch(c.type))
+    return 'Runs skip values changed by hand. Clear this value to include it again.';
   if (c.builtin === 'domain') return 'Enter a domain like example.com.';
   if (c.type === 'date') return 'Use YYYY-MM-DD.';
   if (c.type === 'link') return 'Use a domain or an HTTP or HTTPS link.';
@@ -29,7 +44,7 @@ export function dateLabel(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : dates.format(date);
 }
-export function display(c: Cell | undefined, type?: DataType) {
+export function display(c: Cell | undefined, type?: ColumnType) {
   if (type === 'checkbox' && c?.value) return c.value === 'true' ? 'True' : 'False';
   return c?.value ?? '';
 }

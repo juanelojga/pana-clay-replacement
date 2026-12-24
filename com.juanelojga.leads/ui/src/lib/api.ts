@@ -12,6 +12,9 @@ export type RunSummary = {
 };
 export type Run = RunSummary & {
   column_id: number | null;
+  row_ids?: number[];
+  resume_revision?: string;
+  start_revision?: string;
   column_name: string;
   description: string;
   scope: string;
@@ -30,12 +33,14 @@ export type Summary = LeadTable & {
   last_run: (RunSummary & { at: string }) | null;
 };
 export type DataType = 'text' | 'number' | 'link' | 'email' | 'date' | 'choice' | 'checkbox';
+export type Answer = 'text' | 'number' | 'yes_no' | 'choice';
+export type ColumnType = DataType | 'ai' | 'fit_score';
 export type Column = {
   id: number;
   name: string;
-  type: DataType;
-  settings: { choices?: string[] };
-  only_run_if: '';
+  type: ColumnType;
+  settings: { question?: string; answer?: Answer; choices?: string[]; ideal_customer?: string };
+  only_run_if: '' | Filter;
   builtin: 'name' | 'domain' | '';
   draft: boolean;
   hidden: boolean;
@@ -81,6 +86,16 @@ export type ImportPreviewReply = Result & {
   suggested: Mapping[];
 };
 export type ListRunsReply = Result & { items: Run[] };
+
+export type RunScope = 'test' | 'selected' | 'all';
+export type RunInput = { column_id: number; scope: RunScope; row_ids: string; redo: boolean };
+export type RunPreviewReply = Result & {
+  reviewed_rows: string;
+  rows: number;
+  skipped: Counts;
+  max_cost: number;
+  budget_left: number | null;
+};
 
 // pana:types (npm run trick:add inserts reply types above this line)
 
@@ -149,8 +164,36 @@ export function createApi(trick: TrickSdk) {
     listRuns: (input: { table_id: number }) => call(trick.query<ListRunsReply>('list_runs', input)),
     runStopped: (input: { id: number }) =>
       call(trick.sendEvent<Result & { left: number }>('run_stopped', input)),
-    runResumed: (input: { id: number }) =>
-      call(trick.sendEvent<Result & { left: number }>('run_resumed', input)),
+    runResumed: async ({ id, review }: { id: number; review?: Run }) => {
+      // The shipped run_resumed event only takes a numeric id. For a column the
+      // existing run_started fields also carry the approval back to the same queue.
+      if (review?.kind === 'column') {
+        const result = await call(
+          trick.sendEvent<Result & { run_id: number; rows: number }>('run_started', {
+            column_id: review.column_id,
+            scope: review.scope,
+            row_ids: JSON.stringify({ resume: id, revision: review.resume_revision }),
+            redo: false,
+            expected_rows: review.left,
+            expected_cost: 0,
+          }),
+        );
+        return { ok: true, left: result.rows };
+      }
+      return call(trick.sendEvent<Result & { left: number }>('run_resumed', { id }));
+    },
+    columnSaved: (input: { id: number }) => call(trick.sendEvent<Result>('column_saved', input)),
+    runPreview: (input: RunInput) =>
+      call(
+        trick.query<RunPreviewReply>('run_preview', {
+          ...input,
+          row_ids: JSON.stringify({ ids: JSON.parse(input.row_ids) as number[] }),
+        }),
+      ),
+    runStarted: (input: RunInput & { expected_rows: number; expected_cost: number }) =>
+      call(trick.sendEvent<Result & { run_id: number; rows: number }>('run_started', input)),
+    tableDuplicated: (input: { id: number; name: string }) =>
+      call(trick.sendEvent<Result & { id: number }>('table_duplicated', input)),
     // pana:api (npm run trick:add inserts methods above this line)
   };
 }

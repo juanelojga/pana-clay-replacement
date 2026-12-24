@@ -3,10 +3,15 @@
   import type { Run } from '../lib/api';
   let { store, run }: { store: Leads; run: Run } = $props();
   const resumable = $derived(run.stalled || run.state === 'stopped');
-  const percent = $derived(Math.round(((run.done + run.failed) / Math.max(1, run.total)) * 100));
+  const processed = $derived(run.done + run.failed);
+  const percent = $derived(Math.round((processed / Math.max(1, run.total)) * 100));
   const title = $derived(run.column_name || 'Company search');
+  const destination = $derived(store.columns.find((c) => c.id === run.column_id)?.name);
+  const renamed = $derived(
+    destination && destination !== title ? ' (now named “' + destination + '”)' : '',
+  );
   let problem = $state('');
-  const identity = $derived(title + ' #' + run.id + ' · ' + run.scope);
+  const identity = $derived(title + renamed + ' #' + run.id + ' · ' + run.scope);
   const runKey = () =>
     JSON.stringify([
       store.route.table,
@@ -15,6 +20,8 @@
       run.state,
       run.left,
       run.stalled,
+      run.description,
+      run.resume_revision,
     ]);
   async function change(resume: boolean) {
     if (store.busy) return;
@@ -31,7 +38,9 @@
             store.table?.name +
             '” has ' +
             left +
-            ' left. Pana will research those rows using your allowance. No treg cost.',
+            ' left. Original request “' +
+            run.description +
+            '”. Pana will research those rows using your allowance. No treg cost.',
           'Resume ' + left,
           false,
         ))
@@ -49,10 +58,10 @@
           !store.runs.some((r) => r.id === id) ||
           runKey() !== expected
         ) {
-          store.notice = 'The run changed. Check its progress before resuming.';
+          problem = 'The run changed. Check its progress before resuming.';
           return;
         }
-        await store.api.runResumed({ id });
+        await store.api.runResumed({ id, review: run });
       } else await store.api.runStopped({ id });
     } catch (error) {
       problem = message(error, "Couldn't update the run. Check its progress and try again.");
@@ -66,8 +75,8 @@
 <section class="progress">
   <div class="pana-progress-bar" style:--pana-progress="{percent}%">
     <div class="pana-progress-bar__header">
-      <span class="pana-progress-bar__label" id="progress-{run.id}">{identity}</span>
-      <span class="pana-progress-bar__value" aria-hidden="true">{run.done} / {run.total}</span>
+      <span class="pana-progress-bar__label" id="progress-{run.id}" tabindex="-1">{identity}</span>
+      <span class="pana-progress-bar__value" aria-hidden="true">{processed} / {run.total}</span>
     </div>
     <div class="pana-progress-bar__track-box">
       <div
@@ -76,27 +85,30 @@
         aria-labelledby="progress-{run.id}"
         aria-valuemin="0"
         aria-valuemax={run.total}
-        aria-valuenow={run.done + run.failed}
+        aria-valuenow={processed}
       >
         <div class="pana-progress-bar__fill"></div>
       </div>
     </div>
   </div>
   <div class="heading">
-    <span class="secondary" role="status" aria-live="polite" aria-atomic="true">
-      {run.stalled
-        ? 'Interrupted'
-        : run.state === 'stopped'
-          ? 'Stopped'
-          : run.state === 'finished'
-            ? 'Finished'
-            : 'Running'} · {run.done} of {run.total} done{run.failed
-        ? ', ' + run.failed + ' failed'
-        : ''} · {labelCount(run.left)} left
-    </span>
+    <div class="secondary" role="status" aria-live="polite" aria-atomic="true">
+      <p>
+        {run.stalled
+          ? 'Interrupted'
+          : run.state === 'stopped'
+            ? 'Stopped'
+            : run.state === 'finished'
+              ? 'Finished'
+              : 'Running'} · {run.done} of {run.total} done{run.failed
+          ? ', ' + run.failed + ' failed'
+          : ''} · {labelCount(run.left)} left
+      </p>
+    </div>
     <div class="toolbar">
       {#if run.state === 'running'}
         <button
+          type="button"
           class="pana-button pana-button--secondary pana-button--sm"
           disabled={!!store.busy}
           aria-busy={store.busy === 'stop'}
@@ -107,6 +119,7 @@
       {/if}
       {#if resumable}
         <button
+          type="button"
           class="pana-button pana-button--secondary pana-button--sm"
           disabled={!!store.problem ||
             !!store.busy ||

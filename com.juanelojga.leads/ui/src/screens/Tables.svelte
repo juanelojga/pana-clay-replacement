@@ -7,6 +7,9 @@
   import Icon from '../lib/Icon.svelte';
   let { store }: { store: Leads } = $props();
   let editing = $state<Summary | null>(null);
+  let duplicate = $state(false);
+  let key = $state('');
+  const title = $derived(duplicate ? 'Duplicate table' : 'Rename table');
   let dialog: HTMLDialogElement;
   let problem = $state('');
   const drafts = $derived(store.drafts.names);
@@ -40,7 +43,9 @@
     }
     problem = '';
     editing = table;
-    drafts[id] ??= name;
+    duplicate = action === 'Duplicate';
+    key = action + '-' + id;
+    drafts[key] ??= duplicate ? '' : name;
     await tick();
     dialog.showModal();
     focus('rename');
@@ -49,15 +54,22 @@
     e.preventDefault();
     if (store.busy || !editing) return;
     const id = editing.id;
-    store.busy = 'rename';
+    const name = drafts[key];
+    store.busy = duplicate ? 'duplicate' : 'rename';
     problem = '';
     try {
-      await store.api.tableRenamed({ id, name: drafts[id] });
-      delete drafts[id];
+      if (duplicate) await store.api.tableDuplicated({ id, name });
+      else await store.api.tableRenamed({ id, name });
+      delete drafts[key];
       dialog.close();
       await store.refresh();
     } catch (err) {
-      problem = message(err, "Couldn't save the name. Try again.");
+      problem = message(
+        err,
+        duplicate
+          ? "Couldn't duplicate the table. Check your tables before retrying."
+          : "Couldn't save the name. Try again.",
+      );
     } finally {
       store.busy = '';
       await tick();
@@ -151,14 +163,18 @@
   <form class="pana-dialog__form" onsubmit={save}>
     <div class="pana-dialog__header">
       <div class="pana-dialog__titles">
-        <h2 class="pana-dialog__title" id="name-title" tabindex="-1">Rename table</h2>
+        <h2 class="pana-dialog__title" id="name-title" tabindex="-1">{title}</h2>
       </div>
     </div>
-    <div class="pana-dialog__content">
-      {#if editing}<Field
+    <div class="pana-dialog__content stack">
+      {#if editing}
+        {#if duplicate}<p class="secondary">
+            Copy “{editing.name}” with its rows and answers. Runs stay in the original table.
+          </p>{/if}
+        <Field
           id="rename"
-          label="Table name"
-          bind:value={drafts[editing.id]}
+          label={duplicate ? 'New table name' : 'Table name'}
+          bind:value={drafts[key]}
           error={problem}
           disabled={!!store.busy}
         />{/if}
@@ -176,7 +192,7 @@
         disabled={!!store.busy}
         aria-busy={!!store.busy}
       >
-        {store.busy ? 'Saving…' : 'Rename table'}
+        {store.busy ? (duplicate ? 'Duplicating…' : 'Saving…') : title}
       </button>
     </div>
   </form>

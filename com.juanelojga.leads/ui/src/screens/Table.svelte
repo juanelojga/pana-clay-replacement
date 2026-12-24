@@ -5,6 +5,7 @@
   import { focus, pana } from '../lib/design';
   import Progress from './Progress.svelte';
   import Filters from './Filters.svelte';
+  import RunSetup from './RunSetup.svelte';
   import Columns from './Columns.svelte';
   import Icon from '../lib/Icon.svelte';
   let { store }: { store: Leads } = $props();
@@ -13,6 +14,11 @@
   const page = $derived(store.page);
   const visible = $derived(store.columns.filter((c) => !c.hidden && !c.draft));
   const name = $derived(store.columns.find((c) => c.builtin === 'name')!);
+  const mobileResults = $derived(
+    visible.filter(
+      (c) => c.type === 'fit_score' || (c.type === 'ai' && c.id === store.runs[0]?.column_id),
+    ),
+  );
   const domain = $derived(store.columns.find((c) => c.builtin === 'domain'));
   const totalPages = $derived(Math.ceil(page.matching / 100));
   const current = $derived(Math.floor(v.offset / 100) + 1);
@@ -129,7 +135,24 @@
 {/each}
 <div class="stack">
   {#if page.total || hasFilters}<Filters {store} />{/if}
-  <Columns {store} />
+  <div class="tools">
+    <button
+      type="button"
+      id="run-toggle"
+      class="pana-button pana-button--secondary pana-button--sm"
+      aria-expanded={v.runOpen && !store.running}
+      aria-controls={v.runOpen && !store.running ? 'run-setup' : undefined}
+      disabled={!!store.busy || !!store.running}
+      onclick={() => {
+        v.runOpen = !v.runOpen;
+        if (v.runOpen) v.columnsOpen = false;
+      }}
+    >
+      Run <Icon name="arrow-down-01" />
+    </button>
+    {#if v.runOpen && !store.running}<RunSetup {store} />{/if}
+    <Columns {store} />
+  </div>
   {#if v.selected.length}
     <div class="toolbar">
       <span role="status">{v.selected.length} selected on this page</span>
@@ -261,16 +284,25 @@
           <li class="pana-list__item">
             <span class="pana-list__start">{@render checkbox(row)}</span>
             <button
+              type="button"
               class="record"
               id="row-{row.id}"
               aria-label="Open {rowName(row)}"
+              aria-describedby="row-details-{row.id}"
               onclick={() => store.open({ screen: 'row', table: table.id, row: row.id })}
             >
               <span class="pana-list__content">
                 <span class="pana-list__title">{rowName(row)}</span>
-                {#if domain}<span class="pana-list__description">
-                    {row.cells[domain.id]?.value}
-                  </span>{/if}
+                <span class="mobile-details" id="row-details-{row.id}">
+                  {#if domain}<span class="pana-list__description">
+                      {row.cells[domain.id]?.value}
+                    </span>{/if}
+                  {#each mobileResults as result (result.id)}
+                    <span class="pana-list__description">
+                      {result.name} · {@render value(row.cells[result.id], result)}
+                    </span>
+                  {/each}
+                </span>
               </span>
               <Icon name="arrow-right-01" />
             </button>

@@ -4,6 +4,8 @@
   let { decision }: { decision: Decision } = $props();
   let dialog: HTMLDialogElement;
   let cancel: HTMLButtonElement;
+  let details: HTMLDivElement;
+  let scrollable = $state(false);
   let settled = false;
   function finish(ok = false) {
     if (settled) return;
@@ -15,7 +17,15 @@
     const opener = document.activeElement;
     dialog.showModal();
     cancel.focus();
+    // On short screens the whole explanation, including long titles, must be reachable.
+    const resize = () => {
+      scrollable = details.scrollHeight > details.clientHeight;
+    };
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resize);
+    observer?.observe(details);
+    resize();
     return () => {
+      observer?.disconnect();
       finish();
       const target =
         opener instanceof HTMLElement &&
@@ -40,12 +50,21 @@
   onclose={() => finish()}
 >
   <form method="dialog" class="pana-dialog__form" onsubmit={(e) => e.preventDefault()}>
-    <div class="pana-dialog__header">
-      <div class="pana-dialog__titles">
-        <h2 id="decision-title" class="pana-dialog__title">{decision.title}</h2>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (the scroll area needs keyboard access when it overflows) -->
+    <div
+      class="decision-text"
+      role="region"
+      aria-label="Confirmation details"
+      bind:this={details}
+      tabindex={scrollable ? 0 : undefined}
+    >
+      <div class="pana-dialog__header">
+        <div class="pana-dialog__titles">
+          <h2 id="decision-title" class="pana-dialog__title">{decision.title}</h2>
+        </div>
       </div>
+      <div class="pana-dialog__content"><span id="decision-text">{decision.detail}</span></div>
     </div>
-    <div class="pana-dialog__content"><span id="decision-text">{decision.detail}</span></div>
     <div class="pana-dialog__footer">
       <!-- svelte-ignore a11y_autofocus -->
       <button

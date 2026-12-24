@@ -30,6 +30,7 @@ const handlers: { query: Record<string, Handler>; event: Record<string, Handler>
     import_preview: (invoke, input) => invoke('import_preview', input),
     pending_work: (invoke, input) => invoke('pending_work', input),
     list_runs: (invoke, input) => invoke('list_runs', input),
+    run_preview: (invoke, input) => invoke('run_preview', input),
     // pana:mock-query (npm run trick:add inserts query handlers above this line)
   },
   event: {
@@ -52,6 +53,10 @@ const handlers: { query: Record<string, Handler>; event: Record<string, Handler>
     companies_found: (invoke, input) => invoke('companies_found', input),
     run_stopped: (invoke, input) => invoke('run_stopped', input),
     run_resumed: (invoke, input) => invoke('run_resumed', input),
+    column_saved: (invoke, input) => invoke('column_saved', input),
+    run_started: (invoke, input) => invoke('run_started', input),
+    answers_saved: (invoke, input) => invoke('answers_saved', input),
+    table_duplicated: (invoke, input) => invoke('table_duplicated', input),
     // pana:mock-event (npm run trick:add inserts event handlers above this line)
   },
 };
