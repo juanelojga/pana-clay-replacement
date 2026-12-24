@@ -1,0 +1,82 @@
+<script lang="ts">
+  import { message, type Leads } from '../lib/leads.svelte';
+  import type { Column } from '../lib/api';
+  import Icon from '../lib/Icon.svelte';
+  let { store }: { store: Leads } = $props();
+  let problem = $state('');
+  const saved = $derived(store.columns.filter((c) => !c.draft));
+  async function update(c: Column, step: number) {
+    if (store.busy || c.position + step < 1 || c.position + step > saved.length) return;
+    problem = '';
+    store.busy = 'move';
+    try {
+      if (step) await store.api.columnMoved({ id: c.id, position: c.position + step });
+      else await store.api.columnHidden({ id: c.id, hidden: !c.hidden });
+      await store.refresh();
+    } catch (error) {
+      problem = message(error, "Couldn't update this column. Try again.");
+    } finally {
+      store.busy = '';
+    }
+  }
+</script>
+
+<details class="panel" bind:open={store.view.columnsOpen}>
+  <summary id="columns" class="pana-button pana-button--secondary pana-button--sm">
+    Columns <Icon name="arrow-down-01" />
+  </summary>
+  <div class="column-list">
+    {#if problem}<p role="alert">{problem}</p>{/if}
+    <ul class="pana-list pana-list--divided pana-list--wrap" role="list" aria-label="Columns">
+      {#each store.columns as col (col.id)}
+        <li class="pana-list__item">
+          <span class="pana-list__content">
+            <span class="pana-list__title">{col.name}</span>
+            <span class="pana-list__description">
+              {col.draft ? 'Draft' : col.hidden ? 'Hidden' : 'Visible'}
+            </span>
+          </span>
+          <span class="pana-list__end">
+            {#if !col.builtin}
+              <button
+                id="edit-column-{col.id}"
+                class="pana-button pana-button--ghost pana-button--sm"
+                aria-label="Edit {col.name}"
+                onclick={() =>
+                  store.open({ screen: 'column', table: store.route.table, column: col.id })}
+              >
+                Edit
+              </button>
+            {/if}
+            {#if !col.draft}
+              <button
+                class="pana-button pana-button--ghost pana-button--sm"
+                aria-label="{col.hidden ? 'Show' : 'Hide'} {col.name}"
+                aria-disabled={!!store.busy}
+                onclick={() => update(col, 0)}
+              >
+                {col.hidden ? 'Show' : 'Hide'}
+              </button>
+              <button
+                class="pana-button pana-button--ghost pana-icon-button"
+                aria-label="Move {col.name} earlier"
+                aria-disabled={col.position === 1 || !!store.busy}
+                onclick={() => update(col, -1)}
+              >
+                <Icon name="arrow-up-01" />
+              </button>
+              <button
+                class="pana-button pana-button--ghost pana-icon-button"
+                aria-label="Move {col.name} later"
+                aria-disabled={col.position === saved.length || !!store.busy}
+                onclick={() => update(col, 1)}
+              >
+                <Icon name="arrow-down-01" />
+              </button>
+            {/if}
+          </span>
+        </li>
+      {/each}
+    </ul>
+  </div>
+</details>

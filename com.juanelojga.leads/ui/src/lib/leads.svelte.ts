@@ -1,0 +1,377 @@
+import { SvelteMap, SvelteURLSearchParams } from 'svelte/reactivity';
+import { tick } from 'svelte';
+import {
+  HandlerError,
+  type Api,
+  type Column,
+  type Filter,
+  type LeadTable,
+  type ListRowsReply,
+  type RowDetail,
+  type Run,
+  type Summary,
+} from './api';
+import type { Drafts } from './drafts';
+
+export type Route = {
+  screen: 'tables' | 'new' | 'table' | 'column' | 'row' | 'add';
+  table?: number;
+  column?: number;
+  row?: number;
+  rowOffset?: number;
+  deep?: boolean;
+};
+interface Position {
+  focus: string;
+  top: number;
+  gridTop: number;
+  gridLeft: number;
+}
+type Entry = { leads: Route; position?: Position };
+export const freshView = () => ({
+  search: '',
+  filters: [] as Filter[],
+  sort: '',
+  direction: 'asc',
+  offset: 0,
+  columnsOpen: false,
+  selected: [] as number[],
+});
+const home: Route = { screen: 'tables' };
+const emptyPage = (): ListRowsReply => ({ ok: true, items: [], matching: 0, total: 0 });
+export const message = (err: unknown, fallback: string) =>
+  err instanceof HandlerError ? err.message : fallback;
+export const labelCount = (n: number, noun = 'row') =>
+  n.toLocaleString() + ' ' + noun + (n === 1 ? '' : 's');
+export const stateText = {
+  queued: 'Queued',
+  working: 'Working',
+  failed: 'Failed',
+  not_found: 'Not found',
+  empty: 'Empty',
+  done: 'Done',
+};
+
+export type Decision = {
+  title: string;
+  detail: string;
+  action: string;
+  destructive: boolean;
+  resolve: (ok: boolean) => void;
+};
+export class Leads {
+  decision = $state.raw<Decision | null>(null);
+  confirm(title: string, detail: string, action: string, destructive = true): Promise<boolean> {
+    if (this.decision || this.busy || document.querySelector('dialog[open]'))
+      return Promise.resolve(false);
+    return new Promise((resolve) => {
+      this.decision = {
+        title,
+        detail,
+        action,
+        destructive,
+        resolve: (ok) => {
+          this.decision = null;
+          resolve(ok);
+        },
+      };
+    });
+  }
+  readonly api: Api;
+  route = $state<Route>(home);
+  ready = $state(false);
+  problem = $state('');
+  notice = $state('');
+  busy = $state('');
+  changing = $state(false);
+  tables = $state.raw<Summary[]>([]);
+  table = $state.raw<LeadTable | null>(null);
+  columns = $state.raw<Column[]>([]);
+  page = $state.raw<ListRowsReply>(emptyPage());
+  row = $state.raw<RowDetail | null>(null);
+  runs = $state.raw<Run[]>([]);
+  running = $derived(this.runs.find((r) => r.state === 'running'));
+  view = $state(freshView());
+  drafts = $state<Drafts>({ filters: {}, create: {}, columns: {}, rows: {}, edits: {}, names: {} });
+  #wanted = 0;
+  #load: Promise<void> | null = null;
+  #scroll: Position | undefined;
+  #arrive = true;
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  #keys = new SvelteMap<string, string>();
+  constructor(api: Api) {
+    this.api = api;
+  }
+
+  #changed(name: string, value: unknown) {
+    const key = JSON.stringify(value);
+    if (this.#keys.get(name) === key) return false;
+    this.#keys.set(name, key);
+    return true;
+  }
+  #save() {
+    const grid = document.getElementById('grid');
+    const position = {
+      top: window.scrollY,
+      gridTop: grid?.scrollTop ?? 0,
+      gridLeft: grid?.scrollLeft ?? 0,
+      focus: document.activeElement?.id ?? '',
+    };
+    history.replaceState({ leads: $state.snapshot(this.route), position }, '');
+  }
+  attachImport(id: number) {
+    this.route.table = id;
+    history.replaceState({ leads: $state.snapshot(this.route) }, '');
+  }
+  async open(route: Route, replace = false) {
+    if (!replace) this.#save();
+    history[replace ? 'replaceState' : 'pushState']({ leads: $state.snapshot(route) }, '');
+    return this.#go(route);
+  }
+  #go(route: Route, position?: Position) {
+    clearTimeout(this.#timer);
+    if (route.table !== this.route.table) {
+      this.view = freshView();
+      this.table = null;
+      this.columns = [];
+      this.runs = [];
+      this.page = emptyPage();
+      this.#keys.clear();
+    }
+    this.decision?.resolve(false);
+    this.route = route;
+    this.problem = '';
+    this.notice = '';
+    this.ready = false;
+    this.changing = false;
+    this.#scroll = position;
+    this.#arrive = true;
+    return this.refresh();
+  }
+  back(fallback: Route) {
+    const nav = window.navigation;
+    if (nav?.canGoBack) nav.back();
+    else void this.open(fallback, true);
+  }
+  #rows(
+    table_id: number,
+    offset: number | `row:${number}`,
+    filters = this.view.filters,
+    sort = this.view.sort,
+  ) {
+    return this.api.listRows({
+      table_id,
+      search: this.view.search,
+      filters: JSON.stringify(filters),
+      sort,
+      direction: this.view.direction,
+      offset,
+    });
+  }
+  async stepRow(step: -1 | 1) {
+    const route = this.route;
+    if (!route.row || !route.table || this.busy) return;
+    const index = this.page.items.findIndex((r) => r.id === route.row);
+    if (index === -1) return;
+    this.busy = 'step';
+    try {
+      const v = this.view;
+      let offset = route.rowOffset ?? v.offset;
+      let next = this.page.items[index + step];
+      if (!next) {
+        offset += step * 100;
+        const page = await this.#rows(route.table, offset);
+        next = page.items[step === 1 ? 0 : page.items.length - 1];
+      }
+      if (this.route !== route) return;
+      this.busy = '';
+      if (next) await this.open({ ...route, row: next.id, rowOffset: offset }, true);
+      else await this.refresh();
+    } catch (error) {
+      this.problem = message(error, "Couldn't load the row. Try again.");
+    } finally {
+      this.busy = '';
+    }
+  }
+  async #restore() {
+    if (!this.#arrive) return;
+    await tick();
+    const pos = this.#scroll;
+    this.#arrive = false;
+    const grid = document.getElementById('grid');
+    if (grid) {
+      grid.scrollTop = pos?.gridTop ?? 0;
+      grid.scrollLeft = pos?.gridLeft ?? 0;
+    }
+    if (window.scrollY || pos?.top) window.scrollTo(0, pos?.top ?? 0);
+    const target =
+      (pos?.focus && document.getElementById(pos.focus)) ||
+      document.querySelector<HTMLElement>('#screen-heading, h1, [role=alert]');
+    target?.focus({ preventScroll: true });
+  }
+  async #loadTable(route: Route, poll: boolean, generation: number) {
+    let id = route.table;
+    const detail = route.row ? (await this.api.getRow({ id: route.row })).row : null;
+    if (generation !== this.#wanted) return;
+    if (detail && !id) {
+      id = detail.table_id;
+      this.route = { ...route, table: id };
+      history.replaceState({ leads: $state.snapshot(this.route) }, '');
+    }
+    if (!id) return;
+    const table_id = id;
+    const meta = poll && this.table ? null : await this.api.getTable({ id });
+    if (generation !== this.#wanted) return;
+    const columns = meta?.columns ?? this.columns;
+    if (route.screen === 'new' || route.screen === 'add') {
+      if (meta && this.#changed('table', meta.table)) this.table = meta.table;
+      if (meta && this.#changed('columns', columns)) this.columns = columns;
+      return;
+    }
+    const v = this.view;
+    const filters = v.filters.filter((f) => columns.some((c) => c.id === f.column_id));
+    const sort = columns.some((c) => String(c.id) === v.sort) ? v.sort : '';
+    const runs = (await this.api.listRuns({ table_id })).items;
+    if (generation !== this.#wanted) return;
+    let page = await this.#rows(table_id, route.row ? `row:${route.row}` : v.offset, filters, sort);
+    if (generation !== this.#wanted) return;
+    if (route.row) {
+      this.route.rowOffset = page.offset ?? v.offset;
+    } else if (v.offset && v.offset >= page.matching) {
+      v.offset = Math.max(0, Math.floor((page.matching - 1) / 100) * 100);
+      page = await this.#rows(table_id, v.offset, filters, sort);
+      if (generation !== this.#wanted) return;
+    }
+    if (filters.length !== v.filters.length || sort !== v.sort) {
+      v.filters = filters;
+      v.sort = sort;
+      v.selected = [];
+    }
+    if (meta && this.#changed('table', meta.table)) this.table = meta.table;
+    if (meta && this.#changed('columns', columns)) this.columns = columns;
+    if (detail && this.#changed('row', detail)) this.row = detail;
+    if (this.#changed('runs', runs)) this.runs = runs;
+    if (this.#changed('page', page)) this.page = page;
+    if (route.screen === 'table' && v.selected.length) {
+      const selected = v.selected.filter((id) => page.items.some((r) => r.id === id));
+      if (selected.length !== v.selected.length) v.selected = selected;
+    }
+    if (route.column && !columns.some((c) => c.id === route.column))
+      throw new HandlerError('That column no longer exists.');
+  }
+  async #read(generation: number, poll: boolean) {
+    const route = this.route;
+    try {
+      if (route.screen === 'tables') {
+        const data = await this.api.listTables();
+        if (generation === this.#wanted && this.#changed('tables', data.items))
+          this.tables = data.items;
+      } else if (route.table || route.row) await this.#loadTable(route, poll, generation);
+      if (generation !== this.#wanted) return;
+      this.ready = true;
+      this.changing = false;
+      this.problem = '';
+    } catch (error) {
+      if (generation !== this.#wanted) return;
+      if (error instanceof HandlerError && error.message.endsWith('no longer exists.')) {
+        const fallback: Route =
+          !route.deep && route.table && !error.message.includes('table')
+            ? { screen: 'table', table: route.table }
+            : home;
+        void this.open(fallback, true);
+        this.notice = error.message;
+        return;
+      }
+      this.problem = message(
+        error,
+        this.changing
+          ? "Couldn't load these results. Try again or clear your filters."
+          : this.ready
+            ? "Couldn't refresh. Showing the last results."
+            : "Couldn't load this view. Check your connection.",
+      );
+    }
+    if (generation === this.#wanted) await this.#restore();
+  }
+  refresh = (poll = false): Promise<void> => {
+    this.#wanted++;
+    if (!this.#load) this.#load = this.#drain(poll);
+    return this.#load;
+  };
+  async #drain(poll: boolean) {
+    try {
+      let generation;
+      do {
+        generation = this.#wanted;
+        await this.#read(generation, poll);
+        poll = false;
+      } while (generation !== this.#wanted);
+    } finally {
+      this.#load = null;
+    }
+  }
+  changeView(update: Partial<ReturnType<typeof freshView>>, delay = 0) {
+    this.changing = true;
+    Object.assign(this.view, { offset: 0, selected: [] }, update);
+    clearTimeout(this.#timer);
+    if (delay) {
+      this.#wanted++;
+      this.#timer = setTimeout(() => void this.refresh(), delay);
+    } else void this.refresh();
+  }
+  watch() {
+    history.scrollRestoration = 'manual';
+    const entry = history.state as Entry | null;
+    const params = new SvelteURLSearchParams(location.search);
+    const row = params.get('row'),
+      table = params.get('table');
+    if (entry?.leads) void this.#go(entry.leads, entry.position);
+    else {
+      history.replaceState({ leads: home }, '');
+      if (row || table) {
+        const id = Number(row || table);
+        if (Number.isSafeInteger(id) && id > 0)
+          void this.open(
+            row ? { screen: 'row', row: id, deep: true } : { screen: 'table', table: id },
+          );
+        else {
+          this.notice = 'This link is no longer available.';
+          void this.refresh();
+        }
+      } else void this.refresh();
+    }
+    const pop = (event: PopStateEvent) => {
+      void this.#go(event.state?.leads ?? home, event.state?.position);
+    };
+    const visible = () => {
+      if (!document.hidden) void this.refresh();
+    };
+    const changed = (e: MessageEvent) => {
+      if (
+        e.source === window.parent &&
+        e.data?.type === 'mano-trick-data-changed' &&
+        e.data.trick_id === this.api.trickId
+      )
+        visible();
+    };
+    const timer = setInterval(() => {
+      if (
+        !document.hidden &&
+        !this.#load &&
+        this.running &&
+        ['table', 'column', 'row'].includes(this.route.screen)
+      )
+        void this.refresh(true);
+    }, 5000);
+    window.addEventListener('popstate', pop);
+    window.addEventListener('message', changed);
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      clearInterval(timer);
+      clearTimeout(this.#timer);
+      window.removeEventListener('popstate', pop);
+      window.removeEventListener('message', changed);
+      document.removeEventListener('visibilitychange', visible);
+    };
+  }
+}

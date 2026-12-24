@@ -1,0 +1,183 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import { type Summary } from '../lib/api';
+  import { labelCount, message, type Leads } from '../lib/leads.svelte';
+  import { actionMenu, focus, formDialog } from '../lib/design';
+  import Field from '../lib/Field.svelte';
+  import Icon from '../lib/Icon.svelte';
+  let { store }: { store: Leads } = $props();
+  let editing = $state<Summary | null>(null);
+  let dialog: HTMLDialogElement;
+  let problem = $state('');
+  const drafts = $derived(store.drafts.names);
+  async function select(table: Summary, action: string) {
+    if (store.busy) return;
+    const { name, id, rows } = table;
+    focus('actions-' + id);
+    if (action === 'Delete') {
+      if (
+        !(await store.confirm(
+          'Delete “' + name + '”?',
+          'This removes ' + labelCount(rows) + ', all columns and any runs. This cannot be undone.',
+          'Delete table',
+        ))
+      )
+        return;
+      store.busy = 'delete';
+      try {
+        const latest = await store.api.getTable({ id });
+        if (latest.table.rows !== rows || latest.table.name !== name) {
+          store.notice = 'The table changed. Review it before deleting.';
+        } else await store.api.tableRemoved({ id });
+        await store.refresh();
+        focus();
+      } catch (error) {
+        store.notice = message(error, "Couldn't delete the table. Try again.");
+      } finally {
+        store.busy = '';
+      }
+      return;
+    }
+    problem = '';
+    editing = table;
+    drafts[id] ??= name;
+    await tick();
+    dialog.showModal();
+    focus('rename');
+  }
+  async function save(e: SubmitEvent) {
+    e.preventDefault();
+    if (store.busy || !editing) return;
+    const id = editing.id;
+    store.busy = 'rename';
+    problem = '';
+    try {
+      await store.api.tableRenamed({ id, name: drafts[id] });
+      delete drafts[id];
+      dialog.close();
+      await store.refresh();
+    } catch (err) {
+      problem = message(err, "Couldn't save the name. Try again.");
+    } finally {
+      store.busy = '';
+      await tick();
+      if (problem) focus('rename');
+    }
+  }
+</script>
+
+<div class="heading">
+  <h1 tabindex="-1" id="screen-heading">Tables</h1>
+  <button
+    class="pana-button pana-button--primary"
+    id="new-table"
+    onclick={() => store.open({ screen: 'new' })}
+  >
+    <Icon name="add-01" />New table
+  </button>
+</div>
+{#if !store.tables.length}
+  <div class="pana-empty-state" role="status">
+    <div class="pana-empty-state__icon" aria-hidden="true">
+      <Icon name="table" class="pana-icon pana-icon--lg pana-icon--secondary" />
+    </div>
+    <div class="pana-empty-state__text">
+      <h2 class="pana-empty-state__title">No tables yet</h2>
+      <p class="pana-empty-state__description">
+        Create a table to collect and research companies, or bring a CSV.
+      </p>
+      <p class="pana-empty-state__description">
+        Ask Pana: Find 50 hospital software companies in Texas
+      </p>
+    </div>
+  </div>
+{:else}
+  <ul class="pana-list pana-list--divided pana-list--wrap" role="list" aria-label="Tables">
+    {#each store.tables as table (table.id)}
+      {@const run = table.last_run}
+      <li class="pana-list__item">
+        <button
+          class="record"
+          id="table-{table.id}"
+          onclick={() => store.open({ screen: 'table', table: table.id })}
+        >
+          <span class="pana-list__start">
+            <span class="pana-avatar pana-avatar--rounded" aria-hidden="true">
+              <span class="pana-avatar__initials">
+                {Array.from(table.name).slice(0, 2).join('').toUpperCase()}
+              </span>
+            </span>
+          </span>
+          <span class="pana-list__content">
+            <span class="pana-list__title">{table.name}</span>
+            <span class="pana-list__description">
+              {table.kind === 'companies' ? 'Companies' : 'People'} · {labelCount(table.rows)} · {labelCount(
+                table.columns,
+                'column',
+              )}
+            </span>
+            {#if run}<span class="pana-list__description">
+                {run.kind === 'company_search' ? 'Search' : 'Research'}
+                {run.state} · {run.done} of {run.total}
+              </span>{/if}
+          </span>
+        </button>
+        <span class="pana-list__end">
+          <button
+            class="pana-button pana-button--ghost pana-icon-button"
+            id="actions-{table.id}"
+            aria-label="Actions for {table.name}"
+            data-pana-menu-align="end"
+            use:actionMenu={(value) => select(table, value)}
+          >
+            <Icon name="more-horizontal" />
+          </button>
+        </span>
+      </li>
+    {/each}
+  </ul>
+{/if}
+<dialog
+  use:formDialog
+  bind:this={dialog}
+  class="pana-dialog"
+  data-purpose="form"
+  aria-labelledby="name-title"
+  onclose={() => {
+    if (editing) focus('actions-' + editing.id);
+    editing = null;
+  }}
+>
+  <form class="pana-dialog__form" onsubmit={save}>
+    <div class="pana-dialog__header">
+      <div class="pana-dialog__titles">
+        <h2 class="pana-dialog__title" id="name-title" tabindex="-1">Rename table</h2>
+      </div>
+    </div>
+    <div class="pana-dialog__content">
+      {#if editing}<Field
+          id="rename"
+          label="Table name"
+          bind:value={drafts[editing.id]}
+          error={problem}
+          disabled={!!store.busy}
+        />{/if}
+    </div>
+    <div class="pana-dialog__footer">
+      <button
+        type="button"
+        class="pana-button pana-button--secondary"
+        onclick={() => dialog.close()}
+      >
+        Cancel
+      </button>
+      <button
+        class="pana-button pana-button--primary"
+        disabled={!!store.busy}
+        aria-busy={!!store.busy}
+      >
+        {store.busy ? 'Saving…' : 'Rename table'}
+      </button>
+    </div>
+  </form>
+</dialog>

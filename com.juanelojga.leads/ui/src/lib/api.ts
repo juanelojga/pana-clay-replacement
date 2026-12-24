@@ -1,14 +1,86 @@
 // The only file that knows handler names. Components and stores call this, never the SDK.
 import type { Result, TrickSdk } from './sdk';
 
-export interface Company {
+export class HandlerError extends Error {}
+export type Kind = 'companies' | 'people';
+export type RunSummary = {
+  id: number;
+  kind: 'company_search' | 'column';
+  state: 'running' | 'stopped' | 'finished';
+  done: number;
+  total: number;
+};
+export type Run = RunSummary & {
+  column_id: number | null;
+  column_name: string;
+  description: string;
+  scope: string;
+  failed: number;
+  left: number;
+  stalled: boolean;
+  started_by: string;
+  created_at: string;
+  finished_at: string | null;
+  max_cost: number;
+  real_cost: number;
+};
+export type LeadTable = { id: number; name: string; kind: Kind; rows: number; created_at: string };
+export type Summary = LeadTable & {
+  columns: number;
+  last_run: (RunSummary & { at: string }) | null;
+};
+export type DataType = 'text' | 'number' | 'link' | 'email' | 'date' | 'choice' | 'checkbox';
+export type Column = {
   id: number;
   name: string;
-  domain: string;
-}
-
-export class HandlerError extends Error {}
-export type ListCompaniesReply = Result & { items: Company[]; next?: number };
+  type: DataType;
+  settings: { choices?: string[] };
+  only_run_if: '';
+  builtin: 'name' | 'domain' | '';
+  draft: boolean;
+  hidden: boolean;
+  position: number;
+};
+export type Cell = {
+  value: string;
+  state: 'empty' | 'queued' | 'working' | 'done' | 'not_found' | 'failed';
+  source: string;
+  note: string;
+  by_hand: boolean;
+  date: string;
+};
+export type LeadRow = { id: number; cells: Record<number, Cell | undefined> };
+export type RowDetail = {
+  id: number;
+  table_id: number;
+  cells: (Cell & { column_id: number; name: string; type: Column['type'] })[];
+};
+export type Filter = { column_id: number; op: string; value: string };
+export type Mapping =
+  { column_id: number } | { new: { name: string; type: DataType } } | { skip: true };
+export type Counts = { reason: string; count: number }[];
+export type ImportResult = Result & { imported: number; skipped: Counts; dropped_values: number };
+export type ListTablesReply = Result & { items: Summary[] };
+export type GetTableReply = Result & {
+  table: LeadTable & { created_by: string };
+  columns: Column[];
+};
+export type ListRowsReply = Result & {
+  items: LeadRow[];
+  matching: number;
+  offset?: number;
+  total: number;
+  next?: number;
+};
+export type GetRowReply = Result & { row: RowDetail };
+export type ImportPreviewReply = Result & {
+  headers: string[];
+  sample: string[][];
+  rows: number;
+  separator: string;
+  suggested: Mapping[];
+};
+export type ListRunsReply = Result & { items: Run[] };
 
 // pana:types (npm run trick:add inserts reply types above this line)
 
@@ -22,22 +94,63 @@ export async function call<T extends Result>(request: Promise<T>): Promise<T> {
 export function createApi(trick: TrickSdk) {
   return {
     trickId: trick.id,
-    companyAdded: (input: { name: string; domain: string }) =>
-      call(trick.sendEvent<Result>('company_added', input)),
-    companyRemoved: (input: { id: number }) =>
-      call(trick.sendEvent<Result>('company_removed', input)),
-    listCompanies: async () => {
-      const items: Company[] = [];
-      let before = 0;
-      do {
-        const page: ListCompaniesReply = await call(
-          trick.query<ListCompaniesReply>('list_companies', { search: '', before }),
-        );
-        items.push(...page.items);
-        before = page.next ?? 0;
-      } while (before);
-      return items;
-    },
+    listTables: () => call(trick.query<ListTablesReply>('list_tables')),
+    tableCreated: (input: { name: string; kind: string }) =>
+      call(trick.sendEvent<Result & { id: number }>('table_created', input)),
+    getTable: (input: { id: number }) => call(trick.query<GetTableReply>('get_table', input)),
+    tableRenamed: (input: { id: number; name: string }) =>
+      call(trick.sendEvent<Result>('table_renamed', input)),
+    tableRemoved: (input: { id: number }) => call(trick.sendEvent<Result>('table_removed', input)),
+    columnAdded: (input: {
+      table_id: number;
+      name: string;
+      type: string;
+      settings: string;
+      only_run_if: string;
+    }) => call(trick.sendEvent<Result & { id: number; draft: boolean }>('column_added', input)),
+    rowAdded: (input: { table_id: number; values: string }) =>
+      call(trick.sendEvent<Result & { id: number }>('row_added', input)),
+    listRows: (input: {
+      table_id: number;
+      search: string;
+      filters: string;
+      sort: string;
+      direction: string;
+      offset: number | `row:${number}`;
+    }) => call(trick.query<ListRowsReply>('list_rows', input)),
+    getRow: (input: { id: number }) => call(trick.query<GetRowReply>('get_row', input)),
+    cellEdited: (input: { row_id: number; column_id: number; value: string }) =>
+      call(trick.sendEvent<Result>('cell_edited', input)),
+    rowsRemoved: (input: { table_id: number; row_ids: string }) =>
+      call(trick.sendEvent<Result & { removed: number }>('rows_removed', input)),
+    columnChanged: (input: { id: number; name: string; settings: string; only_run_if: string }) =>
+      call(trick.sendEvent<Result>('column_changed', input)),
+    columnMoved: (input: { id: number; position: number }) =>
+      call(trick.sendEvent<Result>('column_moved', input)),
+    columnHidden: (input: { id: number; hidden: boolean }) =>
+      call(trick.sendEvent<Result>('column_hidden', input)),
+    columnRemoved: (input: { id: number }) =>
+      call(trick.sendEvent<Result>('column_removed', input)),
+    importStarted: (input: { table_id: number }) =>
+      call(trick.sendEvent<Result & { import_id: number }>('import_started', input)),
+    importChunkAdded: (input: { import_id: number; position: number; text: string }) =>
+      call(trick.sendEvent<Result>('import_chunk_added', input)),
+    importPreview: (input: { import_id: number }) =>
+      call(trick.query<ImportPreviewReply>('import_preview', input)),
+    importFinished: (input: { import_id: number; mapping: string; dedupe_by: string }) =>
+      call(trick.sendEvent<ImportResult>('import_finished', input)),
+    companySearchStarted: (input: {
+      table_id: number;
+      description: string;
+      max_rows: number;
+      try_treg: boolean;
+      expected_cost: number;
+    }) => call(trick.sendEvent<Result & { run_id: number }>('company_search_started', input)),
+    listRuns: (input: { table_id: number }) => call(trick.query<ListRunsReply>('list_runs', input)),
+    runStopped: (input: { id: number }) =>
+      call(trick.sendEvent<Result & { left: number }>('run_stopped', input)),
+    runResumed: (input: { id: number }) =>
+      call(trick.sendEvent<Result & { left: number }>('run_resumed', input)),
     // pana:api (npm run trick:add inserts methods above this line)
   };
 }

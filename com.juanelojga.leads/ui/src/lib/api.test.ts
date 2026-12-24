@@ -1,53 +1,39 @@
-import { describe, expect, it, vi } from 'vitest';
-import { call, createApi } from './api';
-import type { TrickSdk } from './sdk';
+import { afterEach, expect, it } from 'vitest';
+import { call, createApi, HandlerError } from './api';
+import { Trick } from '../dev/mock-sdk';
+import { mockHost } from '../../mock-host.mjs';
 
-const stub = (over: Partial<TrickSdk> = {}): TrickSdk => ({
-  id: 'com.test',
-  query: vi.fn(),
-  sendEvent: vi.fn(),
-  notify: vi.fn(),
-  ...over,
+afterEach(() => localStorage.clear());
+it('reports business errors separately from transport errors', async () => {
+  await expect(call(Promise.resolve({ ok: false, error: 'No rows' }))).rejects.toThrow(
+    HandlerError,
+  );
+  await expect(call(Promise.reject(new Error('Request failed: 504')))).rejects.toThrow('504');
 });
-
-describe('call', () => {
-  it('returns ok results', async () => {
-    await expect(call(Promise.resolve({ ok: true, n: 1 }))).resolves.toEqual({ ok: true, n: 1 });
-  });
-  it('turns { ok: false } into an error', async () => {
-    await expect(call(Promise.resolve({ ok: false, error: 'nope' }))).rejects.toThrow('nope');
-  });
-  it('lets SDK errors through', async () => {
-    await expect(call(Promise.reject(new Error('Request failed: 504')))).rejects.toThrow('504');
-  });
-});
-
-describe('createApi', () => {
-  it('lists companies with list_companies', async () => {
-    const query = vi
-      .fn()
-      .mockResolvedValue({ ok: true, items: [{ id: 1, name: 'Atlas', domain: 'atlas.example' }] });
-    await expect(createApi(stub({ query })).listCompanies()).resolves.toEqual([
-      { id: 1, name: 'Atlas', domain: 'atlas.example' },
-    ]);
-    expect(query).toHaveBeenCalledWith('list_companies', { search: '', before: 0 });
-  });
-  it('follows the next page without losing earlier companies', async () => {
-    const query = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        items: [{ id: 2, name: 'B', domain: 'b.example' }],
-        next: 2,
-      })
-      .mockResolvedValueOnce({ ok: true, items: [{ id: 1, name: 'A', domain: 'a.example' }] });
-    const items = await createApi(stub({ query })).listCompanies();
-    expect(items.map((c) => c.id)).toEqual([2, 1]);
-    expect(query).toHaveBeenLastCalledWith('list_companies', { search: '', before: 2 });
-  });
-  it('removes with company_removed', async () => {
-    const sendEvent = vi.fn().mockResolvedValue({ ok: true });
-    await createApi(stub({ sendEvent })).companyRemoved({ id: 3 });
-    expect(sendEvent).toHaveBeenCalledWith('company_removed', { id: 3 });
-  });
+it('uses a private mock install with real value checks and one page per query', async () => {
+  const host = mockHost();
+  try {
+    const api = createApi(Trick({ id: 'test', invoke: host.invoke }));
+    const { id } = await api.tableCreated({ name: 'Atlas', kind: 'companies' });
+    expect((await api.listTables()).items[0].name).toBe('Atlas');
+    const values = JSON.stringify({ 1: 'Atlas', 2: 'www.atlas.example.' });
+    await api.rowAdded({ table_id: id, values });
+    await expect(api.rowAdded({ table_id: id, values })).rejects.toThrow(
+      'Domain: That domain is already in this table.',
+    );
+    expect(
+      (
+        await api.listRows({
+          table_id: id,
+          search: '',
+          direction: 'asc',
+          sort: '',
+          offset: 0,
+          filters: '[]',
+        })
+      ).items[0].cells[2]?.value,
+    ).toBe('atlas.example');
+  } finally {
+    host.close();
+  }
 });

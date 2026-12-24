@@ -1,52 +1,176 @@
-/* Layout only (docs/frontend.md §9). Never restyle a component; tokens for every value. */
+/* Screen layout. Component appearance comes from the Pana Design System. */
 .page {
+  /* Control outlines must stand out in both themes (A11Y-3). */
+  --pana-color-border-strong: var(--pana-color-text-secondary);
   box-sizing: border-box;
   max-width: 624px;
-  grid-template-columns: minmax(0, 1fr);
   margin-inline: auto;
-  padding: var(--pana-space-6) var(--pana-space-4) calc(var(--pana-space-8) * 3.5); /* 24 16 112 */
+  padding: var(--pana-space-6) var(--pana-space-4) calc(var(--pana-space-8) * 3.5);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--pana-space-6);
+  overflow-wrap: anywhere;
 }
-
-@media (min-width: 600px) {
-  .page {
-    padding-inline: var(--pana-space-8);
-  }
+.page.wide {
+  max-width: 1440px;
 }
-
-.loading {
-  display: grid;
-  gap: var(--pana-space-4);
-}
-
-.heading,
-.actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--pana-space-2);
-  flex-wrap: wrap;
-}
-.heading h1 {
+.page :where(p, h1, h2) {
   margin: 0;
 }
-.count {
-  font-size: var(--pana-font-size-body);
+.page :where(h1, h2) + p,
+.secondary + h1 {
+  margin-block-start: var(--pana-space-1);
+}
+.secondary {
   color: var(--pana-color-text-secondary);
-  font-weight: var(--pana-font-weight-regular);
+  font-size: var(--pana-font-size-secondary);
+  line-height: var(--pana-font-line-height-secondary);
+}
+p[role='alert'] {
+  color: var(--pana-color-danger);
+}
+.stack,
+.loading,
+.fields,
+.progress,
+.danger {
+  display: grid;
+  gap: var(--pana-space-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+.heading,
+.toolbar,
+.actions,
+.record,
+.search {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--pana-space-2);
+}
+.heading {
+  justify-content: space-between;
+}
+.heading > *,
+.toolbar > *,
+.search > * {
+  min-width: 0;
+  max-width: 100%;
 }
 .actions {
   justify-content: flex-end;
 }
-.fields,
-.add {
-  display: grid;
-  gap: var(--pana-space-3);
-  grid-template-columns: minmax(0, 1fr);
+.search {
+  align-items: flex-end;
 }
-@media (min-width: 540px) {
+.search > :first-child {
+  flex: 1 1 210px;
+}
+.grow,
+.record {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.record,
+.cell-link {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+  text-align: start;
+  font: inherit;
+  overflow-wrap: anywhere;
+  min-height: var(--pana-space-6);
+}
+.record {
+  flex-wrap: nowrap;
+  min-height: var(--pana-list-row-min-height);
+  border-radius: var(--pana-radius-element);
+  padding-block: var(--pana-space-1);
+}
+.cell-link {
+  max-width: 100%;
+  white-space: normal;
+  color: var(--pana-color-text-link);
+  text-decoration: underline;
+}
+th .cell-link {
+  color: inherit;
+  text-decoration: none;
+  display: flex;
+  gap: var(--pana-space-1);
+  align-items: center;
+}
+.record:hover {
+  background: var(--pana-color-state-hover);
+}
+th .cell-link:hover {
+  text-decoration: underline;
+}
+.record:focus-visible,
+.cell-link:focus-visible,
+.panel > summary:focus-visible {
+  outline: var(--pana-focus-ring-width) solid var(--pana-color-focus-ring);
+  outline-offset: var(--pana-space-0-5);
+}
+.grid {
+  max-height: min(65vh, 840px);
+  overflow: auto;
+  border-block-end: var(--pana-border-width) solid var(--pana-color-border);
+  scroll-padding-block-start: var(--pana-space-8);
+}
+.grid thead {
+  position: sticky;
+  top: 0;
+  background: var(--pana-color-background-body);
+  z-index: 1;
+}
+.panel > summary {
+  width: fit-content;
+  list-style: none;
+}
+.panel > summary::-webkit-details-marker {
+  display: none;
+}
+.column-list {
+  max-width: 640px;
+  padding-block-start: var(--pana-space-2);
+}
+.progress {
+  background: var(--pana-color-background-card-muted);
+  padding: var(--pana-space-4);
+  border-radius: var(--pana-radius-element);
+  gap: var(--pana-space-2);
+}
+.danger {
+  border-block-start: var(--pana-border-width) solid var(--pana-color-border);
+  padding-block-start: var(--pana-space-4);
+  justify-items: start;
+}
+@media (min-width: 600px) {
+  .page {
+    padding-inline: var(--pana-space-8);
+  }
   .fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .search {
+    max-width: 680px;
+  }
+}
+
+.cell-link {
+  min-width: var(--pana-space-6);
+}
+.evidence {
+  white-space: pre-wrap;
+}
+@media (max-width: 360px) {
+  .heading > .toolbar {
+    flex: 1 0 100%;
+  }
+  .heading > .toolbar > button:last-child {
+    flex-grow: 1;
   }
 }
