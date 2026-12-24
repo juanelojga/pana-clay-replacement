@@ -228,6 +228,8 @@ Platform facts are in the [backend guide](../backend.md#who-an-event-wakes), rea
 - [ ] Each run wakes only the Pana of the person who started it.
 - [ ] The treg token never appears in the screen, replies, logs or chat.
 - [ ] Every screen passes the UI review checklist at 320px, phone and desktop widths, in light and dark.
+- [ ] The visuals match the Pana Design System and are approved at the design review.
+- [ ] It installs through Backstage on a second Pana. Juan and Tomás both have it running.
 - [ ] Both pilot lists meet both success measures in §1.
 
 ## 11. Open questions
