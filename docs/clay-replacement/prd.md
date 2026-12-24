@@ -12,7 +12,12 @@ The team pays **$349 a month** for Clay. The last clear use we found was Septemb
 
 **Goal:** do that whole job inside Pana, well enough to cancel Clay.
 
-**Success.** One pilot list of about 50 companies in the United States and Latin America, found by Pana Leads itself, goes from search to approved CSV with:
+**Success.** The pilot takes two lists all the way to an approved CSV:
+
+- **A list Pana Leads finds:** about 50 companies in the United States and Latin America, starting from a description.
+- **An existing internal list:** about 50 companies the team already has, starting from a CSV import.
+
+Each list is measured separately and must reach:
 
 - at least 18 of 20 hand-checked answers correct;
 - at least half of the companies marked Fit ending with an approved person whose email is Verified.
@@ -40,7 +45,7 @@ Teammates can create tables. The creator becomes that table's Editor, and the ow
 | --- | --- | --- |
 | **1. Research** | Tables, find companies, CSV import, data columns, AI columns, fit score | A described market becomes a table of scored companies with sources |
 | **2. People and emails** | Find people, work emails, the treg connection, budgets, paid lookups | Companies that fit have people with an email status, within budget |
-| **3. Approval** | Approve and reject, Do not contact, deletion, approved export | **The pilot runs from start to finish** |
+| **3. Approval** | Approve and reject, Do not contact, deletion, approved export | **Both pilot lists run from start to finish** |
 | **4. Full table** | Formula columns, message drafts, sharing with per-table access | A teammate works in a shared table without waking anyone else |
 
 **Phase 2**, ordered by what the pilot shows: weekly signals (news, funding, job posts), scheduled refresh, saved column sets, CRM hand-off, leads from forms, phone numbers.
@@ -205,7 +210,7 @@ Platform facts are in the [backend guide](../backend.md#who-an-event-wakes), rea
 | Step 1, before building AI columns | Pana researches 50 companies the trick found. Measure time, usage and accuracy. | Whether 100 rows per run is realistic |
 | Step 2, before building paid lookups | Real treg calls using its $1.00 starting credit: a valid, an invalid and a catch-all address, plus a few company, people and email lookups in both markets | That treg picks providers as described, what a miss costs, and useful maximums |
 | Step 4, before building sharing | One real guest starts a run and gets the finished message | That a background process can wake a guest's Pana |
-| End of step 3 | The pilot. Record where each company drops out: fit, person, address or check. | Whether to cancel Clay, and what phase 2 needs |
+| End of step 3 | The pilot, with both lists. Record where each company drops out: fit, person, address or check. Compare the two. | Whether to cancel Clay, and what phase 2 needs |
 
 ## 10. Phase 1 is accepted when
 
@@ -223,13 +228,14 @@ Platform facts are in the [backend guide](../backend.md#who-an-event-wakes), rea
 - [ ] Each run wakes only the Pana of the person who started it.
 - [ ] The treg token never appears in the screen, replies, logs or chat.
 - [ ] Every screen passes the UI review checklist at 320px, phone and desktop widths, in light and dark.
-- [ ] The pilot meets both success measures in §1.
+- [ ] Both pilot lists meet both success measures in §1.
 
 ## 11. Open questions
 
 | Question | Who | Needed by |
 | --- | --- | --- |
 | What should the pilot search for, and which job titles? | Tomás and Juan | The 50-company test in step 1 |
+| Which internal list should the pilot use, and who can export it as a CSV? | Tomás and Juan | The pilot, at the end of step 3 |
 | Who owns and pays for the treg account, and what are the four limits? | Tomás | Step 2 |
 | Do treg's terms and its providers' terms allow storing and exporting results for our use? | Tomás | Step 2 |
 | When does the Clay plan renew, and does anything there need exporting? | Someone with Clay admin access | Before cancelling |
