@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from http import HTTPStatus
 from http.client import HTTPConnection, HTTPException
+from ipaddress import IPv4Address
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -176,7 +177,8 @@ def list_tables() -> Result:
                 (SELECT count(*) FROM columns WHERE table_id=t.id AND draft=0) AS columns,
                 (SELECT json_object('id',id,'kind',kind,'state',state,'done',done,
                     'total',total,'at',activity)
-                 FROM runs WHERE table_id=t.id ORDER BY id DESC LIMIT 1) AS last_run
+                 FROM runs WHERE table_id=t.id
+                 ORDER BY (state='running') DESC,activity DESC,id DESC LIMIT 1) AS last_run
             FROM lead_tables t ORDER BY t.id DESC""")
         return {
             "items": [{**row, "last_run": json.loads(row["last_run"] or "null")} for row in rows]
@@ -404,6 +406,8 @@ def is_url(text: str) -> bool:
         # urlsplit validates bracketed IPv6 but accepts malformed DNS names.
         if ":" not in url.hostname:
             host = url.hostname.removesuffix(".").encode("idna").decode("ascii").lower()
+            if host.split(".")[-1].isdigit():
+                IPv4Address(host)
             if len(host) > MAX_DOMAIN_LENGTH or not all(
                 HOST_LABEL.fullmatch(part) for part in host.split(".")
             ):
@@ -438,8 +442,17 @@ def data_value(col: sqlite3.Row, value: str) -> str:
         except Fail:
             raise Fail("Enter a link like https://example.com.") from None
         return "https://" + value
-    if kind == "email" and not re.fullmatch(r"[^@\s,;<>]+@[^@\s,;<>.]+(?:\.[^@\s,;<>.]+)+", value):
-        raise Fail("Enter an email like name@example.com.")
+    if kind == "email":
+        local, _, host = value.partition("@")
+        if (
+            not re.fullmatch(r"[^@\s,;<>]+", local)
+            or local.startswith(".")
+            or local.endswith(".")
+            or ".." in local
+            or "." not in host
+            or not all(HOST_LABEL.fullmatch(part.lower()) for part in host.split("."))
+        ):
+            raise Fail("Enter an email like name@example.com.")
     if kind == "date":
         try:
             if date.fromisoformat(value).isoformat() != value:
@@ -515,7 +528,9 @@ def row_added() -> Result:
             if col["builtin"] == "domain":
                 domain = value
             values[col["id"]] = value
-        return {"id": insert_row(conn, table_id, domain, values)}
+        row_id = insert_row(conn, table_id, domain, values)
+        finish_full_searches(conn, table_id)
+        return {"id": row_id}
 
 
 def row_table(conn: DB, row_id: int) -> int:
@@ -544,7 +559,11 @@ def valid_condition(item: object, ops: set[str]) -> bool:
     )
 
 
-def matches(actual: str | None, op: str, want: str) -> bool:
+def numeric_column(col: sqlite3.Row) -> bool:
+    return bool(col["type"] == "number" or json.loads(col["settings"]).get("answer") == "number")
+
+
+def matches(actual: str | None, op: str, want: str, numeric: bool = False) -> bool:
     value = (actual or "").casefold()
     want = want.casefold()
     if op == "is_empty":
@@ -553,6 +572,8 @@ def matches(actual: str | None, op: str, want: str) -> bool:
         return bool(value)
     if op == "contains":
         return want in value
+    if numeric and op in {"is", "is_not"} and finite(value) and finite(want):
+        return (float(value) == float(want)) == (op == "is")
     if op == "is":
         return value == want
     if op == "is_not":
@@ -573,7 +594,7 @@ def visible_rows(conn: DB, table_id: int, cols: dict[int, sqlite3.Row]) -> int:
     if not isinstance(filters, list) or len(filters) > MAX_FILTERS:
         raise Fail(FILTER_ERROR)
     conn.create_function("fold", 1, str.casefold)
-    conn.create_function("matches", 3, matches)
+    conn.create_function("matches", 4, matches)
     conn.execute("CREATE TEMP TABLE matching(id INTEGER PRIMARY KEY)")
     conn.execute(
         """INSERT INTO matching SELECT r.id FROM lead_rows r WHERE table_id=?
@@ -594,19 +615,19 @@ def visible_rows(conn: DB, table_id: int, cols: dict[int, sqlite3.Row]) -> int:
         else:
             conn.execute(
                 """DELETE FROM matching WHERE NOT matches((SELECT value FROM cells
-                WHERE row_id=matching.id AND column_id=?),?,?)""",
-                (col_id, item["op"], want),
+                WHERE row_id=matching.id AND column_id=?),?,?,?)""",
+                (col_id, item["op"], want, numeric_column(cols[col_id])),
             )
     return int(conn.execute("SELECT count(*) FROM matching").fetchone()[0])
 
 
-def page_ids(conn: DB, cols: dict[int, sqlite3.Row], offset: int) -> list[int]:
+def page_ids(
+    conn: DB, cols: dict[int, sqlite3.Row], offset: int, limit: int = PAGE_SIZE
+) -> list[int]:
     sort = trick.param("sort", default="")
     direction = trick.param("direction", default="asc") or "asc"
     if not sort:
-        rows = conn.execute(
-            "SELECT id FROM matching ORDER BY id LIMIT ? OFFSET ?", (PAGE_SIZE, offset)
-        )
+        rows = conn.execute("SELECT id FROM matching ORDER BY id LIMIT ? OFFSET ?", (limit, offset))
     else:
         try:
             col = cols[int(sort)]
@@ -614,15 +635,16 @@ def page_ids(conn: DB, cols: dict[int, sqlite3.Row], offset: int) -> list[int]:
             raise Fail(FILTER_ERROR) from None
         if direction not in {"asc", "desc"}:
             raise Fail(FILTER_ERROR)
-        numeric = col["type"] == "number" or json.loads(col["settings"]).get("answer") == "number"
+        numeric = numeric_column(col)
+        conn.create_function("as_number", 1, lambda s: float(s) if finite(s) else None)
         rows = conn.execute(
             """SELECT id FROM (
             SELECT m.id,CASE WHEN c.value IS NULL OR c.value='' THEN NULL
-                WHEN ? THEN cast(c.value AS REAL) ELSE fold(c.value) END AS sort_key
+                WHEN ? THEN as_number(c.value) ELSE fold(c.value) END AS sort_key
             FROM matching m LEFT JOIN cells c ON c.row_id=m.id AND c.column_id=?)
             ORDER BY sort_key IS NULL,CASE WHEN ?='desc' THEN sort_key END DESC,
             sort_key ASC, id ASC LIMIT ? OFFSET ?""",
-            (numeric, col["id"], direction, PAGE_SIZE, offset),
+            (numeric, col["id"], direction, limit, offset),
         )
     return [r["id"] for r in rows]
 
@@ -644,7 +666,15 @@ def page_cells(conn: DB, ids: list[int]) -> dict[int, dict[str, Record]]:
 def list_rows() -> Result:
     table_id = trick.param("table_id", int)
     try:
-        offset = trick.param("offset", int, default=0)
+        cursor = trick.param("offset", default="")
+        anchor = None
+        if cursor.startswith("row:"):
+            anchor = int(cursor[4:])
+            if not 1 <= anchor <= MAX_ROW_ID:
+                raise ValueError
+            offset = 0
+        else:
+            offset = trick.param("offset", int, default=0)
         if not 0 <= offset <= MAX_ROW_ID:
             raise ValueError
     except (ValueError, Fail):
@@ -653,13 +683,22 @@ def list_rows() -> Result:
         total = table(conn, table_id)["rows"]
         cols = {c["id"]: c for c in columns(conn, table_id)}
         count = visible_rows(conn, table_id, cols)
-        ids = page_ids(conn, cols, offset)
+        if anchor is not None:
+            # Locate the containing page using ids only. Never load the other pages' cells.
+            ordered = page_ids(conn, cols, 0, MAX_ROWS)
+            if anchor in ordered:
+                offset = ordered.index(anchor) // PAGE_SIZE * PAGE_SIZE
+            ids = ordered[offset : offset + PAGE_SIZE]
+        else:
+            ids = page_ids(conn, cols, offset)
         cells = page_cells(conn, ids)
         reply: Record = {
             "total": total,
             "matching": count,
             "items": [{"id": i, "cells": cells[i]} for i in ids],
         }
+        if anchor is not None:
+            reply["offset"] = offset
         if offset + PAGE_SIZE < count:
             reply["next"] = offset + PAGE_SIZE
         return reply
@@ -1078,6 +1117,7 @@ def import_finished() -> Result:
             domains,
         )
         results = Counter(batch.add(conn, fields) for fields in data.rows)
+        finish_full_searches(conn, table_id)
         conn.execute("DELETE FROM imports WHERE id=?", (upload,))
         return {
             "imported": results.pop("", 0),
@@ -1219,6 +1259,20 @@ def get_run(conn: DB, run_id: int) -> sqlite3.Row:
     return run
 
 
+def finish_full_searches(conn: DB, table_id: int) -> None:
+    """A manual add or import can use the last slot while a search is in flight."""
+    if table(conn, table_id)["rows"] < MAX_ROWS:
+        return
+    stamp = now()
+    runs = conn.execute(
+        """UPDATE runs SET state='finished',activity=?,finished_at=?
+                WHERE table_id=? AND kind='company_search' AND state<>'finished'
+                RETURNING id""",
+        (stamp, stamp, table_id),
+    ).fetchall()
+    conn.executemany("UPDATE work SET state='done',claimed_at=NULL WHERE run_id=?", runs)
+
+
 def remaining(run: sqlite3.Row) -> int:
     return 0 if run["state"] == "finished" else int(run["total"] - run["done"] - run["failed"])
 
@@ -1348,6 +1402,8 @@ def save_companies(conn: DB, run: sqlite3.Row, companies: list[Any], done: bool)
             "UPDATE work SET state=?,claimed_at=NULL WHERE run_id=?",
             ("done" if finished else "pending", run["id"]),
         )
+    if added >= room:
+        finish_full_searches(conn, table_id)
     return {
         "added": added,
         "duplicates": duplicates,
@@ -1380,7 +1436,8 @@ def list_runs() -> Result:
         runs = conn.execute(
             """SELECT r.*,coalesce(c.name,'') AS column_name
              FROM runs r LEFT JOIN columns c ON c.id=r.column_id
-             WHERE r.table_id=? ORDER BY r.id DESC LIMIT 20""",
+             WHERE r.table_id=?
+             ORDER BY (r.state='running') DESC,r.activity DESC,r.id DESC LIMIT 20""",
             (table_id,),
         )
         return {
@@ -1402,7 +1459,7 @@ def run_stopped() -> Result:
         run = get_run(conn, run_id)
         if run["state"] == "finished":
             raise Fail(FINISHED)
-        conn.execute("UPDATE runs SET state='stopped' WHERE id=?", (run_id,))
+        conn.execute("UPDATE runs SET state='stopped',activity=? WHERE id=?", (now(), run_id))
         if run["kind"] == "company_search":
             conn.execute(
                 "UPDATE work SET state='pending',claimed_at=NULL WHERE run_id=?", (run_id,)

@@ -38,6 +38,7 @@
     return { destroy: () => node.removeEventListener('pana-page', change) };
   }
   async function remove() {
+    const origin = store.route;
     const ids = [...v.selected],
       label = labelCount(ids.length);
     if (
@@ -48,7 +49,14 @@
       ))
     )
       return;
-    if (JSON.stringify(ids) !== JSON.stringify(v.selected)) {
+    await store.refresh();
+    if (store.route !== origin) return;
+    if (
+      store.problem ||
+      store.changing ||
+      JSON.stringify(ids) !== JSON.stringify(v.selected) ||
+      !ids.every((id) => page.items.some((r) => r.id === id))
+    ) {
       problem = 'The selection changed. Review the rows and try again.';
       return;
     }
@@ -155,150 +163,160 @@
       </div>
     </div>
   {/if}
-  {#if width >= 620}
-    {#key visible.map((c) => c.id).join(',')}
-      <div
-        class="pana-table-scroll grid"
-        id="grid"
-        aria-busy={store.changing}
-        role="region"
-        aria-label="Rows in {table.name}"
-      >
-        <table class="pana-table pana-table--hover" data-pana-table use:pana={['PanaTable']}>
-          <thead>
-            <tr>
-              <th scope="col" data-key="select" data-width="48px">
-                <input
-                  type="checkbox"
-                  class="pana-checkbox"
-                  aria-label="Select all rows on this page"
-                  disabled={!page.items.length || store.changing}
-                  checked={!!page.items.length && v.selected.length === page.items.length}
-                  indeterminate={!!v.selected.length && v.selected.length < page.items.length}
-                  onchange={(e) =>
-                    (v.selected = e.currentTarget.checked ? page.items.map((r) => r.id) : [])}
-                />
-              </th>
-              {#each visible as col (col.id)}
-                <th
-                  scope="col"
-                  data-key={col.id}
-                  data-width="1fr"
-                  data-min-width="168"
-                  aria-sort={String(col.id) === v.sort
-                    ? v.direction === 'asc'
-                      ? 'ascending'
-                      : 'descending'
-                    : undefined}
-                >
-                  <button class="cell-link" onclick={() => sort(col)}>
-                    {col.name}{#if String(col.id) === v.sort}<Icon
-                        name={v.direction === 'asc' ? 'arrow-up-01' : 'arrow-down-01'}
-                      />{/if}
-                  </button>
+  {#if store.changing && store.problem}
+    <p role="status">Results unavailable.</p>
+  {:else}
+    {#if width >= 620}
+      {#key visible.map((c) => c.id).join(',')}
+        <div
+          class="pana-table-scroll grid"
+          id="grid"
+          aria-busy={store.changing}
+          role="region"
+          aria-label="Rows in {table.name}"
+        >
+          <table
+            aria-label="Rows in {table.name}"
+            class="pana-table pana-table--hover"
+            data-pana-table
+            use:pana={['PanaTable']}
+          >
+            <thead>
+              <tr>
+                <th scope="col" data-key="select" data-width="48px">
+                  <input
+                    type="checkbox"
+                    class="pana-checkbox"
+                    aria-label="Select all rows on this page"
+                    disabled={!page.items.length || store.changing}
+                    checked={!!page.items.length && v.selected.length === page.items.length}
+                    indeterminate={!!v.selected.length && v.selected.length < page.items.length}
+                    onchange={(e) =>
+                      (v.selected = e.currentTarget.checked ? page.items.map((r) => r.id) : [])}
+                  />
                 </th>
-              {:else}<th scope="col" data-width="1fr" data-key="open">Row</th>{/each}
-            </tr>
-          </thead>
-          <tbody>
-            {#each page.items as row (row.id)}
-              <tr data-key={row.id} aria-selected={v.selected.includes(row.id)}>
-                <td>{@render checkbox(row)}</td>
-                {#each visible as col, i (col.id)}
-                  <td>
-                    {#if col.id === name.id || (!visible.includes(name) && i === 0)}
+                {#each visible as col (col.id)}
+                  <th
+                    scope="col"
+                    data-key={col.id}
+                    data-width="1fr"
+                    data-min-width="168"
+                    aria-sort={String(col.id) === v.sort
+                      ? v.direction === 'asc'
+                        ? 'ascending'
+                        : 'descending'
+                      : undefined}
+                  >
+                    <button class="cell-link" onclick={() => sort(col)}>
+                      {col.name}{#if String(col.id) === v.sort}<Icon
+                          name={v.direction === 'asc' ? 'arrow-up-01' : 'arrow-down-01'}
+                        />{/if}
+                    </button>
+                  </th>
+                {:else}<th scope="col" data-width="1fr" data-key="open">Row</th>{/each}
+              </tr>
+            </thead>
+            <tbody>
+              {#each page.items as row (row.id)}
+                <tr data-key={row.id} aria-selected={v.selected.includes(row.id)}>
+                  <td>{@render checkbox(row)}</td>
+                  {#each visible as col, i (col.id)}
+                    <td>
+                      {#if col.id === name.id || (!visible.includes(name) && i === 0)}
+                        <button
+                          id="row-{row.id}"
+                          class="cell-link"
+                          aria-label="Open {rowName(row)}"
+                          onclick={() =>
+                            store.open({ screen: 'row', table: table.id, row: row.id })}
+                        >
+                          {@render value(row.cells[col.id], col)}
+                        </button>
+                      {:else}{@render value(row.cells[col.id], col)}{/if}
+                    </td>
+                  {:else}<td>
                       <button
-                        id="row-{row.id}"
                         class="cell-link"
-                        aria-label="Open {rowName(row)}"
+                        id="row-{row.id}"
                         onclick={() => store.open({ screen: 'row', table: table.id, row: row.id })}
                       >
-                        {@render value(row.cells[col.id], col)}
+                        Open row {row.id}
                       </button>
-                    {:else}{@render value(row.cells[col.id], col)}{/if}
-                  </td>
-                {:else}<td>
-                    <button
-                      class="cell-link"
-                      id="row-{row.id}"
-                      onclick={() => store.open({ screen: 'row', table: table.id, row: row.id })}
-                    >
-                      Open row {row.id}
-                    </button>
-                  </td>{/each}
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    {/key}
-  {:else if page.items.length}
-    <ul
-      class="pana-list pana-list--divided pana-list--wrap"
-      role="list"
-      aria-label="Rows"
-      aria-busy={store.changing}
-    >
-      {#each page.items as row (row.id)}
-        <li class="pana-list__item">
-          <span class="pana-list__start">{@render checkbox(row)}</span>
+                    </td>{/each}
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {/key}
+    {:else if page.items.length}
+      <ul
+        class="pana-list pana-list--divided pana-list--wrap"
+        role="list"
+        aria-label="Rows"
+        aria-busy={store.changing}
+      >
+        {#each page.items as row (row.id)}
+          <li class="pana-list__item">
+            <span class="pana-list__start">{@render checkbox(row)}</span>
+            <button
+              class="record"
+              id="row-{row.id}"
+              aria-label="Open {rowName(row)}"
+              onclick={() => store.open({ screen: 'row', table: table.id, row: row.id })}
+            >
+              <span class="pana-list__content">
+                <span class="pana-list__title">{rowName(row)}</span>
+                {#if domain}<span class="pana-list__description">
+                    {row.cells[domain.id]?.value}
+                  </span>{/if}
+              </span>
+              <Icon name="arrow-right-01" />
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if totalPages > 1}
+      <nav
+        class="pana-pagination"
+        aria-label="Pagination"
+        data-pana-pagination
+        data-pages={totalPages}
+        data-page={current}
+        use:pagination
+      >
+        <span class="pana-pagination__summary">
+          {v.offset + 1}–{v.offset + page.items.length} of {page.matching}
+        </span>
+        <span class="pana-pagination__controls">
           <button
-            class="record"
-            id="row-{row.id}"
-            aria-label="Open {rowName(row)}"
-            onclick={() => store.open({ screen: 'row', table: table.id, row: row.id })}
+            type="button"
+            class="pana-pagination__step"
+            aria-label="Previous page"
+            disabled={!v.offset}
           >
-            <span class="pana-list__content">
-              <span class="pana-list__title">{rowName(row)}</span>
-              {#if domain}<span class="pana-list__description">
-                  {row.cells[domain.id]?.value}
-                </span>{/if}
-            </span>
+            <Icon name="arrow-left-01" />
+          </button>
+          <input
+            class="pana-pagination__input"
+            type="number"
+            value={current}
+            min="1"
+            max={totalPages}
+            aria-label="Page"
+          />
+          <span class="pana-pagination__total">of {totalPages}</span>
+          <button
+            type="button"
+            class="pana-pagination__step"
+            aria-label="Next page"
+            disabled={!page.next}
+          >
             <Icon name="arrow-right-01" />
           </button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-  {#if totalPages > 1}
-    <nav
-      class="pana-pagination"
-      aria-label="Pagination"
-      data-pana-pagination
-      data-pages={totalPages}
-      data-page={current}
-      use:pagination
-    >
-      <span class="pana-pagination__summary">
-        {v.offset + 1}–{v.offset + page.items.length} of {page.matching}
-      </span>
-      <span class="pana-pagination__controls">
-        <button
-          type="button"
-          class="pana-pagination__step"
-          aria-label="Previous page"
-          disabled={!v.offset}
-        >
-          <Icon name="arrow-left-01" />
-        </button>
-        <input
-          class="pana-pagination__input"
-          type="number"
-          value={current}
-          min="1"
-          max={totalPages}
-          aria-label="Page"
-        />
-        <span class="pana-pagination__total">of {totalPages}</span>
-        <button
-          type="button"
-          class="pana-pagination__step"
-          aria-label="Next page"
-          disabled={!page.next}
-        >
-          <Icon name="arrow-right-01" />
-        </button>
-      </span>
-    </nav>
+        </span>
+      </nav>
+    {/if}
   {/if}
 </div>

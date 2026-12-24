@@ -7,6 +7,8 @@
   import { focus } from '../lib/design';
   let { store }: { store: Leads } = $props();
   // svelte-ignore state_referenced_locally
+  const origin = store.route;
+  // svelte-ignore state_referenced_locally
   const existing = store.route.table ?? 0;
   // svelte-ignore state_referenced_locally
   store.drafts.create[existing] ??= newDraft();
@@ -32,22 +34,35 @@
         kind: finding ? 'companies' : draft.kind,
       });
       draft.tableId = table.id;
+      if (importing) {
+        // A preview now belongs to this table, even after Back.
+        store.drafts.create[table.id] = draft;
+        if (store.drafts.create[0] === draft) delete store.drafts.create[0];
+        if (store.route === origin) store.attachImport(table.id);
+      }
     }
     return draft.tableId;
   }
   function done(id: number) {
-    delete store.drafts.create[existing];
+    if (store.drafts.create[existing] === draft) delete store.drafts.create[existing];
+    if (store.drafts.create[id] === draft) delete store.drafts.create[id];
+    if (store.route !== origin) {
+      void store.refresh();
+      return;
+    }
     if (existing) store.back({ screen: 'table', table: id });
     else void store.open({ screen: 'table', table: id }, true);
   }
   function fail(field: string, text: string) {
     invalid = field;
     problem = text;
-    void tick().then(() => focus(field));
+    void tick().then(() => {
+      if (store.route === origin) focus(field);
+    });
   }
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (store.busy || importing) return;
+    if (store.busy || importing || draft.checkRun) return;
     problem = '';
     invalid = '';
     const name = draft.name.trim(),
@@ -128,7 +143,7 @@
             name="method"
             value={method}
             bind:group={draft.method}
-            disabled={!!store.busy || !!draft.tableId}
+            disabled={!!store.busy || !!draft.result || (!!draft.tableId && !existing)}
             onchange={() => {
               problem = '';
               invalid = '';
@@ -165,6 +180,7 @@
       kind="textarea"
       placeholder="Hospital software companies in Texas and Mexico"
       bind:value={draft.description}
+      disabled={!!store.busy}
       error={invalid === 'description' ? problem : ''}
     />
     <Field
@@ -173,12 +189,29 @@
       hint="1 to 100 per run. Try 5 first."
       kind="number"
       bind:value={draft.maximum}
+      disabled={!!store.busy}
       error={invalid === 'maximum' ? problem : ''}
     />
   {/if}
   {#if importing}
     <Import {store} {draft} {ensureTable} {done} {fail} />
   {:else}
+    {#if draft.tableId}
+      <p class="secondary">The table already exists. You can retry here or start another table.</p>
+      <button
+        type="button"
+        class="pana-button pana-button--secondary"
+        disabled={!!store.busy}
+        onclick={() => {
+          draft.tableId = 0;
+          draft.checkRun = false;
+          invalid = '';
+          problem = '';
+        }}
+      >
+        Use a new table
+      </button>
+    {/if}
     {#if draft.checkRun}
       <p role="alert">{problem}</p>
       <button

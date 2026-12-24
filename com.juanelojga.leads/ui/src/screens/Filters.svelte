@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formDialog } from '../lib/design';
   import { tick } from 'svelte';
   import type { Leads } from '../lib/leads.svelte';
   import { freshView, stateText } from '../lib/leads.svelte';
@@ -7,9 +8,9 @@
   import type { Filter } from '../lib/api';
   let { store }: { store: Leads } = $props();
   let sheet: HTMLDialogElement;
-  let filters = $state<Filter[]>([]);
-  let sort = $state(''),
-    direction = $state('asc');
+  // svelte-ignore state_referenced_locally
+  const table = store.route.table!;
+  let draft = $state({ filters: [] as Filter[], sort: '', direction: 'asc' });
   const v = $derived(store.view);
   const cols = $derived(
     store.columns.filter((c) => !c.draft).map((c) => ({ value: String(c.id), label: c.name })),
@@ -27,15 +28,18 @@
   const states = Object.entries(stateText).map(([value, label]) => ({ value, label }));
   const title = (id: number | string) => store.columns.find((c) => c.id === +id)?.name ?? '';
   async function open() {
-    filters = $state.snapshot(v.filters);
-    sort = v.sort;
-    direction = v.direction;
+    const saved = store.drafts.filters[table];
+    draft = saved ?? { filters: $state.snapshot(v.filters), sort: v.sort, direction: v.direction };
+    draft.filters = draft.filters.filter((f) => cols.some((c) => c.value === String(f.column_id)));
+    if (!cols.some((c) => c.value === draft.sort)) draft.sort = '';
+    store.drafts.filters[table] = draft;
     await tick();
     if (window.PanaSheet) window.PanaSheet.open(sheet);
     else sheet.showModal();
   }
   function apply() {
-    store.changeView({ filters: $state.snapshot(filters), sort, direction });
+    store.changeView($state.snapshot(draft));
+    delete store.drafts.filters[table];
     if (window.PanaSheet) window.PanaSheet.close(sheet);
     else sheet.close();
   }
@@ -72,13 +76,17 @@
       </span>{/if}
     <button
       class="pana-button pana-button--secondary pana-button--sm"
-      onclick={() => store.changeView(freshView())}
+      onclick={() => {
+        delete store.drafts.filters[table];
+        store.changeView(freshView());
+      }}
     >
       Clear filters
     </button>
   </div>
 {/if}
 <dialog
+  use:formDialog
   bind:this={sheet}
   id="filters-sheet"
   class="pana-bottom-sheet"
@@ -101,7 +109,7 @@
     </div>
     <div class="pana-bottom-sheet__body">
       <div class="stack">
-        {#each filters as filter, i (i)}
+        {#each draft.filters as filter, i (i)}
           <div class="stack">
             <Field
               id="filter-{i}"
@@ -127,15 +135,16 @@
             {/if}
             <button
               class="pana-button pana-button--ghost pana-button--sm"
-              onclick={() => filters.splice(i, 1)}
+              onclick={() => draft.filters.splice(i, 1)}
             >
               Remove filter {i + 1}
             </button>
           </div>
         {/each}
-        {#if filters.length < 10}<button
+        {#if draft.filters.length < 10}<button
             class="pana-button pana-button--secondary"
-            onclick={() => filters.push({ column_id: Number(cols[0].value), op: 'is', value: '' })}
+            onclick={() =>
+              draft.filters.push({ column_id: Number(cols[0].value), op: 'is', value: '' })}
           >
             Add filter
           </button>{/if}
@@ -143,23 +152,31 @@
           id="sort"
           label="Sort by"
           options={[{ value: '', label: 'Table order' }, ...cols]}
-          bind:value={sort}
+          bind:value={draft.sort}
         />
-        {#if sort}<Field
+        {#if draft.sort}<Field
             id="direction"
             label="Direction"
             options={[
               { value: 'asc', label: 'Ascending' },
               { value: 'desc', label: 'Descending' },
             ]}
-            bind:value={direction}
+            bind:value={draft.direction}
           />{/if}
       </div>
       <div class="pana-bottom-sheet__footer">
         <button class="pana-button pana-button--primary" onclick={apply}>
           Apply filters and sort
         </button>
-        <button class="pana-button pana-button--secondary" data-sheet-close>Cancel</button>
+        <button
+          class="pana-button pana-button--secondary"
+          data-sheet-close
+          onclick={() => {
+            delete store.drafts.filters[table];
+          }}
+        >
+          Cancel
+        </button>
       </div>
     </div>
   </div>

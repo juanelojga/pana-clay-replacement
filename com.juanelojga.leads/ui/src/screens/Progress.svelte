@@ -6,14 +6,54 @@
   const percent = $derived(Math.round(((run.done + run.failed) / Math.max(1, run.total)) * 100));
   const title = $derived(run.column_name || 'Company search');
   let problem = $state('');
+  const identity = $derived(title + ' #' + run.id + ' · ' + run.scope);
+  const runKey = () =>
+    JSON.stringify([
+      store.route.table,
+      store.table?.name,
+      identity,
+      run.state,
+      run.left,
+      run.stalled,
+    ]);
   async function change(resume: boolean) {
     if (store.busy) return;
-    const id = run.id;
+    const id = run.id,
+      expected = runKey(),
+      origin = store.route;
+    if (resume) {
+      const left = labelCount(run.left);
+      if (
+        !(await store.confirm(
+          'Resume ' + title + '?',
+          identity +
+            ' in “' +
+            store.table?.name +
+            '” has ' +
+            left +
+            ' left. Pana will research those rows using your allowance. No treg cost.',
+          'Resume ' + left,
+          false,
+        ))
+      )
+        return;
+    }
     store.busy = resume ? 'resume' : 'stop';
     problem = '';
     try {
-      if (resume) await store.api.runResumed({ id });
-      else await store.api.runStopped({ id });
+      if (resume) {
+        await store.refresh();
+        if (
+          store.route !== origin ||
+          store.problem ||
+          !store.runs.some((r) => r.id === id) ||
+          runKey() !== expected
+        ) {
+          store.notice = 'The run changed. Check its progress before resuming.';
+          return;
+        }
+        await store.api.runResumed({ id });
+      } else await store.api.runStopped({ id });
     } catch (error) {
       problem = message(error, "Couldn't update the run. Check its progress and try again.");
     } finally {
@@ -26,7 +66,7 @@
 <section class="progress">
   <div class="pana-progress-bar" style:--pana-progress="{percent}%">
     <div class="pana-progress-bar__header">
-      <span class="pana-progress-bar__label" id="progress-{run.id}">{title}</span>
+      <span class="pana-progress-bar__label" id="progress-{run.id}">{identity}</span>
       <span class="pana-progress-bar__value" aria-hidden="true">{run.done} / {run.total}</span>
     </div>
     <div class="pana-progress-bar__track-box">
@@ -68,7 +108,9 @@
       {#if resumable}
         <button
           class="pana-button pana-button--secondary pana-button--sm"
-          disabled={!!store.busy || !!(store.running && store.running.id !== run.id)}
+          disabled={!!store.problem ||
+            !!store.busy ||
+            !!(store.running && store.running.id !== run.id)}
           aria-busy={store.busy === 'resume'}
           onclick={() => change(true)}
         >

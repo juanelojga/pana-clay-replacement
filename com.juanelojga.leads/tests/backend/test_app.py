@@ -334,9 +334,33 @@ class Rows(CompanyTable):
         last = self.rows(search="México", offset=page["next"])
         self.assertEqual([r["id"] for r in last["items"]], [101, 102])
         self.assertNotIn("next", last)
-        for offset in [-1, "bad", 2**70]:
+        anchor = self.rows(offset="row:102", search="México")
+        self.assertEqual(anchor["offset"], 100)
+        self.assertEqual(anchor["items"], last["items"])
+        for offset in [-1, "bad", "row:0", "row:oops", 2**70]:
             self.error(self.rows(offset=offset), "Use a valid offset for the next page.")
         self.error(self.rows(table_id=2), "That table no longer exists.")
+
+    def test_number_spelling_works_in_filters_and_sort(self) -> None:
+        self.add_column("Seats", "number")
+        self.add("a.example", **{"3": "٢"})
+        self.add("b.example", **{"3": "1"})
+        self.add("c.example", **{"3": "2.0"})
+        self.assertEqual([row["id"] for row in self.rows(sort=3)["items"]], [2, 1, 3])
+        f = [{"column_id": 3, "op": "is", "value": "2"}]
+        self.assertEqual(self.rows(filters=json.dumps(f))["matching"], 2)
+
+    def test_malformed_host_in_data_value(self) -> None:
+        self.add_column("Address", "email")
+        self.error(
+            self.add(**{"3": "not@email.example/path"}),
+            "Address: Enter an email like name@example.com.",
+        )
+        self.add_column("Site", "link")
+        self.error(
+            self.add(**{"4": "https://999.999.999.999"}),
+            "Site: Enter a link like https://example.com.",
+        )
 
     def test_filters_and_sort(self) -> None:
         self.add_column("Size", "number")
@@ -730,13 +754,22 @@ class Searches(Research):
         self.assertEqual(self.claim()["wanted"], 4)
         self.assertEqual(self.rows()["total"], 1)
         self.clock.return_value = "2026-12-24T10:11:00.000Z"
-        self.assertTrue(self.runs()[1]["stalled"])
-        self.assertFalse(self.runs()[0]["stalled"])
+        self.assertTrue(self.runs()[0]["stalled"])
+        self.assertFalse(self.runs()[1]["stalled"])
         self.notify.reset_mock()
         self.assertEqual(self.event("run_resumed", id=1)["left"], 4)
         self.notify.assert_called_once()
         self.assertTrue(self.claim()["items"])
         self.assertFalse(self.runs()[1]["stalled"])
+
+    def test_final_slot_filled_outside_search(self) -> None:
+        with patch("app.MAX_ROWS", 2):
+            self.add()
+            self.search(max_rows=1)
+            self.assertTrue(self.add("pine.example", "Pine")["ok"])
+            self.assertEqual(self.runs()[0]["state"], "finished")
+            self.assertEqual(self.query("pending_work")["items"], [])
+            self.error(self.claim(), "That run already finished.")
 
     def test_latest_twenty_runs(self) -> None:
         for i in range(21):
@@ -744,3 +777,7 @@ class Searches(Research):
             self.event("run_stopped", id=i + 1)
         self.assertEqual([r["id"] for r in self.runs()], list(range(21, 1, -1)))
         self.error(self.query("list_runs", table_id=99), "That table no longer exists.")
+
+        self.assertEqual(self.event("run_resumed", id=1)["left"], 5)
+        self.assertEqual(self.runs()[0]["id"], 1)
+        self.assertEqual(self.query("list_tables")["items"][0]["last_run"]["id"], 1)

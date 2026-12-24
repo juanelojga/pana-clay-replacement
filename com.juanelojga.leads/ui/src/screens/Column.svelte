@@ -7,6 +7,8 @@
   import { columnDraft } from '../lib/drafts';
   let { store }: { store: Leads } = $props();
   // svelte-ignore state_referenced_locally
+  const origin = store.route;
+  // svelte-ignore state_referenced_locally
   const id = store.route.table!;
   // svelte-ignore state_referenced_locally
   const columnId = store.route.column;
@@ -22,7 +24,8 @@
   let invalid = $state('');
   function done() {
     delete store.drafts.columns[key];
-    store.back({ screen: 'table', table: id });
+    if (store.route === origin) store.back({ screen: 'table', table: id });
+    else void store.refresh();
   }
   async function save(event: SubmitEvent) {
     event.preventDefault();
@@ -53,7 +56,7 @@
     } finally {
       store.busy = '';
       await tick();
-      if (problem) focus(invalid);
+      if (store.route === origin && problem) focus(invalid);
     }
   }
   async function remove() {

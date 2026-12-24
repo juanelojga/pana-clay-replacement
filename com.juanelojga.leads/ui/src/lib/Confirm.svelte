@@ -17,8 +17,14 @@
     cancel.focus();
     return () => {
       finish();
-      if (opener instanceof HTMLElement && opener.isConnected)
-        opener.focus({ preventScroll: true });
+      const target =
+        opener instanceof HTMLElement &&
+        opener.isConnected &&
+        opener !== document.body &&
+        !opener.matches(':disabled')
+          ? opener
+          : document.getElementById('screen-heading');
+      target?.focus({ preventScroll: true });
     };
   });
 </script>

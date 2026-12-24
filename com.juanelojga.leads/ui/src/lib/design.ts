@@ -58,3 +58,32 @@ export function actionMenu(node: HTMLElement, select: (value: string) => void) {
     },
   };
 }
+
+/** PanaDialog delegates Tab handling to the browser. Keep Tab inside embedded forms. */
+export function formDialog(node: HTMLDialogElement) {
+  const cycle = (event: KeyboardEvent) => {
+    if (event.key !== 'Tab' || !node.open) return;
+    const fields = Array.from(
+      node.querySelectorAll<HTMLElement>('button,input,textarea,select,a[href],[tabindex="0"]'),
+    ).filter((el) => !el.matches(':disabled') && el.tabIndex >= 0 && el.getClientRects().length);
+    const first = fields.at(0),
+      last = fields.at(-1);
+    if (!first || !last) return;
+    if (
+      !fields.some((el) => el === document.activeElement) ||
+      document.activeElement === (event.shiftKey ? first : last)
+    ) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  };
+  node.addEventListener('keydown', cycle);
+  return {
+    destroy() {
+      node.removeEventListener('keydown', cycle);
+      if (!node.open) return;
+      if (node.id === 'filters-sheet' && window.PanaSheet) window.PanaSheet.close(node);
+      else node.close();
+    },
+  };
+}

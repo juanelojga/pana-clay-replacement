@@ -1,4 +1,12 @@
-import type { Column, DataType, Kind, ImportPreviewReply, Mapping, ImportResult } from './api';
+import type {
+  Filter,
+  Column,
+  DataType,
+  Kind,
+  ImportPreviewReply,
+  Mapping,
+  ImportResult,
+} from './api';
 
 export type Method = 'Find companies' | 'Import CSV' | 'Paste rows' | 'Start empty';
 export const newDraft = () => ({
@@ -21,6 +29,7 @@ export const newDraft = () => ({
 });
 export const columnDraft = () => ({ name: '', type: 'text' as DataType, choices: '' });
 export type Drafts = {
+  filters: Record<number, { filters: Filter[]; sort: string; direction: string }>;
   create: Record<number, ReturnType<typeof newDraft>>;
   columns: Record<string, ReturnType<typeof columnDraft>>;
   rows: Record<number, Record<number, string>>;

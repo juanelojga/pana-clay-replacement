@@ -297,7 +297,116 @@ it('stops and resumes only the work that is left', async () => {
   await click(/^Search Companies/);
   await click('Stop');
   await screen.findByText(/Stopped · 0 of 5 done · 5 rows left/, {}, { timeout: 3000 });
+  const resume = vi.spyOn(api, 'runResumed');
   await click('Resume');
+  await click('Cancel');
+  expect(resume).not.toHaveBeenCalled();
+  await click('Resume');
+  await click('Resume 5 rows');
   await screen.findByText(/Running · 0 of 5 done · 5 rows left/, {}, { timeout: 3000 });
   expect((await api.listRuns({ table_id: 1 })).items).toHaveLength(1);
+}, 10000);
+
+function popToTables() {
+  const state = { leads: { screen: 'tables' } };
+  history.replaceState(state, '');
+  window.dispatchEvent(new PopStateEvent('popstate', { state }));
+}
+it('keeps a preview with its existing table without locking New table', async () => {
+  const api = setup();
+  render(App, { api });
+  await click('New table');
+  await fireEvent.click(await screen.findByLabelText('Paste rows'));
+  await input('Table name', 'Partners');
+  await input('Rows with headings', 'Domain,Name,Team\npine.example,Pine,Care');
+  await click('Create table and preview');
+  const field = await screen.findByLabelText('Map Team', {}, { timeout: 3000 });
+  await fireEvent.change(field, { target: { value: 'skip' } });
+  popToTables();
+  await click('New table');
+  const title = (await screen.findByLabelText('Table name')) as HTMLInputElement;
+  expect(title.disabled).toBe(false);
+  expect(title.value).toBe('');
+  popToTables();
+  await click(/^Partners/);
+  await click('Import');
+  expect(
+    ((await screen.findByLabelText('Map Team', {}, { timeout: 3000 })) as HTMLSelectElement).value,
+  ).toBe('skip');
+  await click('Import 1 row');
+  await screen.findByText(/Imported 1 row/);
+  expect((await api.listTables()).items).toHaveLength(1);
+}, 15000);
+
+it('retains filter drafts after dismissing and reopening the sheet', async () => {
+  await openTable();
+  await click('Filters and sort');
+  await click('Add filter');
+  await input('Value 1', 'Atlas');
+  (screen.getByRole('dialog') as HTMLDialogElement).close();
+  await click('Filters and sort');
+  expect((screen.getByLabelText('Value 1') as HTMLInputElement).value).toBe('Atlas');
+});
+
+it('drops invisible selections after an edited row no longer matches', async () => {
+  await openTable();
+  await input('Search rows', 'Atlas');
+  await waitFor(() => expect(screen.queryByText('North')).toBeNull(), { timeout: 3000 });
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Select Atlas' }));
+  await click('Open Atlas');
+  await click('Edit Name');
+  await input('Name', 'Pine');
+  await click('Save value');
+  await screen.findByRole('heading', { name: 'Pine' }, { timeout: 3000 });
+  await click('Edit Domain');
+  await input('Domain', 'pine.example');
+  await click('Save value');
+  await screen.findByText('pine.example', {}, { timeout: 3000 });
+  window.dispatchEvent(
+    new PopStateEvent('popstate', { state: { leads: { screen: 'table', table: 1 } } }),
+  );
+  await screen.findByText('No matching rows', {}, { timeout: 3000 });
+  expect(screen.queryByText(/selected on this page/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+}, 15000);
+
+it('hides rows returned for a previous search until a failed query is retried', async () => {
+  const api = await openTable();
+  vi.spyOn(api, 'listRows').mockRejectedValueOnce(new Error('offline'));
+  await input('Search rows', 'Atlas');
+  await screen.findByText(/load these results/, {}, { timeout: 3000 });
+  expect(screen.queryByRole('checkbox', { name: 'Select North' })).toBeNull();
+  await click('Try again');
+  await screen.findByRole('checkbox', { name: 'Select Atlas' }, { timeout: 3000 });
+  expect(screen.queryByText('North')).toBeNull();
+}, 10000);
+it('opens a deep link beyond the first page without fetching every page', async () => {
+  const api = setup();
+  await api.tableCreated({ name: 'Schools', kind: 'people' });
+  const { import_id } = await api.importStarted({ table_id: 1 });
+  const text = 'Name\n' + Array.from({ length: 205 }, (_, i) => 'Contact ' + (i + 1)).join('\n');
+  await api.importChunkAdded({ import_id, position: 0, text });
+  await api.importFinished({ import_id, mapping: '[{"column_id":1}]', dedupe_by: '' });
+  const list = vi.spyOn(api, 'listRows');
+  history.replaceState(null, '', '/?row=202');
+  render(App, { api });
+  await screen.findByText('202 of 205', {}, { timeout: 3000 });
+  expect(list).toHaveBeenCalledTimes(1);
+  await click('Next row');
+  await screen.findByRole('heading', { name: 'Contact 203' }, { timeout: 3000 });
+}, 10000);
+
+it('points duplicate import mappings to the repeated destination', async () => {
+  const api = await openTable();
+  await click('Import');
+  await fireEvent.click(await screen.findByLabelText('Paste rows', {}, { timeout: 3000 }));
+  await input('Rows with headings', 'Name,Domain,Notes\nPine,pine.example,Test');
+  await click('Preview rows');
+  const map = await screen.findByLabelText('Map Notes', {}, { timeout: 3000 });
+  await fireEvent.change(map, { target: { value: '1' } });
+  await click('Import 1 row');
+  await screen.findByText('Map each table column once.');
+  await waitFor(() => expect(document.activeElement).toBe(map));
+  expect(map.getAttribute('aria-describedby')).toBe('map-2-status');
+  expect((await api.getTable({ id: 1 })).table.rows).toBe(2);
 }, 10000);

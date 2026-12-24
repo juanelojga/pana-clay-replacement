@@ -67,6 +67,7 @@ export type GetTableReply = Result & {
 export type ListRowsReply = Result & {
   items: LeadRow[];
   matching: number;
+  offset?: number;
   total: number;
   next?: number;
 };
@@ -114,7 +115,7 @@ export function createApi(trick: TrickSdk) {
       filters: string;
       sort: string;
       direction: string;
-      offset: number;
+      offset: number | `row:${number}`;
     }) => call(trick.query<ListRowsReply>('list_rows', input)),
     getRow: (input: { id: number }) => call(trick.query<GetRowReply>('get_row', input)),
     cellEdited: (input: { row_id: number; column_id: number; value: string }) =>

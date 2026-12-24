@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SvelteSet } from 'svelte/reactivity';
   import { tick } from 'svelte';
   import Field from '../lib/Field.svelte';
   import { focus, pana } from '../lib/design';
@@ -18,7 +19,30 @@
     done: (id: number) => void;
     fail: (id: string, error: string) => void;
   } = $props();
+  // svelte-ignore state_referenced_locally
+  const origin = store.route;
   let problem = $state('');
+  let invalid = $state('');
+  function mappingError() {
+    const first = new SvelteSet<number>();
+    for (const [i, target] of draft.mapping.entries()) {
+      if ('column_id' in target) {
+        if (first.has(target.column_id)) return 'map-' + i;
+        first.add(target.column_id);
+      }
+    }
+    if (problem === 'Map a file column to Domain.')
+      return (
+        'map-' +
+        Math.max(0, draft.preview?.headers.findIndex((h) => h.toLowerCase() === 'domain') ?? 0)
+      );
+    if (problem.includes('duplicates by')) return 'dedupe';
+    if (problem.toLowerCase().includes('column')) {
+      const index = draft.mapping.findIndex((m) => 'new' in m);
+      if (index >= 0) return 'map-' + index;
+    }
+    return '';
+  }
   let sent = $state(0);
   let reading = $state(false);
   const pasted = $derived(draft.method === 'Paste rows');
@@ -35,6 +59,8 @@
     return 'skip' in m ? 'skip' : 'new' in m ? 'new' : String(m.column_id);
   }
   function map(i: number, value: string) {
+    invalid = '';
+    problem = '';
     draft.mapping[i] =
       value === 'skip'
         ? { skip: true }
@@ -128,7 +154,7 @@
     } finally {
       store.busy = '';
       await tick();
-      focus(problem ? field : 'preview-heading');
+      if (store.route === origin) focus(problem ? field : 'preview-heading');
     }
   }
   async function finish() {
@@ -141,11 +167,15 @@
         mapping: JSON.stringify(draft.mapping),
         dedupe_by: draft.dedupe,
       });
+      const tableId = draft.tableId || origin.table!;
+      if (store.drafts.create[tableId] === draft) delete store.drafts.create[tableId];
+      if (store.route !== origin) void store.refresh();
       draft.text = '';
       draft.preview = null;
       draft.mapping = [];
     } catch (err) {
       problem = message(err, 'Couldn’t import. Retry the same mapping.');
+      invalid = mappingError();
       if (problem.includes('no longer exists')) {
         draft.importId = 0;
         draft.preview = null;
@@ -154,7 +184,8 @@
     } finally {
       store.busy = '';
       await tick();
-      focus(problem ? 'import-error' : 'import-result');
+      if (store.route === origin)
+        focus(problem ? (!draft.preview ? field : invalid || 'import-error') : 'import-result');
     }
   }
 </script>
@@ -196,8 +227,8 @@
           type="file"
           accept=".csv,.tsv,.txt,text/csv"
           id="csv"
-          aria-invalid={!!problem}
-          aria-describedby={problem ? 'import-error' : undefined}
+          aria-invalid={!!problem && !preview}
+          aria-describedby={problem && !preview ? 'import-error' : undefined}
           disabled={blocked}
         />
       </label>
@@ -214,7 +245,12 @@
   {#if preview}
     <h2 id="preview-heading" tabindex="-1">Preview · {labelCount(preview.rows)}</h2>
     <div class="pana-table-scroll" aria-label="First five rows" role="region">
-      <table class="pana-table" data-pana-table use:pana={['PanaTable']}>
+      <table
+        aria-label="First five rows"
+        class="pana-table"
+        data-pana-table
+        use:pana={['PanaTable']}
+      >
         <thead>
           <tr>
             {#each preview.headers as header, i (i)}<th
@@ -240,6 +276,7 @@
           id="map-{i}"
           label="Map {header || 'column ' + (i + 1)}"
           options={targets}
+          error={invalid === 'map-' + i ? problem : ''}
           value={shown(draft.mapping[i])}
           onchange={(v) => map(i, v)}
           disabled={blocked}
@@ -254,9 +291,10 @@
         ...preview.headers.map((label) => ({ value: label, label })),
       ]}
       bind:value={draft.dedupe}
+      error={invalid === 'dedupe' ? problem : ''}
       disabled={blocked}
     />
-    {#if problem}<p role="alert" tabindex="-1" id="import-error">{problem}</p>{/if}
+    {#if problem && !invalid}<p role="alert" tabindex="-1" id="import-error">{problem}</p>{/if}
     <div class="actions">
       <button
         class="pana-button pana-button--primary"

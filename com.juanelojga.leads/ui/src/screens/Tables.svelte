@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import { type Summary } from '../lib/api';
   import { labelCount, message, type Leads } from '../lib/leads.svelte';
-  import { actionMenu, focus } from '../lib/design';
+  import { actionMenu, focus, formDialog } from '../lib/design';
   import Field from '../lib/Field.svelte';
   import Icon from '../lib/Icon.svelte';
   let { store }: { store: Leads } = $props();
@@ -138,6 +138,7 @@
   </ul>
 {/if}
 <dialog
+  use:formDialog
   bind:this={dialog}
   class="pana-dialog"
   data-purpose="form"

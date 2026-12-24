@@ -6,6 +6,8 @@
   import { message, type Leads } from '../lib/leads.svelte';
   let { store }: { store: Leads } = $props();
   // svelte-ignore state_referenced_locally
+  const origin = store.route;
+  // svelte-ignore state_referenced_locally
   const id = store.route.table!;
   // svelte-ignore state_referenced_locally
   store.drafts.rows[id] ??= {};
@@ -30,7 +32,8 @@
         values: JSON.stringify(Object.fromEntries(entries)),
       });
       delete store.drafts.rows[id];
-      store.back({ screen: 'table', table: id });
+      if (store.route === origin) store.back({ screen: 'table', table: id });
+      else void store.refresh();
     } catch (error) {
       problem = message(error, "Couldn't add the row. Check your connection and try again.");
       const field = columns.find((c) => problem.startsWith(c.name + ': '));
@@ -41,7 +44,7 @@
     } finally {
       store.busy = '';
       await tick();
-      if (problem) focus('value-' + invalid);
+      if (store.route === origin && problem) focus('value-' + invalid);
     }
   }
 </script>

@@ -92,7 +92,7 @@ export class Leads {
   runs = $state.raw<Run[]>([]);
   running = $derived(this.runs.find((r) => r.state === 'running'));
   view = $state(freshView());
-  drafts = $state<Drafts>({ create: {}, columns: {}, rows: {}, edits: {}, names: {} });
+  drafts = $state<Drafts>({ filters: {}, create: {}, columns: {}, rows: {}, edits: {}, names: {} });
   #wanted = 0;
   #load: Promise<void> | null = null;
   #scroll: Position | undefined;
@@ -118,6 +118,10 @@ export class Leads {
       focus: document.activeElement?.id ?? '',
     };
     history.replaceState({ leads: $state.snapshot(this.route), position }, '');
+  }
+  attachImport(id: number) {
+    this.route.table = id;
+    history.replaceState({ leads: $state.snapshot(this.route) }, '');
   }
   async open(route: Route, replace = false) {
     if (!replace) this.#save();
@@ -149,6 +153,21 @@ export class Leads {
     if (nav?.canGoBack) nav.back();
     else void this.open(fallback, true);
   }
+  #rows(
+    table_id: number,
+    offset: number | `row:${number}`,
+    filters = this.view.filters,
+    sort = this.view.sort,
+  ) {
+    return this.api.listRows({
+      table_id,
+      search: this.view.search,
+      filters: JSON.stringify(filters),
+      sort,
+      direction: this.view.direction,
+      offset,
+    });
+  }
   async stepRow(step: -1 | 1) {
     const route = this.route;
     if (!route.row || !route.table || this.busy) return;
@@ -161,14 +180,7 @@ export class Leads {
       let next = this.page.items[index + step];
       if (!next) {
         offset += step * 100;
-        const page = await this.api.listRows({
-          table_id: route.table,
-          search: v.search,
-          filters: JSON.stringify(v.filters),
-          sort: v.sort,
-          direction: v.direction,
-          offset,
-        });
+        const page = await this.#rows(route.table, offset);
         next = page.items[step === 1 ? 0 : page.items.length - 1];
       }
       if (this.route !== route) return;
@@ -221,25 +233,15 @@ export class Leads {
     const sort = columns.some((c) => String(c.id) === v.sort) ? v.sort : '';
     const runs = (await this.api.listRuns({ table_id })).items;
     if (generation !== this.#wanted) return;
-    let offset = route.rowOffset ?? v.offset;
-    const rows = () =>
-      this.api.listRows({
-        table_id,
-        search: v.search,
-        filters: JSON.stringify(filters),
-        sort,
-        direction: v.direction,
-        offset,
-      });
-    let page = await rows();
+    let page = await this.#rows(table_id, route.row ? `row:${route.row}` : v.offset, filters, sort);
     if (generation !== this.#wanted) return;
-    if (offset && offset >= page.matching) {
-      offset = Math.max(0, Math.floor((page.matching - 1) / 100) * 100);
-      if (route.row) this.route.rowOffset = offset;
-      else v.offset = offset;
-      page = await rows();
+    if (route.row) {
+      this.route.rowOffset = page.offset ?? v.offset;
+    } else if (v.offset && v.offset >= page.matching) {
+      v.offset = Math.max(0, Math.floor((page.matching - 1) / 100) * 100);
+      page = await this.#rows(table_id, v.offset, filters, sort);
+      if (generation !== this.#wanted) return;
     }
-    if (generation !== this.#wanted) return;
     if (filters.length !== v.filters.length || sort !== v.sort) {
       v.filters = filters;
       v.sort = sort;
@@ -249,9 +251,10 @@ export class Leads {
     if (meta && this.#changed('columns', columns)) this.columns = columns;
     if (detail && this.#changed('row', detail)) this.row = detail;
     if (this.#changed('runs', runs)) this.runs = runs;
-    if (this.#changed('page', page)) {
-      this.page = page;
-      if (!route.row) v.selected = v.selected.filter((id) => page.items.some((r) => r.id === id));
+    if (this.#changed('page', page)) this.page = page;
+    if (route.screen === 'table' && v.selected.length) {
+      const selected = v.selected.filter((id) => page.items.some((r) => r.id === id));
+      if (selected.length !== v.selected.length) v.selected = selected;
     }
     if (route.column && !columns.some((c) => c.id === route.column))
       throw new HandlerError('That column no longer exists.');
@@ -279,12 +282,13 @@ export class Leads {
         this.notice = error.message;
         return;
       }
-      this.changing = false;
       this.problem = message(
         error,
-        this.ready
-          ? "Couldn't refresh. Showing the last results."
-          : "Couldn't load this view. Check your connection.",
+        this.changing
+          ? "Couldn't load these results. Try again or clear your filters."
+          : this.ready
+            ? "Couldn't refresh. Showing the last results."
+            : "Couldn't load this view. Check your connection.",
       );
     }
     if (generation === this.#wanted) await this.#restore();
