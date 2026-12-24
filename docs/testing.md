@@ -100,7 +100,7 @@ A handler is `bash <script>` with everything in environment variables (see [the 
 
 ```bash
 cd ~/tricks/com.you.mytrick
-export TRICK_ID=com.you.mytrick TRICK_APP_SUPPORT=$(mktemp -d)
+export TRICK_ID=com.you.mytrick TRICK_APP_SUPPORT=$(mktemp -d)/com.you.mytrick
 
 # An event: payload values are JSON-encoded, so a string keeps its quotes.
 TRICK_EVENT=item_added TRICK_PAYLOAD_TITLE='"Milk"' TRICK_PAYLOAD_QTY='2' \
@@ -113,7 +113,7 @@ TRICK_QUERY=list_items TRICK_PARAM_LIMIT=10 \
 
 - `python3 -m json.tool` fails exactly when the server would answer "handler returned invalid JSON". [INF]
 - `timeout 30` reproduces the server's limit. [INF]
-- A throwaway `TRICK_APP_SUPPORT` keeps tests away from real data. Run `install.sh` against it first if it creates the schema.
+- A throwaway `TRICK_APP_SUPPORT` keeps tests away from real data. Run `install.sh` against it first if it creates the schema. End the path with the trick id: `install.sh` and `uninstall.sh` ignore any other folder and use `$HOME/app_support/<id>` ([backend §4](backend.md#4-data-install-and-uninstall)).
 - This skips the schema check of [§4](#4-test-handlers-through-the-server).
 
 Decode a string payload instead of using it raw:
