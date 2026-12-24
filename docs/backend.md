@@ -169,7 +169,13 @@ if __name__ == "__main__":
 # install.sh: the data folder and the schema, from MIGRATIONS. Safe to run again.
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
-export TRICK_APP_SUPPORT="${TRICK_APP_SUPPORT:-$HOME/app_support/com.example.notes}"
+# Backstage's own TRICK_APP_SUPPORT is inherited here: trust it only if it is this install's (§4).
+NAME="com.example.notes"
+if [ "$(basename "$DIR")" = "$NAME.beta" ]; then NAME="$NAME.beta"; fi
+if [ "$(basename "${TRICK_APP_SUPPORT:-}")" != "$NAME" ]; then
+  TRICK_APP_SUPPORT="$HOME/app_support/$NAME"
+fi
+export TRICK_APP_SUPPORT
 python3 "$DIR/backend/app.py" --migrate
 ```
 
@@ -258,6 +264,7 @@ Build the static binary on your laptop (`cargo build --release --target x86_64-u
 - Use the platform's media helpers rather than writing to media storage directly. [DOC]
 - `install.sh` must be **idempotent**: create the data folder, the schema, set script permissions. Backstage reruns it on every update, and updates keep the data. [DOC + CODE]
 - `uninstall.sh` removes the data folder. The installer removes only the trick folder, so data you do not delete here stays on the host. `uninstall.sh` runs only on an explicit uninstall: Backstage updates back up the trick and its data, replace the folder and run only the new `install.sh`, so data survives updates. [CODE, confirmed by Pana Dec 2026]
+- **Never trust an inherited `TRICK_APP_SUPPORT` in `install.sh` or `uninstall.sh`.** Backstage runs them with its own environment, so the variable can name Backstage's data folder: `install.sh` would create the database there and `uninstall.sh` would delete Backstage's install records and backups. Use the value only when its folder name is this install's (the trick id, or `<id>.beta` when the trick folder is `<id>.beta`), else `$HOME/app_support/<that name>`. Handlers are not affected: the server sets the variable for them. [Reported by Pana Dec 2026, not reproduced on a host]
 - A compile step in `install.sh` is possible but no real trick does one. [INF]
 
 ## 5. How the GUI and the agent call it
@@ -298,17 +305,31 @@ com.example.notes/
 ```bash
 #!/bin/bash
 set -e
-D="${TRICK_APP_SUPPORT:-$HOME/app_support/com.example.notes}"
-mkdir -p "$D"
+DIR="$(cd "$(dirname "$0")" && pwd)"
+# Backstage's own TRICK_APP_SUPPORT is inherited here: trust it only if it is this install's (§4).
+NAME="com.example.notes"
+if [ "$(basename "$DIR")" = "$NAME.beta" ]; then NAME="$NAME.beta"; fi
+if [ "$(basename "${TRICK_APP_SUPPORT:-}")" != "$NAME" ]; then
+  TRICK_APP_SUPPORT="$HOME/app_support/$NAME"
+fi
+mkdir -p "$TRICK_APP_SUPPORT"
 chmod +x scripts/*.sh
-python3 -c "import sqlite3,sys; sqlite3.connect(sys.argv[1]).execute('CREATE TABLE IF NOT EXISTS n(id INTEGER PRIMARY KEY, text TEXT)')" "$D/n.db"
+python3 -c "import sqlite3,sys; sqlite3.connect(sys.argv[1]).execute('CREATE TABLE IF NOT EXISTS n(id INTEGER PRIMARY KEY, text TEXT)')" "$TRICK_APP_SUPPORT/n.db"
 ```
 
 `uninstall.sh`
 
 ```bash
 #!/bin/bash
-rm -rf "${TRICK_APP_SUPPORT:-$HOME/app_support/com.example.notes}"
+set -e
+DIR="$(cd "$(dirname "$0")" && pwd)"
+# Backstage's own TRICK_APP_SUPPORT is inherited here: trust it only if it is this install's (§4).
+NAME="com.example.notes"
+if [ "$(basename "$DIR")" = "$NAME.beta" ]; then NAME="$NAME.beta"; fi
+if [ "$(basename "${TRICK_APP_SUPPORT:-}")" != "$NAME" ]; then
+  TRICK_APP_SUPPORT="$HOME/app_support/$NAME"
+fi
+rm -rf "$TRICK_APP_SUPPORT"
 ```
 
 `scripts/on_note_added.sh`
@@ -361,7 +382,7 @@ TRICK_APP_SUPPORT=/tmp/notes TRICK_PAYLOAD_TEXT='"hello"' bash scripts/on_note_a
 
 Confirm these on a real Pana before building on them:
 
-1. Does `install.sh` get `TRICK_APP_SUPPORT`, or must it build the path itself (Pana's example used `$HOME/app_support/<id>`)? The example above handles both.
+1. Does the installer ever set `TRICK_APP_SUPPORT` for `install.sh` and `uninstall.sh`? Pana reported that under Backstage they inherit Backstage's own value ([§4](#4-data-install-and-uninstall)). The examples above handle both. Also confirm that a side-by-side install keeps its data in `$HOME/app_support/<id>.beta`: the docs say only that the folder is its own.
 2. ~~Host CPU architecture and libc, and which runtimes are installed.~~ Answered for staging in [What is on the host](#what-is-on-the-host). Still open: the `node` version, and whether other Pana instances match staging.
 3. The GUI SDK internals (`trick.v3.js`): confirm the query/event URL mapping and the shape of the returned object.
 4. OS-level network and sandbox limits were not tested.

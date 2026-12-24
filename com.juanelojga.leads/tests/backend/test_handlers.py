@@ -4,6 +4,7 @@ plus the manifest checks the validator and the installer make."""
 
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -16,14 +17,30 @@ MANIFEST = json.loads((ROOT / "manifest.json").read_text())
 TYPES = {"string", "integer", "number", "boolean"}
 
 
+def install_name(root: Path) -> str:
+    """The name of this install's data folder: the trick id, or <id>.beta for a Preview."""
+    trick_id: str = MANIFEST["id"]
+    return f"{trick_id}.beta" if root.name == f"{trick_id}.beta" else trick_id
+
+
 class Handlers(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.data = Path(tmp.name) / "data"  # install.sh creates it
-        self.env = {**os.environ, "TRICK_APP_SUPPORT": str(self.data)}
+        self.tmp = Path(tmp.name)
+        # Named after the install, or install.sh and uninstall.sh ignore it. install.sh creates it.
+        self.data = self.tmp / "data" / install_name(ROOT)
+        # A temporary HOME: the scripts fall back to $HOME/app_support, never the real one here.
+        self.env = {
+            **os.environ,
+            "HOME": str(self.tmp / "home"),
+            "TRICK_APP_SUPPORT": str(self.data),
+        }
         for _ in range(2):  # install.sh must be safe to run again
-            subprocess.run(["bash", ROOT / "install.sh"], env=self.env, check=True, timeout=30)
+            self.run_script(ROOT / "install.sh")
+
+    def run_script(self, script: Path, **env: str) -> None:
+        subprocess.run(["bash", script], env={**self.env, **env}, check=True, timeout=30)
 
     def run_handler(self, kind: str, name: str, /, **values: object) -> dict[str, Any]:
         env = {**self.env, f"TRICK_{kind}": name}
@@ -51,8 +68,42 @@ class Handlers(unittest.TestCase):
     def test_uninstall_removes_the_data(self) -> None:
         self.run_handler("EVENT", "company_added", name="Atlas", domain="atlas.example")
         self.assertTrue(self.data.is_dir())
-        subprocess.run(["bash", ROOT / "uninstall.sh"], env=self.env, check=True, timeout=30)
+        self.run_script(ROOT / "uninstall.sh")
         self.assertFalse(self.data.exists())
+
+    def test_install_and_uninstall_leave_another_tricks_data_alone(self) -> None:
+        # Backstage runs both scripts with its own TRICK_APP_SUPPORT in the environment.
+        other = self.tmp / "home" / "app_support" / "com.pana.backstage"
+        other.mkdir(parents=True)
+        (other / "installs.json").write_text("{}")
+        own = other.parent / install_name(ROOT)
+
+        self.run_script(ROOT / "install.sh", TRICK_APP_SUPPORT=str(other))
+        self.assertTrue((own / "data.db").is_file())
+        self.assertEqual([p.name for p in other.iterdir()], ["installs.json"])
+
+        self.run_script(ROOT / "uninstall.sh", TRICK_APP_SUPPORT=str(other))
+        self.assertFalse(own.exists())
+        self.assertEqual([p.name for p in other.iterdir()], ["installs.json"])
+
+    def test_beta_uninstall_leaves_the_live_data_alone(self) -> None:
+        # Backstage installs a Preview build as <id>.beta, next to the live trick.
+        trick_id = MANIFEST["id"]
+        beta = self.tmp / "tricks" / f"{trick_id}.beta"
+        shutil.copytree(ROOT / "backend", beta / "backend")
+        for script in ("install.sh", "uninstall.sh"):
+            shutil.copy(ROOT / script, beta)
+        support = self.tmp / "home" / "app_support"
+        live = support / trick_id
+        live.mkdir(parents=True)
+
+        for inherited in (support / "com.pana.backstage", live, support / f"{trick_id}.beta"):
+            with self.subTest(inherited=inherited.name):
+                self.run_script(beta / "install.sh", TRICK_APP_SUPPORT=str(inherited))
+                self.assertTrue((support / f"{trick_id}.beta" / "data.db").is_file())
+                self.run_script(beta / "uninstall.sh", TRICK_APP_SUPPORT=str(inherited))
+                self.assertFalse((support / f"{trick_id}.beta").exists())
+                self.assertTrue(live.is_dir())
 
     def test_company_lifecycle(self) -> None:
         added = self.run_handler("EVENT", "company_added", name="Atlas", domain="atlas.example")

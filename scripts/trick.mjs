@@ -27,7 +27,7 @@ import {
 } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { extname, join, normalize, relative, resolve } from 'node:path';
+import { basename, extname, join, normalize, relative, resolve } from 'node:path';
 import { ROOT } from './lib/paths.mjs';
 import { changedSince, check, ID } from './lib/check.mjs';
 import {
@@ -568,7 +568,8 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
     const id = manifest.id;
     const gui = join(dir, 'gui');
     if (!existsSync(join(gui, 'index.html'))) die('No gui/index.html: run trick:build first');
-    const data = join(tmpdir(), `pana-preview-${id}`);
+    // Named after the trick folder, or install.sh ignores it (docs/backend.md §4).
+    const data = join(tmpdir(), 'pana-preview', basename(dir));
     mkdirSync(data, { recursive: true });
     const env = {
       ...process.env,
