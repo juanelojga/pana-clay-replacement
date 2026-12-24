@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,10 @@ export const DESIGN = join(VENDOR, 'design');
 export const DATA = join(ROOT, 'data');
 export const DOCS = join(ROOT, 'docs');
 export const SHOTS = join(DOCS, 'screenshots');
+
+if (!existsSync(join(VENDOR, 'RELEASE.json')) || !existsSync(join(DESIGN, 'index.json'))) {
+  throw new Error('Missing Pana Design System. Run npm run setup from the repository root.');
+}
 
 export const RELEASE = JSON.parse(readFileSync(join(VENDOR, 'RELEASE.json'), 'utf8'));
 export const INDEX = JSON.parse(readFileSync(join(DESIGN, 'index.json'), 'utf8'));

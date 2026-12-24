@@ -1,0 +1,52 @@
+/* Layout only (docs/frontend.md §9). Never restyle a component; tokens for every value. */
+.page {
+  box-sizing: border-box;
+  max-width: 624px;
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline: auto;
+  padding: var(--pana-space-6) var(--pana-space-4) calc(var(--pana-space-8) * 3.5); /* 24 16 112 */
+  display: grid;
+  gap: var(--pana-space-6);
+}
+
+@media (min-width: 600px) {
+  .page {
+    padding-inline: var(--pana-space-8);
+  }
+}
+
+.loading {
+  display: grid;
+  gap: var(--pana-space-4);
+}
+
+.heading,
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pana-space-2);
+  flex-wrap: wrap;
+}
+.heading h1 {
+  margin: 0;
+}
+.count {
+  font-size: var(--pana-font-size-body);
+  color: var(--pana-color-text-secondary);
+  font-weight: var(--pana-font-weight-regular);
+}
+.actions {
+  justify-content: flex-end;
+}
+.fields,
+.add {
+  display: grid;
+  gap: var(--pana-space-3);
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 540px) {
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

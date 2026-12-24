@@ -26,6 +26,18 @@
         "8766"
       ],
       "port": 8766
+    },
+    {
+      "name": "com.juanelojga.leads-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "trick:dev", "--", "com.juanelojga.leads", "--port", "5175"],
+      "port": 5175
+    },
+    {
+      "name": "com.juanelojga.leads-preview",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "trick:preview", "--", "com.juanelojga.leads", "--port", "8768"],
+      "port": 8768
     }
   ]
 }

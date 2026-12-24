@@ -43,7 +43,7 @@ A small trick (about three handlers and one screen) skips steps 2 and 3. For a b
 ```bash
 git clone --recurse-submodules git@github.com:juanelojga/pana-clay-replacement.git
 cd pana-clay-replacement
-npm install
+npm run setup
 ```
 
 You need Node 22, Python 3.12 (`python3`) and [uv](https://docs.astral.sh/uv/), which runs Ruff and mypy. On the Pana host, backends need only `python3` and its standard library. Do not add pip packages: nothing installs them there ([backend §3](backend.md#3-languages)).
