@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { HandlerError } from '../lib/api';
   import Import from './Import.svelte';
   import { tick } from 'svelte';
   import { message, type Leads } from '../lib/leads.svelte';
@@ -60,6 +61,36 @@
       if (store.route === origin) focus(field);
     });
   }
+  const uncertain = 'Could not check whether the search started. Check its status before retrying.';
+  async function checkSearch() {
+    draft.checkRun = true;
+    try {
+      const { items } = await store.api.listRuns({ table_id: draft.tableId });
+      if (items.some((run) => run.kind === 'company_search')) {
+        done(draft.tableId);
+        return true;
+      }
+      draft.checkRun = false;
+      return false;
+    } catch (error) {
+      if (error instanceof HandlerError && error.message === 'That table no longer exists.') {
+        draft.tableId = 0;
+        draft.checkRun = false;
+        fail('new-name', error.message);
+      } else problem = uncertain;
+      return true;
+    }
+  }
+  async function recheck() {
+    if (store.busy) return;
+    store.busy = 'check';
+    try {
+      if (!(await checkSearch()))
+        fail('description', 'No search started. Review the description and try again.');
+    } finally {
+      store.busy = '';
+    }
+  }
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (store.busy || importing || draft.checkRun) return;
@@ -103,19 +134,7 @@
         });
       done(id);
     } catch (err) {
-      if (finding && draft.tableId) {
-        draft.checkRun = true;
-        try {
-          if ((await store.api.listRuns({ table_id: draft.tableId })).items.length) {
-            done(draft.tableId);
-            return;
-          }
-          draft.checkRun = false;
-        } catch {
-          problem = 'Could not check whether the search started. Check its status before retrying.';
-          return;
-        }
-      }
+      if (finding && draft.tableId && (await checkSearch())) return;
       fail(
         draft.tableId ? 'description' : 'new-name',
         message(err, "Couldn't save. Check your connection and try again."),
@@ -180,7 +199,7 @@
       kind="textarea"
       placeholder="Hospital software companies in Texas and Mexico"
       bind:value={draft.description}
-      disabled={!!store.busy}
+      disabled={!!store.busy || draft.checkRun}
       error={invalid === 'description' ? problem : ''}
     />
     <Field
@@ -189,14 +208,14 @@
       hint="1 to 100 per run. Try 5 first."
       kind="number"
       bind:value={draft.maximum}
-      disabled={!!store.busy}
+      disabled={!!store.busy || draft.checkRun}
       error={invalid === 'maximum' ? problem : ''}
     />
   {/if}
   {#if importing}
     <Import {store} {draft} {ensureTable} {done} {fail} />
   {:else}
-    {#if draft.tableId}
+    {#if draft.tableId && !draft.checkRun}
       <p class="secondary">The table already exists. You can retry here or start another table.</p>
       <button
         type="button"
@@ -213,13 +232,15 @@
       </button>
     {/if}
     {#if draft.checkRun}
-      <p role="alert">{problem}</p>
+      <p role="alert">{problem || uncertain}</p>
       <button
         type="button"
         class="pana-button pana-button--secondary"
-        onclick={() => done(draft.tableId)}
+        disabled={!!store.busy}
+        aria-busy={store.busy === 'check'}
+        onclick={recheck}
       >
-        Check table
+        {store.busy === 'check' ? 'Checking…' : 'Check search status'}
       </button>
     {:else}
       <div class="actions">

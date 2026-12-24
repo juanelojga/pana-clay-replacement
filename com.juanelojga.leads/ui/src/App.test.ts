@@ -410,3 +410,84 @@ it('points duplicate import mappings to the repeated destination', async () => {
   expect(map.getAttribute('aria-describedby')).toBe('map-2-status');
   expect((await api.getTable({ id: 1 })).table.rows).toBe(2);
 }, 10000);
+
+it('locks removal before the final check and sends one event', async () => {
+  const api = await openTable();
+  const remove = vi.spyOn(api, 'rowsRemoved');
+  const previous = api.listRows;
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => (release = resolve));
+  vi.spyOn(api, 'listRows').mockImplementationOnce(async (input) => {
+    await hold;
+    return previous(input);
+  });
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Select Atlas' }));
+  await click('Remove');
+  await click('Remove 1 row');
+  try {
+    expect(button('Remove').hasAttribute('disabled')).toBe(true);
+    await fireEvent.click(button('Remove'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  } finally {
+    release();
+  }
+  await waitFor(() => expect(screen.queryByText('Atlas')).toBeNull(), { timeout: 3500 });
+  expect(remove).toHaveBeenCalledTimes(1);
+}, 10000);
+
+it('checks an uncertain search before permitting a retry and retains the original draft', async () => {
+  const api = setup();
+  const start = vi.spyOn(api, 'companySearchStarted').mockRejectedValueOnce(new Error('timeout'));
+  vi.spyOn(api, 'listRuns').mockRejectedValueOnce(new Error('timeout'));
+  render(App, { api });
+  await click('New table');
+  await fireEvent.click(await screen.findByLabelText('Find companies'));
+  await input('Table name', 'Partners');
+  await input('Companies to find', 'Health software');
+  await click('Find companies');
+  await click('Find 5 companies');
+  await screen.findByText(/Could not check whether/);
+  expect(screen.queryByText('Use a new table')).toBeNull();
+  await click('Check search status');
+  await screen.findByText(/No search started/);
+  expect((screen.getByLabelText('Companies to find') as HTMLInputElement).value).toBe(
+    'Health software',
+  );
+  expect(start).toHaveBeenCalledTimes(1);
+  await click('Find companies');
+  await click('Find 5 companies');
+  await screen.findByRole('button', { name: 'Stop' }, { timeout: 3000 });
+  expect((await api.listTables()).items).toHaveLength(1);
+}, 12000);
+
+it('points a new-column conflict at the offending heading', async () => {
+  await openTable();
+  await click('Import');
+  await fireEvent.click(await screen.findByLabelText('Paste rows', {}, { timeout: 3000 }));
+  await input('Rows with headings', 'Domain,Notes,Name\npine.example,Test,Pine');
+  await click('Preview rows');
+  const name = await screen.findByLabelText('Map Name', {}, { timeout: 3000 });
+  await fireEvent.change(name, { target: { value: 'new' } });
+  await click('Import 1 row');
+  await screen.findByText('This table already has a column with that name.');
+  await waitFor(() => expect(document.activeElement).toBe(name));
+}, 10000);
+
+it('discovers a search that succeeded despite an interrupted response', async () => {
+  const api = setup();
+  const send = api.companySearchStarted;
+  const start = vi.spyOn(api, 'companySearchStarted').mockImplementationOnce(async (payload) => {
+    await send(payload);
+    throw new Error('disconnected');
+  });
+  render(App, { api });
+  await click('New table');
+  await fireEvent.click(await screen.findByLabelText('Find companies'));
+  await input('Table name', 'Providers');
+  await input('Companies to find', 'Electronic health records');
+  await click('Find companies');
+  await click('Find 5 companies');
+  await screen.findByRole('button', { name: 'Stop' }, { timeout: 3000 });
+  expect(start).toHaveBeenCalledTimes(1);
+  expect((await api.listRuns({ table_id: 1 })).items).toHaveLength(1);
+}, 12000);

@@ -24,22 +24,30 @@
   let problem = $state('');
   let invalid = $state('');
   function mappingError() {
-    const first = new SvelteSet<number>();
-    for (const [i, target] of draft.mapping.entries()) {
-      if ('column_id' in target) {
-        if (first.has(target.column_id)) return 'map-' + i;
-        first.add(target.column_id);
-      }
-    }
     if (problem === 'Map a file column to Domain.')
       return (
         'map-' +
         Math.max(0, draft.preview?.headers.findIndex((h) => h.toLowerCase() === 'domain') ?? 0)
       );
     if (problem.includes('duplicates by')) return 'dedupe';
-    if (problem.toLowerCase().includes('column')) {
-      const index = draft.mapping.findIndex((m) => 'new' in m);
-      if (index >= 0) return 'map-' + index;
+    const ids = new SvelteSet<number>();
+    const names = new SvelteSet(draft.targets.map((c) => c.name.toLowerCase()));
+    for (const [i, target] of draft.mapping.entries()) {
+      if ('column_id' in target) {
+        if (problem === 'Map each table column once.' && ids.has(target.column_id))
+          return 'map-' + i;
+        ids.add(target.column_id);
+      } else if ('new' in target) {
+        const name = target.new.name.trim().toLowerCase();
+        if (
+          (!name && problem === 'Enter a column name.') ||
+          (Array.from(name).length > 200 && problem.startsWith('Use 200 characters')) ||
+          (names.has(name) && problem.startsWith('This table already has a column')) ||
+          (names.size >= 50 && problem.startsWith('A table can have up to 50 columns'))
+        )
+          return 'map-' + i;
+        names.add(name);
+      }
     }
     return '';
   }

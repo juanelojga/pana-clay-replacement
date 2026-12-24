@@ -49,24 +49,25 @@
       ))
     )
       return;
-    await store.refresh();
-    if (store.route !== origin) return;
-    if (
-      store.problem ||
-      store.changing ||
-      JSON.stringify(ids) !== JSON.stringify(v.selected) ||
-      !ids.every((id) => page.items.some((r) => r.id === id))
-    ) {
-      problem = 'The selection changed. Review the rows and try again.';
-      return;
-    }
-    problem = '';
+    if (store.busy) return;
     store.busy = 'remove';
     try {
+      await store.refresh();
+      if (store.route !== origin) return;
+      if (
+        store.problem ||
+        store.changing ||
+        JSON.stringify(ids) !== JSON.stringify(v.selected) ||
+        !ids.every((id) => page.items.some((r) => r.id === id))
+      ) {
+        problem = 'The selection changed. Review the rows and try again.';
+        return;
+      }
+      problem = '';
       await store.api.rowsRemoved({ table_id: table.id, row_ids: JSON.stringify(ids) });
       v.selected = [];
       await store.refresh();
-      focus();
+      if (store.route === origin) focus();
     } catch (error) {
       problem = message(error, "Couldn't remove the rows. Check your connection and try again.");
     } finally {

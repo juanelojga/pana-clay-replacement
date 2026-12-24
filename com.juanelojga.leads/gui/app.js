@@ -4224,16 +4224,16 @@ function tc(e, t) {
 	et(t, !0);
 	let n = Eo(t, "store", 7), r = Eo(t, "draft", 7), i = n().route, a = P(""), o = P("");
 	function s() {
-		let e = new es();
-		for (let [t, n] of r().mapping.entries()) if ("column_id" in n) {
-			if (e.has(n.column_id)) return "map-" + t;
-			e.add(n.column_id);
-		}
 		if (W(a) === "Map a file column to Domain.") return "map-" + Math.max(0, r().preview?.headers.findIndex((e) => e.toLowerCase() === "domain") ?? 0);
 		if (W(a).includes("duplicates by")) return "dedupe";
-		if (W(a).toLowerCase().includes("column")) {
-			let e = r().mapping.findIndex((e) => "new" in e);
-			if (e >= 0) return "map-" + e;
+		let e = new es(), t = new es(r().targets.map((e) => e.name.toLowerCase()));
+		for (let [n, i] of r().mapping.entries()) if ("column_id" in i) {
+			if (W(a) === "Map each table column once." && e.has(i.column_id)) return "map-" + n;
+			e.add(i.column_id);
+		} else if ("new" in i) {
+			let e = i.new.name.trim().toLowerCase();
+			if (!e && W(a) === "Enter a column name." || Array.from(e).length > 200 && W(a).startsWith("Use 200 characters") || t.has(e) && W(a).startsWith("This table already has a column") || t.size >= 50 && W(a).startsWith("A table can have up to 50 columns")) return "map-" + n;
+			t.add(e);
 		}
 		return "";
 	}
@@ -4482,7 +4482,7 @@ function tc(e, t) {
 }
 Yi(["click"]);
 // com.juanelojga.leads/ui/src/screens/NewTable.svelte
-var nc = K("<label class=\"pana-radio-list__item\"><input class=\"pana-radio\" type=\"radio\" name=\"method\"/> <span class=\"pana-radio-list__content\"><span class=\"pana-radio-list__label\"> </span></span></label>"), rc = K("<!> <!>", 1), ic = K("<p class=\"secondary\">The table already exists. You can retry here or start another table.</p> <button type=\"button\" class=\"pana-button pana-button--secondary\">Use a new table</button>", 1), ac = K("<p role=\"alert\"> </p> <button type=\"button\" class=\"pana-button pana-button--secondary\">Check table</button>", 1), oc = K("<div class=\"actions\"><button type=\"submit\" class=\"pana-button pana-button--primary\"> </button></div>"), sc = K("<h1 id=\"screen-heading\" tabindex=\"-1\"> </h1> <form class=\"stack\" novalidate=\"\"><div class=\"pana-field\" role=\"radiogroup\" aria-labelledby=\"method-label\"><div class=\"pana-field__labels\"><span id=\"method-label\" class=\"pana-field__label\">How would you like to start?</span></div> <div class=\"pana-radio-list\"></div></div> <!> <!> <!></form>", 1);
+var nc = K("<label class=\"pana-radio-list__item\"><input class=\"pana-radio\" type=\"radio\" name=\"method\"/> <span class=\"pana-radio-list__content\"><span class=\"pana-radio-list__label\"> </span></span></label>"), rc = K("<!> <!>", 1), ic = K("<p class=\"secondary\">The table already exists. You can retry here or start another table.</p> <button type=\"button\" class=\"pana-button pana-button--secondary\">Use a new table</button>", 1), ac = K("<p role=\"alert\"> </p> <button type=\"button\" class=\"pana-button pana-button--secondary\"> </button>", 1), oc = K("<div class=\"actions\"><button type=\"submit\" class=\"pana-button pana-button--primary\"> </button></div>"), sc = K("<h1 id=\"screen-heading\" tabindex=\"-1\"> </h1> <form class=\"stack\" novalidate=\"\"><div class=\"pana-field\" role=\"radiogroup\" aria-labelledby=\"method-label\"><div class=\"pana-field__labels\"><span id=\"method-label\" class=\"pana-field__label\">How would you like to start?</span></div> <div class=\"pana-radio-list\"></div></div> <!> <!> <!></form>", 1);
 function cc(e, t) {
 	et(t, !0);
 	let n = [], r = Eo(t, "store", 7), i = r().route, a = r().route.table ?? 0;
@@ -4526,7 +4526,27 @@ function cc(e, t) {
 			r().route === i && Ao(e);
 		});
 	}
-	async function g(e) {
+	let g = "Could not check whether the search started. Check its status before retrying.";
+	async function _() {
+		o.checkRun = !0;
+		try {
+			let { items: e } = await r().api.listRuns({ table_id: o.tableId });
+			return e.some((e) => e.kind === "company_search") ? (m(o.tableId), !0) : (o.checkRun = !1, !1);
+		} catch (e) {
+			return e instanceof os && e.message === "That table no longer exists." ? (o.tableId = 0, o.checkRun = !1, h("new-name", e.message)) : F(c, g), !0;
+		}
+	}
+	async function v() {
+		if (!r().busy) {
+			r().busy = "check";
+			try {
+				await _() || h("description", "No search started. Review the description and try again.");
+			} finally {
+				r().busy = "";
+			}
+		}
+	}
+	async function y(e) {
 		if (e.preventDefault(), r().busy || W(d) || o.checkRun) return;
 		F(c, ""), F(l, "");
 		let t = o.name.trim(), n = o.description.trim(), i = Number(o.maximum);
@@ -4549,26 +4569,14 @@ function cc(e, t) {
 				expected_cost: 0
 			}), m(e);
 		} catch (e) {
-			if (W(u) && o.tableId) {
-				o.checkRun = !0;
-				try {
-					if ((await r().api.listRuns({ table_id: o.tableId })).items.length) {
-						m(o.tableId);
-						return;
-					}
-					o.checkRun = !1;
-				} catch {
-					F(c, "Could not check whether the search started. Check its status before retrying.");
-					return;
-				}
-			}
+			if (W(u) && o.tableId && await _()) return;
 			h(o.tableId ? "description" : "new-name", ds(e, "Couldn't save. Check your connection and try again."));
 		} finally {
 			r().busy = "";
 		}
 	}
-	var _ = sc(), v = L(_), y = R(v, !0), b = z(v, 2), x = I(b), S = z(I(x), 2);
-	X(S, 20, () => s, (e) => e, (e, t) => {
+	var b = sc(), x = L(b), S = R(x, !0), C = z(x, 2), w = I(C), ee = z(I(w), 2);
+	X(ee, 20, () => s, (e) => e, (e, t) => {
 		var i = nc(), s = I(i);
 		ao(s);
 		var u, d = z(s, 2), f = R(I(d), !0);
@@ -4577,8 +4585,8 @@ function cc(e, t) {
 		}), G("change", s, () => {
 			F(c, ""), F(l, "");
 		}), go(n, [], s, () => o.method, (e) => o.method = e), q(e, i);
-	}), O(S), O(x);
-	var C = z(x, 2), w = (e) => {
+	}), O(ee), O(w);
+	var te = z(w, 2), ne = (e) => {
 		var t = rc(), n = L(t);
 		{
 			let e = k(() => !!o.tableId || !!r().busy), t = k(() => W(l) === "new-name" ? W(c) : "");
@@ -4625,13 +4633,13 @@ function cc(e, t) {
 			W(u) || e(a);
 		}), q(e, t);
 	};
-	Y(C, (e) => {
-		a || e(w);
+	Y(te, (e) => {
+		a || e(ne);
 	});
-	var ee = z(C, 2), te = (e) => {
+	var re = z(te, 2), ie = (e) => {
 		var t = rc(), n = L(t);
 		{
-			let e = k(() => !!r().busy), t = k(() => W(l) === "description" ? W(c) : "");
+			let e = k(() => !!r().busy || o.checkRun), t = k(() => W(l) === "description" ? W(c) : "");
 			Q(n, {
 				id: "description",
 				label: "Companies to find",
@@ -4653,7 +4661,7 @@ function cc(e, t) {
 		}
 		var i = z(n, 2);
 		{
-			let e = k(() => !!r().busy), t = k(() => W(l) === "maximum" ? W(c) : "");
+			let e = k(() => !!r().busy || o.checkRun), t = k(() => W(l) === "maximum" ? W(c) : "");
 			Q(i, {
 				id: "maximum",
 				label: "Maximum companies",
@@ -4675,10 +4683,10 @@ function cc(e, t) {
 		}
 		q(e, t);
 	};
-	Y(ee, (e) => {
-		W(u) && e(te);
+	Y(re, (e) => {
+		W(u) && e(ie);
 	});
-	var ne = z(ee, 2), re = (e) => {
+	var ae = z(re, 2), oe = (e) => {
 		tc(e, {
 			get store() {
 				return r();
@@ -4690,7 +4698,7 @@ function cc(e, t) {
 			done: m,
 			fail: h
 		});
-	}, ie = (e) => {
+	}, se = (e) => {
 		var t = rc(), n = L(t), i = (e) => {
 			var t = ic(), n = z(L(t), 2);
 			B(() => n.disabled = !!r().busy), G("click", n, () => {
@@ -4698,11 +4706,13 @@ function cc(e, t) {
 			}), q(e, t);
 		};
 		Y(n, (e) => {
-			o.tableId && e(i);
+			o.tableId && !o.checkRun && e(i);
 		});
 		var a = z(n, 2), s = (e) => {
-			var t = ac(), n = L(t), r = R(n, !0), i = z(n, 2);
-			B(() => J(r, W(c))), G("click", i, () => m(o.tableId)), q(e, t);
+			var t = ac(), n = L(t), i = R(n, !0), a = z(n, 2), o = R(a, !0);
+			B(() => {
+				J(i, W(c) || g), a.disabled = !!r().busy, Z(a, "aria-busy", r().busy === "check"), J(o, r().busy === "check" ? "Checking…" : "Check search status");
+			}), G("click", a, v), q(e, t);
 		}, d = (e) => {
 			var t = oc(), n = I(t), i = R(n, !0);
 			O(t), B(() => {
@@ -4713,9 +4723,9 @@ function cc(e, t) {
 			o.checkRun ? e(s) : e(d, -1);
 		}), q(e, t);
 	};
-	Y(ne, (e) => {
-		W(d) ? e(re) : e(ie, -1);
-	}), O(b), B(() => J(y, a ? "Import into " + r().table?.name : "New table")), Ji("submit", b, g), q(e, _), tt();
+	Y(ae, (e) => {
+		W(d) ? e(oe) : e(se, -1);
+	}), O(C), B(() => J(S, a ? "Import into " + r().table?.name : "New table")), Ji("submit", C, y), q(e, b), tt();
 }
 Yi(["change", "click"]);
 // com.juanelojga.leads/ui/src/screens/Progress.svelte
@@ -5086,20 +5096,22 @@ function Kc(e, t) {
 	}
 	async function b() {
 		let e = r().route, t = [...W(a).selected], n = fs(t.length);
-		if (await r().confirm("Remove " + n + "?", "This removes the selected rows and their values from “" + W(i).name + "”.", "Remove " + n) && (await r().refresh(), r().route === e)) {
-			if (r().problem || r().changing || JSON.stringify(t) !== JSON.stringify(W(a).selected) || !t.every((e) => W(o).items.some((t) => t.id === e))) F(h, "The selection changed. Review the rows and try again.");
-			else {
-				F(h, ""), r().busy = "remove";
-				try {
-					await r().api.rowsRemoved({
-						table_id: W(i).id,
-						row_ids: JSON.stringify(t)
-					}), W(a).selected = [], await r().refresh(), Ao();
-				} catch (e) {
-					F(h, ds(e, "Couldn't remove the rows. Check your connection and try again."), !0);
-				} finally {
-					r().busy = "";
+		if (await r().confirm("Remove " + n + "?", "This removes the selected rows and their values from “" + W(i).name + "”.", "Remove " + n) && !r().busy) {
+			r().busy = "remove";
+			try {
+				if (await r().refresh(), r().route !== e) return;
+				if (r().problem || r().changing || JSON.stringify(t) !== JSON.stringify(W(a).selected) || !t.every((e) => W(o).items.some((t) => t.id === e))) {
+					F(h, "The selection changed. Review the rows and try again.");
+					return;
 				}
+				F(h, ""), await r().api.rowsRemoved({
+					table_id: W(i).id,
+					row_ids: JSON.stringify(t)
+				}), W(a).selected = [], await r().refresh(), r().route === e && Ao();
+			} catch (e) {
+				F(h, ds(e, "Couldn't remove the rows. Check your connection and try again."), !0);
+			} finally {
+				r().busy = "";
 			}
 		}
 	}
