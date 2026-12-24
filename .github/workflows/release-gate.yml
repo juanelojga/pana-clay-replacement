@@ -1,0 +1,20 @@
+# Only release/next may be merged into main. The `main` ruleset requires this check.
+name: release-gate
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
+permissions: {}
+jobs:
+  only-release-next:
+    runs-on: ubuntu-latest
+    steps:
+      - name: PR must come from this repo's release/next
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ] || [ "$HEAD_REF" != "release/next" ]; then
+            echo "::error::Only release/next can be merged into main (got $HEAD_REPO:$HEAD_REF)."
+            exit 1
+          fi
