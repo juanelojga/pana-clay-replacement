@@ -63,13 +63,13 @@ One vertical slice of a **Spec**: a GitHub sub-issue that usually delivers one *
 ### Pana Leads
 
 **Company**
-An organization on the prospect list, identified by its **Company domain**. Different companies can share a display name.
+An organization in a **Table**, identified there by its **Company domain**. The same **Company** can appear in several tables. Different companies can share a display name.
 
 **Company domain**
 The website hostname a person supplies for a **Company**. Capitalization, a leading `www.` and a final dot make no difference. Other subdomains stay distinct.
 
 **Table**
-A list of companies or of people that an owner builds in Pana Leads, made of rows and **Columns**.
+A list of companies or of people that a person builds in Pana Leads, made of rows and **Columns**.
 _Avoid_: list, sheet, workbook
 
 **Column**

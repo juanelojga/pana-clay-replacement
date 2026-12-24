@@ -17,12 +17,13 @@ The team pays **$349 a month** for Clay. The last clear use we found was Septemb
 - **A list Pana Leads finds:** about 50 companies in the United States and Latin America, starting from a description.
 - **An existing internal list:** about 50 companies the team already has, starting from a CSV import.
 
-Each list is measured separately and must reach:
+Each list is measured separately and must meet all three measures:
 
-- at least 18 of 20 hand-checked answers correct;
-- at least half of the companies marked Fit ending with an approved person whose email is Verified.
+- **Accuracy:** at least 18 of 20 hand-checked answers are correct. The 20 are ten fit decisions and ten matches of a person to a company. They are picked at random from all rows before anyone looks at the results, so No fit and Not found answers can be picked too.
+- **Coverage:** at least half of the companies marked Fit end with an approved person whose email is Verified or Risky. The Verified share is reported separately, because a server that accepts any address can never give Verified.
+- **Effort:** at most 2 hours of a person's time, from the description or the CSV to the approved export, and at most $5.00 of treg spending. Pana's usage is recorded and has no bar yet.
 
-The first bar comes from the draft. The second is a starting proposal to review after the pilot.
+These bars are fixed before the pilot and do not move after it.
 
 **Never in scope:** sending messages, scraping LinkedIn, and matching Clay's 150+ data sources.
 
@@ -38,6 +39,8 @@ The first bar comes from the draft. The second is a starting proposal to review 
 Teammates can create tables. The creator becomes that table's Editor, and the owner still sees it. A teammate with no tables yet sees an explanation and a **New table** button.
 
 ## 3. Phases
+
+**Before step 1**, two tests run with no build: a trace of 10 companies by hand and a guest wake-up ([§9](#9-tests-before-and-during-the-build)).
 
 **Phase 1** is built in four steps. Each one gets its own spec issue and ships to Development.
 
@@ -101,6 +104,7 @@ Without treg, everything else works and emails stay Probable.
 ### Approval and export
 
 - Each person is **Pending**, **Approved** or **Rejected**. Only a human can approve. Pana never does, even when asked in chat.
+- That is a rule in the trick's instructions, not a lock, because a handler cannot tell Pana's call from a tap on the screen. So each approval records who made it and when, shows on the Row screen and can be undone, which returns the person to Pending.
 - Verified people can be approved in bulk. Risky and Probable ones are approved one at a time, with a warning.
 - Editing a person's email or message returns them to Pending.
 - Export the full table or approved people only. The CSV includes the email status. Do not contact is checked again at that moment, and the result says how many were left out.
@@ -139,7 +143,7 @@ Without treg, everything else works and emails stay Probable.
 
 ## 6. Chat
 
-People can do everything from chat that they can do on the screen, except approve.
+People can do everything from chat that they can do on the screen, with two exceptions: approving a person and entering the treg token.
 
 | They say | Pana does |
 | --- | --- |
@@ -160,7 +164,7 @@ All screens use the Pana Design System and meet the [UI and UX standards](../ui-
 | **New table** | Find companies, import CSV, paste or start empty |
 | **Table** | A grid on wide screens. On a phone, a list with each row's name, fit, email status and approval. Search, filters, run progress, and the state of every cell. |
 | **Column** | A full page: type, settings, Only run if, a test on 5 rows, then Save |
-| **Row** | Every value with its source and date, the message, Approve and Reject, previous and next |
+| **Row** | Every value with its source and date, the message, Approve and Reject, who decided and when, Undo, previous and next |
 | **Do not contact** | Search, add and import. Remove for the owner. |
 | **treg** (owner) | Connection, balance, spent this month, the four limits. The token goes in a password field and is never shown again. |
 | **Access** (owner, step 4) | Teammates by email for each table, as Viewer or Editor |
@@ -179,11 +183,13 @@ Platform facts are in the [backend guide](../backend.md#who-an-event-wakes), rea
 - **Imports** are sent in chunks, because each field holds about 128 KB.
 - **CSV files** download through a Blob link on a computer and the share sheet on a phone.
 - **Access is checked in every handler** from the caller's email that Pana provides, never from the screen.
+- **Pana's own share permission** is `write` or `read`. Pana rejects a `read` guest's events before the handler runs, and every share made today is `write`. Viewer and Editor are the trick's own roles on top, so a `read` guest can be no more than a Viewer. Pana read this in the server code and did not try a real read-only share.
+- **A handler cannot tell Pana from the screen** ([backend guide](../backend.md#pana-or-the-screen)), and the manifest cannot reserve an event for a person. "Only a human approves" and "needs an explicit request" are therefore rules in the trick's instructions, backed by the approval record and Undo. Chat confirmations can use the two-step pattern Routines ships: the first call changes nothing and returns what needs confirming.
 - **The treg token** lives on the owner's server, outside the database, readable only by the trick.
 
 ### Calling treg
 
-- treg picks the provider for each call, and `X-Treg-Route-Max-Cost` carries the owner's maximum ([ADR 4](../adr/0004-treg-picks-the-provider.md)).
+- treg picks the provider for each call, and `X-Treg-Route-Max-Cost` carries the owner's maximum ([ADR 4](../adr/0004-treg-picks-the-provider.md)). treg's API docs disagree with its agent guide on this. If the step 2 test shows that treg does not pick, email checks call MillionVerifier by name and each lookup names its provider.
 - Each call has an `Idempotency-Key`. treg keeps the answer for 24 hours, so a retry within that time returns it at no cost. After a timeout, check for the earlier result before trying again.
 - Record the real cost treg returns for each call, along with the provider when treg names it. Misses can be charged.
 - treg receives only what a call needs: an address to check, or a name, company, domain and title to look up.
@@ -207,22 +213,25 @@ Platform facts are in the [backend guide](../backend.md#who-an-event-wakes), rea
 
 | When | Test | It decides |
 | --- | --- | --- |
+| Before step 1 | In chat, with no trick: Pana takes 10 companies, chosen before anyone knows which publish an email, from fit to a person and candidate addresses. treg's $1.00 starting credit pays for the checks. Record where each company drops out and what treg charged. | Whether Pana finds enough people to build on, and which step loses the most |
+| Before step 1 | A throwaway trick, shared with one real guest: a background process fires an event with `targets` and the guest gets the message | That a background process can wake a guest's Pana, which the run design relies on ([ADR 3](../adr/0003-each-persons-pana-does-their-runs.md)) |
 | Step 1, before building AI columns | Pana researches 50 companies the trick found. Measure time, usage and accuracy. | Whether 100 rows per run is realistic |
-| Step 2, before building paid lookups | Real treg calls using its $1.00 starting credit: a valid, an invalid and a catch-all address, plus a few company, people and email lookups in both markets | That treg picks providers as described, what a miss costs, and useful maximums |
-| Step 4, before building sharing | One real guest starts a run and gets the finished message | That a background process can wake a guest's Pana |
+| Step 2, before building paid lookups | Real treg calls: a valid, an invalid and a catch-all address, plus a few company, people and email lookups in both markets | That treg picks providers as described, what a miss costs, and useful maximums |
 | End of step 3 | The pilot, with both lists. Record where each company drops out: fit, person, address or check. Compare the two. | Whether to cancel Clay, and what phase 2 needs |
 
 ## 10. Phase 1 is accepted when
 
 - [ ] A description produces a table of companies without duplicates, each with a source link that opens.
 - [ ] A 1,000-row CSV imports with mapping and reports imported and skipped rows. A broken file imports nothing.
+- [ ] A table with 5,000 rows opens, searches and filters.
 - [ ] Every column type can be added, tested on 5 rows, saved and run.
 - [ ] Only run if skips the right rows, and the confirmation counts them.
 - [ ] Real spending never passes the amount confirmed, the run maximum or the monthly budget, even with two runs at once.
 - [ ] Stopping a run or restarting the server loses no finished cell. Resuming repeats and pays for none.
 - [ ] A wrong token, an empty balance, a used-up budget and a provider error each show a clear state and a next step.
 - [ ] No address is Verified without a check.
-- [ ] Pana cannot approve anyone, and the trick has no way to send.
+- [ ] Asked in chat to approve someone, Pana refuses. Every approval shows who made it and when, and can be undone.
+- [ ] The trick has no way to send.
 - [ ] A Do not contact match never appears in an export, even if approved earlier. A deleted person stays blocked after a new import.
 - [ ] A teammate cannot read or change a table they have no access to, from the screen or from chat.
 - [ ] Each run wakes only the Pana of the person who started it.
@@ -230,7 +239,7 @@ Platform facts are in the [backend guide](../backend.md#who-an-event-wakes), rea
 - [ ] Every screen passes the UI review checklist at 320px, phone and desktop widths, in light and dark.
 - [ ] The visuals match the Pana Design System and are approved at the design review.
 - [ ] It installs through Backstage on a second Pana. Juan and Tomás both have it running.
-- [ ] Both pilot lists meet both success measures in §1.
+- [ ] Both pilot lists meet all three success measures in §1.
 
 ## 11. Open questions
 
@@ -242,6 +251,5 @@ Platform facts are in the [backend guide](../backend.md#who-an-event-wakes), rea
 | Do treg's terms and its providers' terms allow storing and exporting results for our use? | Tomás | Step 2 |
 | When does the Clay plan renew, and does anything there need exporting? | Someone with Clay admin access | Before cancelling |
 | Does this overlap with prospecting in the HubSpot replacement? | Tomás | Before phase 2 |
-| How does the permission Pana gives a guest combine with our Viewer and Editor roles? | Ask Pana | Step 4 |
 
 Adding a market in the European Union or the UK needs a qualified privacy review first.

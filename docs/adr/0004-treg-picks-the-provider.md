@@ -9,4 +9,4 @@ treg can call one named provider or use its own tools, which try several and fal
 
 ## Consequences
 
-treg's API docs say it does not choose providers, while its agent guide describes tools that do. Confirm the behaviour and the charge for a miss with a real call before building on it.
+treg's API docs say it does not choose providers, while its agent guide describes tools that do. Confirm the behaviour and the charge for a miss with a real call before building on it. If treg does not pick, fall back to one named provider per job, starting with MillionVerifier for email checks.
