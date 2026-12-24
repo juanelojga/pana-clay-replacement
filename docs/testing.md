@@ -458,7 +458,7 @@ test('refreshes when data changes outside the page', { skip: !onPana && 'needs P
 
 **Practices** [HOST: keypaste; RUN; INF]
 
-- **Isolate data.** On the host, only ever point end-to-end tests at a side-by-side `<id>.beta` install ([§8](#8-test-builds-with-backstage)). Events fired at the live trick write real data, wake the agent and count as usage.
+- **Isolate data.** Use a side-by-side `<id>.beta` install for host tests ([§8](#8-test-builds-with-backstage)). For Pana Leads, [spec #10](https://github.com/juanelojga/pana-clay-replacement/issues/10) also calls for approved post-merge journeys on Development. Use a new timestamped E2E table per journey and remove only that table afterward. Events write real data, wake the agent and count as usage.
 - **Unique values** (`Date.now()`) in everything a test creates, so reruns and leftover data do not break assertions.
 - **Poll, don't sleep.** Wait for a selector or a state (`body[data-state]`), never a fixed time.
 - **Expose state for tests** on the DOM (`data-state="loading|ready|empty|error"`), not in a global the app does not need.
