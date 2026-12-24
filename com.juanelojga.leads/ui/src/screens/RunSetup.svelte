@@ -114,13 +114,19 @@
       </label>
     </div>
     <div class="heading">
-      <div role="status" aria-busy={!preview && !problem && !store.problem}>
+      <div
+        role="status"
+        aria-label="Rows to research"
+        aria-busy={!preview && !problem && !store.problem}
+      >
         {#if preview}
           <strong>{labelCount(preview.rows)} to run</strong>
           <p class="secondary">{skippedText(preview)}</p>
         {:else if !problem && !store.problem}Counting rows…{/if}
       </div>
       <button
+        type="button"
+        id="review-run"
         class="pana-button pana-button--primary"
         onclick={review}
         aria-busy={store.busy === 'run'}
@@ -133,7 +139,7 @@
       <div class="toolbar">
         <p role="alert">{problem}</p>
         {#if !preview && (draft.scope !== 'selected' || ids.length)}
-          <button class="pana-button pana-button--secondary" onclick={() => retry++}>
+          <button type="button" class="pana-button pana-button--secondary" onclick={() => retry++}>
             Count again
           </button>
         {/if}

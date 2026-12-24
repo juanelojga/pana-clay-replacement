@@ -1,5 +1,6 @@
 """A column run's bounded queue, called inside the handler's single transaction."""
 
+import hashlib
 import json
 import sqlite3
 from typing import Any
@@ -7,6 +8,20 @@ from typing import Any
 from pana_trick import Fail
 
 MAX_ATTEMPTS = 3
+
+
+def review_revision(conn: sqlite3.Connection, rows: list[int], request: object) -> str:
+    """Identify the actual work, including saved inputs, without sending them to the UI."""
+    revision = hashlib.sha256(json.dumps([rows, request], sort_keys=True).encode())
+    values = conn.execute(
+        """SELECT v.row_id, c.name, v.value FROM cells v JOIN columns c ON c.id=v.column_id
+        WHERE v.row_id IN (SELECT value FROM json_each(?)) AND v.value<>''
+        ORDER BY v.row_id,v.column_id""",
+        (json.dumps(rows),),
+    )
+    for value in values:
+        revision.update(json.dumps(tuple(value), ensure_ascii=False).encode())
+    return revision.hexdigest()
 
 
 def expire_claims(conn: sqlite3.Connection, run_id: int, cutoff: str, stamp: str) -> bool:
@@ -60,6 +75,8 @@ def claimed_cell(
     ).fetchone()
     if item and item["state"] == "done":
         return None
+    if item and item["state"] == "skipped" and item["by_hand"]:
+        raise Fail("This cell was changed by hand.")
     if not item or not (
         item["state"] == "claimed"
         or (item["state"] == "pending" and item["claimed_at"] and item["claimed_at"] > cutoff)
@@ -85,15 +102,21 @@ def supersede_stopped(conn: sqlite3.Connection, column_id: int, rows: list[int])
 
 
 def requeue_stopped(conn: sqlite3.Connection, run_id: int) -> None:
-    conn.execute(
-        """DELETE FROM work WHERE run_id=? AND state IN ('pending','claimed')
-        AND EXISTS (SELECT 1 FROM cells c WHERE c.row_id=work.row_id
-                 AND c.column_id=work.column_id AND c.by_hand=1)""",
-        (run_id,),
-    )
     # Keep proof of an unexpired claim in case its reply arrives just after Resume.
     conn.execute(
         """UPDATE work SET state='pending'
                     WHERE run_id=? AND state='claimed' AND row_id IS NOT NULL""",
         (run_id,),
     )
+
+
+def protect_manual_answer(conn: sqlite3.Connection, row_id: int, column_id: int) -> list[int]:
+    """Keep the old work id for late replies but exclude this cell even before Resume."""
+    skipped = conn.execute(
+        """UPDATE work SET state='skipped',claimed_at=NULL
+        WHERE row_id=? AND column_id=? AND state IN ('pending','claimed')
+        AND run_id IN (SELECT id FROM runs WHERE state='stopped' AND column_id=?)
+        RETURNING run_id""",
+        (row_id, column_id, column_id),
+    )
+    return [r[0] for r in skipped]

@@ -6,7 +6,8 @@ import json
 import re
 import sqlite3
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from http import HTTPStatus
@@ -24,7 +25,15 @@ from research import (
     research_settings,
     string_field,
 )
-from work import claim_rows, claimed_cell, expire_claims, requeue_stopped, supersede_stopped
+from work import (
+    claim_rows,
+    claimed_cell,
+    expire_claims,
+    protect_manual_answer,
+    requeue_stopped,
+    review_revision,
+    supersede_stopped,
+)
 
 PAGE_SIZE = 100
 MAX_ROW_ID = 2**63 - 1
@@ -185,7 +194,7 @@ def overview() -> Result:
 
 @trick.handler("list_tables")
 def list_tables() -> Result:
-    with trick.db() as conn:
+    with work_db(query=True) as conn:
         rows = conn.execute("""
             SELECT t.id,t.name,t.kind,t.created_at,
                 (SELECT count(*) FROM lead_rows WHERE table_id=t.id) AS rows,
@@ -586,7 +595,7 @@ def valid_condition(item: object, ops: set[str]) -> bool:
         and isinstance(item.get("op"), str)
         and item["op"] in ops
         and (
-            item["op"] in {"is_empty", "is_not_empty"}
+            (item["op"] in {"is_empty", "is_not_empty"} and item.get("value") is None)
             or isinstance(item.get("value"), str | int | float | bool)
         )
     )
@@ -718,7 +727,7 @@ def list_rows() -> Result:
             raise ValueError
     except (ValueError, Fail):
         raise Fail("Use a valid offset for the next page.") from None
-    with trick.db() as conn:
+    with work_db(query=True) as conn:
         total = table(conn, table_id)["rows"]
         cols = {c["id"]: c for c in columns(conn, table_id)}
         count = visible_rows(conn, table_id, cols)
@@ -749,7 +758,7 @@ EMPTY_CELL = {"value": "", "state": "empty", "source": "", "note": "", "by_hand"
 @trick.handler("get_row")
 def get_row() -> Result:
     row_id = trick.param("id", int)
-    with trick.db() as conn:
+    with work_db(query=True) as conn:
         table_id = row_table(conn, row_id)
         cells = page_cells(conn, [row_id])[row_id]
         detail = [
@@ -767,7 +776,7 @@ def get_row() -> Result:
 @trick.handler("cell_edited")
 def cell_edited() -> Result:
     row_id = trick.payload("row_id", int)
-    with trick.db() as conn:
+    with work_db(query=False) as conn:
         col = column(conn, trick.payload("column_id", int), row_table(conn, row_id))
         if conn.execute(
             "SELECT 1 FROM in_flight WHERE row_id=? AND column_id=?", (row_id, col["id"])
@@ -788,6 +797,9 @@ def cell_edited() -> Result:
                 "INSERT INTO cells(row_id,column_id,value,by_hand) VALUES(?,?,?,?)",
                 (row_id, col["id"], value, col["type"] not in DATA_TYPES),
             )
+            if col["type"] in RESEARCH_TYPES:
+                for run_id in protect_manual_answer(conn, row_id, col["id"]):
+                    recount(conn, run_id)
     return None
 
 
@@ -809,7 +821,7 @@ def selected_ids(text: str, limit_message: str) -> list[int]:
 def rows_removed() -> Result:
     table_id = trick.payload("table_id", int)
     ids = selected_ids(trick.payload("row_ids"), "Remove up to 500 rows at a time.")
-    with trick.db() as conn:
+    with work_db(query=False) as conn:
         table(conn, table_id)
         affected = conn.execute(
             """SELECT DISTINCT w.run_id
@@ -837,12 +849,19 @@ def column_changed() -> Result:
         col = column(conn, trick.payload("id", int))
         if col["builtin"]:
             raise Fail("Name and Domain cannot be changed.")
+        settings = column_settings()
+        if isinstance(settings, dict) and "_if_current" in settings:
+            current = describe_column(col)
+            if settings.pop("_if_current") != {
+                key: current[key] for key in ("name", "settings", "only_run_if")
+            }:
+                raise Fail("The column changed in chat. Review your edits and try again.")
         values = column_definition(
             conn,
             col["table_id"],
             trick.payload("name"),
             col["type"],
-            column_settings(),
+            settings,
             condition=trick.payload("only_run_if"),
             editing=col["id"],
         )
@@ -896,7 +915,7 @@ def column_hidden() -> Result:
 
 @trick.handler("column_removed")
 def column_removed() -> Result:
-    with trick.db() as conn:
+    with work_db(query=False) as conn:
         col = column(conn, trick.payload("id", int))
         if col["builtin"]:
             raise Fail("Name and Domain cannot be removed.")
@@ -1296,7 +1315,7 @@ def company_search_started() -> Result:
         raise Fail("Connect treg before using it to fill gaps.")
     if trick.payload("expected_cost", float) != 0:
         raise Fail(COST_CHANGED)
-    with trick.db() as conn:
+    with work_db(query=False) as conn:
         target = table(conn, table_id)
         if target["kind"] != "companies":
             raise Fail("Company search works on company tables only.")
@@ -1318,11 +1337,11 @@ def company_search_started() -> Result:
 
 @trick.handler("pending_work")
 def pending_work() -> Result:
-    with trick.db() as conn:
+    with work_db(query=True) as conn:
         runs = conn.execute("""SELECT r.id AS run_id,r.table_id,t.name AS table_name,r.kind,
-            coalesce(c.name,'') AS column_name,r.total-r.done-r.failed AS 'left'
+            coalesce(json_extract(r.request,'$.column.name'),'') AS column_name,
+            r.total-r.done-r.failed AS 'left'
             FROM runs r JOIN lead_tables t ON t.id=r.table_id
-            LEFT JOIN columns c ON c.id=r.column_id
             WHERE r.started_by='owner' AND r.state='running' AND r.total>r.done+r.failed
             ORDER BY r.id""")
         return {"items": [dict(r) for r in runs]}
@@ -1351,12 +1370,12 @@ def finish_full_searches(conn: DB, table_id: int) -> None:
     conn.executemany("UPDATE work SET state='done',claimed_at=NULL WHERE run_id=?", runs)
 
 
-def recount(conn: DB, run_id: int) -> sqlite3.Row:
+def recount(conn: DB, run_id: int, *, finished_at: str | None = None) -> sqlite3.Row:
     """Reconcile a bounded column queue. Keep a deleted claim for its late reply."""
     tally = Counter(
         row[0]
         for row in conn.execute(
-            """SELECT state FROM work WHERE run_id=?
+            """SELECT state FROM work WHERE run_id=? AND state<>'skipped'
         AND (row_id IS NOT NULL OR state IN ('done','failed'))""",
             (run_id,),
         )
@@ -1366,9 +1385,42 @@ def recount(conn: DB, run_id: int) -> sqlite3.Row:
         """UPDATE runs SET total=?, done=?, failed=?,
         state=CASE WHEN ? THEN 'finished' ELSE state END,
         finished_at=CASE WHEN ? THEN ? ELSE finished_at END WHERE id=?""",
-        (tally.total(), tally["done"], tally["failed"], finished, finished, now(), run_id),
+        (
+            tally.total(),
+            tally["done"],
+            tally["failed"],
+            finished,
+            finished,
+            finished_at or now(),
+            run_id,
+        ),
     )
     return get_run(conn, run_id)
+
+
+@contextmanager
+def work_db(*, query: bool) -> Iterator[DB]:
+    """Project expired leases for reads. Only events persist that same transition."""
+    with trick.db() as conn:
+        cutoff = ago(CLAIM_TIME)
+        expired = conn.execute(
+            """SELECT r.id, max(w.claimed_at) FROM runs r JOIN work w ON w.run_id=r.id
+            WHERE r.state='running' AND r.kind='column' AND w.state='claimed'
+            AND w.row_id IS NOT NULL AND w.claimed_at<=? GROUP BY r.id""",
+            (cutoff,),
+        ).fetchall()
+        if query and expired:
+            conn.execute("SAVEPOINT projected_expiry")
+        for run_id, claimed in expired:
+            # Repeated reads after expiry must return the same date, even without a new event.
+            end = datetime.fromisoformat(claimed) + CLAIM_TIME
+            stamp = end.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+            expire_claims(conn, run_id, cutoff, stamp)
+            recount(conn, run_id, finished_at=stamp)
+        yield conn
+        if query and expired:
+            conn.execute("ROLLBACK TO projected_expiry")
+            conn.execute("RELEASE projected_expiry")
 
 
 def remaining(run: sqlite3.Row) -> int:
@@ -1536,11 +1588,10 @@ def companies_found() -> Result:
 @trick.handler("list_runs")
 def list_runs() -> Result:
     table_id = trick.param("table_id", int)
-    with trick.db() as conn:
+    with work_db(query=True) as conn:
         table(conn, table_id)
         runs = conn.execute(
-            """SELECT r.*,coalesce(c.name,'') AS column_name
-             FROM runs r LEFT JOIN columns c ON c.id=r.column_id
+            """SELECT r.* FROM runs r
              WHERE r.table_id=?
              ORDER BY (r.state='running') DESC,r.activity DESC,r.id DESC LIMIT 20""",
             (table_id,),
@@ -1548,11 +1599,26 @@ def list_runs() -> Result:
         items = []
         for r in runs:
             item = {k: r[k] for k in dict(r) if k not in {"table_id", "activity", "request"}}
+            request = json.loads(r["request"])
+            original = request.get("column", {})
             item.update(
-                description=json.loads(r["request"]).get("description", ""),
+                column_name=original.get("name", ""),
+                description=original.get("question")
+                or original.get("ideal_customer")
+                or request.get("description", ""),
                 stalled=stalled(r),
                 left=remaining(r),
             )
+            if original and (item["stalled"] or r["state"] == "stopped"):
+                waiting = [
+                    w[0]
+                    for w in conn.execute(
+                        """SELECT row_id FROM work WHERE run_id=? AND row_id IS NOT NULL
+                    AND state IN ('claimed','pending') ORDER BY id""",
+                        (r["id"],),
+                    )
+                ]
+                item["resume_revision"] = review_revision(conn, waiting, original)
             if r["scope"] == "test":
                 # The first five qualifying rows can span several pages.
                 item["row_ids"] = [
@@ -1569,7 +1635,7 @@ def list_runs() -> Result:
 @trick.handler("run_stopped")
 def run_stopped() -> Result:
     run_id = trick.payload("id", int)
-    with trick.db() as conn:
+    with work_db(query=False) as conn:
         run = get_run(conn, run_id)
         if run["state"] == "finished":
             raise Fail(FINISHED)
@@ -1584,7 +1650,7 @@ def run_stopped() -> Result:
 @trick.handler("run_resumed")
 def run_resumed() -> Result:
     run_id = trick.payload("id", int)
-    with trick.db() as conn:
+    with work_db(query=False) as conn:
         run = get_run(conn, run_id)
         if run["state"] == "finished":
             raise Fail(FINISHED)
@@ -1594,8 +1660,6 @@ def run_resumed() -> Result:
         if run["kind"] == "column":
             if run["state"] == "stopped":
                 requeue_stopped(conn, run_id)
-            else:
-                expire_claims(conn, run_id, ago(CLAIM_TIME), now())
             run = recount(conn, run_id)
             if run["state"] == "finished":
                 return {"left": 0}
@@ -1606,6 +1670,7 @@ def run_resumed() -> Result:
 
 
 TEST_SIZE = 5
+ROWS_CHANGED = "The rows to run changed. Check the confirmation again."
 
 
 @dataclass
@@ -1613,6 +1678,7 @@ class RunPlan:
     column: sqlite3.Row
     rows: list[int]
     skipped: Counter[str]
+    reviewed_rows: str = ""
 
     def instructions(self) -> Record:
         col = self.column
@@ -1663,21 +1729,45 @@ def plan_run(conn: DB, col_id: int, scope: str, row_ids: str, redo: bool) -> Run
     return plan
 
 
+def reviewed_plan(
+    conn: DB, col_id: int, scope: str, row_ids: str, redo: bool, *, starting: bool
+) -> RunPlan:
+    # Count-only callers send a list. An interactive review echoes the same selection
+    # with the revision of the qualifying rows, their inputs and the instructions.
+    if not row_ids.lstrip().startswith("{"):
+        return plan_run(conn, col_id, scope, row_ids, redo)
+    review = decode(row_ids, ROWS_CHANGED)
+    if not isinstance(review, dict) or not isinstance(review.get("ids"), list):
+        raise Fail(ROWS_CHANGED)
+    plan = plan_run(conn, col_id, scope, json.dumps(review["ids"]), redo)
+    col = plan.column
+    request = [table(conn, col["table_id"])["name"], dict(col), scope, redo, plan.skipped]
+    revision = review_revision(conn, plan.rows, request)
+    if starting and review.get("revision") != revision:
+        raise Fail(ROWS_CHANGED)
+    plan.reviewed_rows = json.dumps(
+        {"ids": review["ids"], "revision": revision}, separators=(",", ":")
+    )
+    return plan
+
+
 @trick.handler("run_preview")
 def run_preview() -> Result:
-    with trick.db() as conn:
-        plan = plan_run(
+    with work_db(query=True) as conn:
+        plan = reviewed_plan(
             conn,
             trick.param("column_id", int),
             trick.param("scope"),
             trick.param("row_ids", default=""),
             trick.param("redo", bool, default=False),
+            starting=False,
         )
         return {
             "rows": len(plan.rows),
             "skipped": counts(plan.skipped),
             "max_cost": 0,
             "budget_left": None,
+            **({"reviewed_rows": plan.reviewed_rows} if plan.reviewed_rows else {}),
         }
 
 
@@ -1685,13 +1775,20 @@ def run_preview() -> Result:
 def run_started() -> Result:
     col_id = trick.payload("column_id", int)
     scope = trick.payload("scope")
-    with trick.db() as conn:
-        plan = plan_run(conn, col_id, scope, trick.payload("row_ids"), trick.payload("redo", bool))
+    with work_db(query=False) as conn:
+        plan = reviewed_plan(
+            conn,
+            col_id,
+            scope,
+            trick.payload("row_ids"),
+            trick.payload("redo", bool),
+            starting=True,
+        )
         total = len(plan.rows)
         if not total:
             raise Fail("No rows need this column right now.")
         if total != trick.payload("expected_rows", int):
-            raise Fail("The rows to run changed. Check the confirmation again.")
+            raise Fail(ROWS_CHANGED)
         if trick.payload("expected_cost", float) != 0:
             raise Fail(COST_CHANGED)
         run_id = start_run(
@@ -1847,7 +1944,7 @@ def copy_rows(conn: DB, source: int, target: int) -> None:
 def table_duplicated() -> Result:
     source = trick.payload("id", int)
     name = checked_name(trick.payload("name"), "table")
-    with trick.db() as conn:
+    with work_db(query=False) as conn:
         kind = table(conn, source)["kind"]
         target = new_id(
             conn.execute("INSERT INTO lead_tables(name,kind) VALUES(?,?)", (name, kind))

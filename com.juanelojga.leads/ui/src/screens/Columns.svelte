@@ -39,6 +39,7 @@
           </span>
           <span class="pana-list__end">
             <button
+              type="button"
               id="edit-local"
               class="pana-button pana-button--ghost pana-button--sm"
               aria-label="Edit {label}"

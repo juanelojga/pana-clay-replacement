@@ -137,6 +137,7 @@
   {#if page.total || hasFilters}<Filters {store} />{/if}
   <div class="tools">
     <button
+      type="button"
       id="run-toggle"
       class="pana-button pana-button--secondary pana-button--sm"
       aria-expanded={v.runOpen && !store.running}
@@ -283,21 +284,25 @@
           <li class="pana-list__item">
             <span class="pana-list__start">{@render checkbox(row)}</span>
             <button
+              type="button"
               class="record"
               id="row-{row.id}"
               aria-label="Open {rowName(row)}"
+              aria-describedby="row-details-{row.id}"
               onclick={() => store.open({ screen: 'row', table: table.id, row: row.id })}
             >
               <span class="pana-list__content">
                 <span class="pana-list__title">{rowName(row)}</span>
-                {#if domain}<span class="pana-list__description">
-                    {row.cells[domain.id]?.value}
-                  </span>{/if}
-                {#each mobileResults as result (result.id)}
-                  <span class="pana-list__description">
-                    {result.name} · {@render value(row.cells[result.id], result)}
-                  </span>
-                {/each}
+                <span class="mobile-details" id="row-details-{row.id}">
+                  {#if domain}<span class="pana-list__description">
+                      {row.cells[domain.id]?.value}
+                    </span>{/if}
+                  {#each mobileResults as result (result.id)}
+                    <span class="pana-list__description">
+                      {result.name} · {@render value(row.cells[result.id], result)}
+                    </span>
+                  {/each}
+                </span>
               </span>
               <Icon name="arrow-right-01" />
             </button>

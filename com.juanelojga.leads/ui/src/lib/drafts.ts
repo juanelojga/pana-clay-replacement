@@ -32,7 +32,7 @@ export const newDraft = () => ({
   previousRun: 0,
 });
 export const columnKey = (table: number, column?: number) => table + '-' + (column ?? 'new');
-export function columnDraft(c?: Column) {
+function columnValues(c?: Column) {
   const rule = c?.only_run_if || undefined;
   return {
     name: c?.name ?? '',
@@ -47,7 +47,71 @@ export function columnDraft(c?: Column) {
     value: rule?.value ?? '',
   };
 }
+type ColumnValues = ReturnType<typeof columnValues>;
+// The answer type and its choices must move together, as must all parts of a condition.
+const groups = {
+  'Column name': ({ name }: ColumnValues) => ({ name }),
+  Question: ({ question }: ColumnValues) => ({ question }),
+  'Ideal customer': ({ ideal }: ColumnValues) => ({ ideal }),
+  Answer: ({ answer, choices, typed }: ColumnValues) => ({ answer, choices, typed }),
+  'Only run if': ({ condition, op, value }: ColumnValues) => ({ condition, op, value }),
+};
+type Group = keyof typeof groups;
+export function columnDraft(c?: Column) {
+  return {
+    ...columnValues(c),
+    base: columnValues(c),
+    conflicts: [] as Group[],
+    redo: false,
+    choiceRevision: 0,
+  };
+}
 export type ColumnDraft = ReturnType<typeof columnDraft>;
+
+export function acknowledgeColumn(draft: ColumnDraft) {
+  for (const fields of Object.values(groups)) Object.assign(draft.base, fields(draft));
+  draft.conflicts = [];
+}
+
+function useSaved(draft: ColumnDraft, group: Group) {
+  Object.assign(draft, groups[group](draft.base));
+  if (group === 'Answer') draft.choiceRevision++;
+}
+
+export function refreshColumn(draft: ColumnDraft, column: Column) {
+  const latest = columnValues(column);
+  for (const group of Object.keys(groups) as Group[]) {
+    const fields = groups[group];
+    const before = JSON.stringify(fields(draft.base));
+    const incoming = JSON.stringify(fields(latest));
+    if (incoming === before) continue;
+    const local = JSON.stringify(fields(draft));
+    Object.assign(draft.base, fields(latest));
+    draft.conflicts = draft.conflicts.filter((g) => g !== group);
+    if (local === before) useSaved(draft, group);
+    else if (local !== incoming) draft.conflicts.push(group);
+  }
+}
+
+export function resolveColumn(draft: ColumnDraft, useChat: boolean) {
+  if (useChat) for (const group of draft.conflicts) useSaved(draft, group);
+  draft.conflicts = [];
+}
+
+export function chatValue(draft: ColumnDraft, group: Group, columns: Column[]) {
+  const saved = draft.base;
+  if (group === 'Only run if') {
+    if (!saved.condition) return 'No condition';
+    const name = columns.find((c) => String(c.id) === saved.condition)?.name;
+    return [name, saved.op.replaceAll('_', ' '), saved.value].join(' ');
+  }
+  if (group === 'Answer')
+    return (
+      saved.choices.split('\n').filter(Boolean).join(', ') || saved.answer.replace('_', ' or ')
+    );
+  return Object.values(groups[group](saved)).join(' ');
+}
+
 export type Drafts = {
   runs: Record<number, { selected: string; scope: RunScope; redo: boolean }>;
   filters: Record<number, { filters: Filter[]; sort: string; direction: string }>;

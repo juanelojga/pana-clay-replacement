@@ -32,6 +32,18 @@ class ResearchTable(CompanyTable):
 
 
 class Drafts(ResearchTable):
+    def test_save_does_not_replace_a_concurrent_change_from_chat(self) -> None:
+        self.add_column("Fit", "fit_score", IDEAL)
+        before = {"name": "Fit", "settings": IDEAL, "only_run_if": ""}
+        planned = {"ideal_customer": "Clinics", "_if_current": before}
+        self.assertTrue(self.change(3, "Local", planned)["ok"])
+        self.assertEqual(self.cols()[-1]["settings"], {"ideal_customer": "Clinics"})
+        self.error(
+            self.change(3, "Stale", planned),
+            "The column changed in chat. Review your edits and try again.",
+        )
+        self.assertEqual(self.cols()[-1]["name"], "Local")
+
     def test_draft_settings_and_dependencies(self) -> None:
         self.assertEqual(
             self.add_column("Fit", "fit_score", IDEAL), {"ok": True, "id": 3, "draft": True}
@@ -58,9 +70,19 @@ class Drafts(ResearchTable):
             self.change(4, "Sells", QUESTION, {**IF_FIT, "column_id": 5}),
             "Only run if needs a column from this table.",
         )
-        for invalid in [[IF_FIT], {**IF_FIT, "op": "contains"}, {"column_id": 3, "op": "is"}]:
+        for invalid in [
+            [IF_FIT],
+            {**IF_FIT, "op": "contains"},
+            {"column_id": 3, "op": "is"},
+            {"column_id": 3, "op": "is_empty", "value": []},
+            {"column_id": 3, "op": "is_not_empty", "value": {}},
+        ]:
             self.error(
                 self.add_column("A", "ai", QUESTION, invalid),
+                "That Only run if condition is not valid.",
+            )
+            self.error(
+                self.change(4, "Sells", QUESTION, invalid),
                 "That Only run if condition is not valid.",
             )
         self.assertTrue(self.change(4, "Sells", QUESTION)["ok"])
@@ -250,6 +272,27 @@ class Preview(ColumnRuns):
 
 
 class Start(ColumnRuns):
+    def test_approval_matches_rows_inputs_and_question_even_with_the_same_count(self) -> None:
+        self.seed(6)
+        changed = "The rows to run changed. Check the confirmation again."
+        with patch("app.notify_owner") as wake:
+            reviewed = self.preview(row_ids='{"ids":[]}')["reviewed_rows"]
+            self.edit(3, "No")
+            self.assertEqual(self.preview()["rows"], 5)
+            self.error(self.start(5, row_ids=reviewed), changed)
+            reviewed = self.preview(row_ids='{"ids":[]}')["reviewed_rows"]
+            self.edit(1, "New name", row=3)
+            self.error(self.start(5, row_ids=reviewed), changed)
+            reviewed = self.preview(row_ids='{"ids":[]}')["reviewed_rows"]
+            self.change(3, "Sells", {**QUESTION, "question": "Schools?"})
+            self.error(self.start(5, row_ids=reviewed), changed)
+            wake.assert_not_called()
+            self.assertEqual(self.query("list_runs", table_id=1)["items"], [])
+            reviewed = self.preview(row_ids='{"ids":[]}')["reviewed_rows"]
+            self.assertEqual(self.start(5, row_ids=reviewed)["rows"], 5)
+            self.assertEqual([item["row_id"] for item in self.claim()["items"]], [2, 3, 4, 5, 6])
+            wake.assert_called_once()
+
     def test_confirmed_count_and_cost_are_checked_before_waking(self) -> None:
         with patch("app.notify_owner") as wake:
             self.error(self.start(0), "No rows need this column right now.")
@@ -314,6 +357,42 @@ class Start(ColumnRuns):
 
 
 class Claims(ColumnRuns):
+    def test_expiry_is_visible_without_a_fourth_claim_or_wake(self) -> None:
+        self.seed(1)
+        with patch("app.now") as clock:
+            clock.return_value = "2026-05-01T00:00:00.000Z"
+            self.start(1)
+            for minute in (0, 10, 20):
+                clock.return_value = f"2026-05-01T00:{minute:02}:00.000Z"
+                self.assertEqual(self.cell(3)["state"], "queued")
+                self.assertEqual(self.claim()["items"][0]["row_id"], 1)
+            clock.return_value = "2026-05-01T00:30:00.000Z"
+            self.assertEqual(self.rows()["items"][0]["cells"]["3"]["state"], "failed")
+            self.assertEqual(self.query("pending_work")["items"], [])
+            run = self.run_info()
+            self.assertEqual((run["state"], run["failed"], run["left"]), ("finished", 1, 0))
+            self.assertEqual(self.query("list_tables")["items"][0]["last_run"]["state"], "finished")
+            clock.return_value = "2026-05-01T00:30:05.000Z"
+            self.assertEqual(self.run_info(), run)
+            self.error(self.event("run_stopped", id=1), "That run already finished.")
+            self.error(self.event("run_resumed", id=1), "That run already finished.")
+            self.assertEqual(self.preview()["rows"], 1)
+            self.assertEqual(self.start(1)["run_id"], 2)
+
+    def test_expired_claim_cannot_be_revived_by_stop(self) -> None:
+        self.seed(2)
+        with patch("app.now") as clock:
+            clock.return_value = "2026-05-01T00:00:00.000Z"
+            self.start(2)
+            for minute in (0, 10, 20):
+                clock.return_value = f"2026-05-01T00:{minute:02}:00.000Z"
+                self.assertEqual(self.claim(1)["items"][0]["row_id"], 1)
+            clock.return_value = "2026-05-01T00:30:00.000Z"
+            self.assertEqual(self.event("run_stopped", id=1)["left"], 1)
+            self.assertEqual(self.event("run_resumed", id=1)["left"], 1)
+            self.assertEqual([r["row_id"] for r in self.claim()["items"]], [2])
+            self.assertEqual(self.cell(3)["state"], "failed")
+
     def test_claims_include_values_and_are_disjoint(self) -> None:
         self.seed(12)
         self.event("column_saved", id=3)
@@ -517,6 +596,25 @@ class Answers(ColumnRuns):
 
 
 class Interruptions(ColumnRuns):
+    def test_resume_reports_the_original_request_and_excludes_manual_answers(self) -> None:
+        self.seed(2)
+        self.start(2)
+        self.claim()
+        self.event("run_stopped", id=1)
+        self.change(3, "Buying", {**QUESTION, "question": "Did they buy last year?"})
+        self.edit(3, "Yes", row=2)
+        run = self.run_info()
+        self.assertEqual(
+            (run["column_name"], run["description"], run["left"]),
+            ("Sells", QUESTION["question"], 1),
+        )
+        self.edit(1, "Updated", row=1)
+        self.assertNotEqual(run["resume_revision"], self.run_info()["resume_revision"])
+        self.assertEqual(self.event("run_resumed", id=1)["left"], 1)
+        claim = self.claim()
+        self.assertEqual(claim["column"]["question"], QUESTION["question"])
+        self.assertEqual([item["row_id"] for item in claim["items"]], [1])
+
     def test_stop_including_in_flight_reply_and_resume(self) -> None:
         self.seed(5)
         self.start(5)
@@ -558,6 +656,10 @@ class Interruptions(ColumnRuns):
             [{"work_id": 3, "error": "This cell was changed by hand."}],
         )
         self.assertEqual(self.event("run_resumed", id=2)["left"], 1)
+        self.assertEqual(
+            self.submit(reply(3), run_id=2)["rejected"],
+            [{"work_id": 3, "error": "This cell was changed by hand."}],
+        )
         self.assertTrue(self.cell(3)["by_hand"])
         self.assertEqual(self.cell(3)["value"], "No")
         self.assertEqual([item["row_id"] for item in self.claim(run_id=2)["items"]], [2])

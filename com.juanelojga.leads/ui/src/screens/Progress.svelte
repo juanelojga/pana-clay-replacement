@@ -5,8 +5,12 @@
   const resumable = $derived(run.stalled || run.state === 'stopped');
   const percent = $derived(Math.round(((run.done + run.failed) / Math.max(1, run.total)) * 100));
   const title = $derived(run.column_name || 'Company search');
+  const destination = $derived(store.columns.find((c) => c.id === run.column_id)?.name);
+  const renamed = $derived(
+    destination && destination !== title ? ' (now named “' + destination + '”)' : '',
+  );
   let problem = $state('');
-  const identity = $derived(title + ' #' + run.id + ' · ' + run.scope);
+  const identity = $derived(title + renamed + ' #' + run.id + ' · ' + run.scope);
   const runKey = () =>
     JSON.stringify([
       store.route.table,
@@ -15,6 +19,8 @@
       run.state,
       run.left,
       run.stalled,
+      run.description,
+      run.resume_revision,
     ]);
   async function change(resume: boolean) {
     if (store.busy) return;
@@ -31,7 +37,9 @@
             store.table?.name +
             '” has ' +
             left +
-            ' left. Pana will research those rows using your allowance. No treg cost.',
+            ' left. Original request “' +
+            run.description +
+            '”. Pana will research those rows using your allowance. No treg cost.',
           'Resume ' + left,
           false,
         ))
@@ -49,7 +57,7 @@
           !store.runs.some((r) => r.id === id) ||
           runKey() !== expected
         ) {
-          store.notice = 'The run changed. Check its progress before resuming.';
+          problem = 'The run changed. Check its progress before resuming.';
           return;
         }
         await store.api.runResumed({ id });
@@ -83,17 +91,19 @@
     </div>
   </div>
   <div class="heading">
-    <span class="secondary" role="status" aria-live="polite" aria-atomic="true">
-      {run.stalled
-        ? 'Interrupted'
-        : run.state === 'stopped'
-          ? 'Stopped'
-          : run.state === 'finished'
-            ? 'Finished'
-            : 'Running'} · {run.done} of {run.total} done{run.failed
-        ? ', ' + run.failed + ' failed'
-        : ''} · {labelCount(run.left)} left
-    </span>
+    <div class="secondary" role="status" aria-live="polite" aria-atomic="true">
+      <p>
+        {run.stalled
+          ? 'Interrupted'
+          : run.state === 'stopped'
+            ? 'Stopped'
+            : run.state === 'finished'
+              ? 'Finished'
+              : 'Running'} · {run.done} of {run.total} done{run.failed
+          ? ', ' + run.failed + ' failed'
+          : ''} · {labelCount(run.left)} left
+      </p>
+    </div>
     <div class="toolbar">
       {#if run.state === 'running'}
         <button

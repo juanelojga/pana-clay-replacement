@@ -12,7 +12,7 @@ import {
   type Run,
   type Summary,
 } from './api';
-import type { Drafts } from './drafts';
+import { columnKey, refreshColumn, type Drafts } from './drafts';
 
 export type Route = {
   screen: 'tables' | 'new' | 'table' | 'column' | 'row' | 'add';
@@ -261,7 +261,13 @@ export class Leads {
     const columns = meta?.columns ?? this.columns;
     const applyMeta = () => {
       if (meta && this.#changed('table', meta.table)) this.table = meta.table;
-      if (meta && this.#changed('columns', columns)) this.columns = columns;
+      if (meta && this.#changed('columns', columns)) {
+        this.columns = columns;
+        for (const col of columns) {
+          const draft = this.drafts.columns[columnKey(table_id, col.id)];
+          if (draft) refreshColumn(draft, col);
+        }
+      }
     };
     if (route.screen === 'new' || route.screen === 'add') return applyMeta();
     const v = this.view;

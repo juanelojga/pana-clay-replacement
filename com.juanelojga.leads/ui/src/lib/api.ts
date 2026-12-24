@@ -13,6 +13,7 @@ export type RunSummary = {
 export type Run = RunSummary & {
   column_id: number | null;
   row_ids?: number[];
+  resume_revision?: string;
   column_name: string;
   description: string;
   scope: string;
@@ -88,6 +89,7 @@ export type ListRunsReply = Result & { items: Run[] };
 export type RunScope = 'test' | 'selected' | 'all';
 export type RunInput = { column_id: number; scope: RunScope; row_ids: string; redo: boolean };
 export type RunPreviewReply = Result & {
+  reviewed_rows: string;
   rows: number;
   skipped: Counts;
   max_cost: number;
@@ -164,7 +166,13 @@ export function createApi(trick: TrickSdk) {
     runResumed: (input: { id: number }) =>
       call(trick.sendEvent<Result & { left: number }>('run_resumed', input)),
     columnSaved: (input: { id: number }) => call(trick.sendEvent<Result>('column_saved', input)),
-    runPreview: (input: RunInput) => call(trick.query<RunPreviewReply>('run_preview', input)),
+    runPreview: (input: RunInput) =>
+      call(
+        trick.query<RunPreviewReply>('run_preview', {
+          ...input,
+          row_ids: JSON.stringify({ ids: JSON.parse(input.row_ids) as number[] }),
+        }),
+      ),
     runStarted: (input: RunInput & { expected_rows: number; expected_cost: number }) =>
       call(trick.sendEvent<Result & { run_id: number; rows: number }>('run_started', input)),
     tableDuplicated: (input: { id: number; name: string }) =>

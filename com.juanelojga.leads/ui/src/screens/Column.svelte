@@ -4,7 +4,7 @@
   import Progress from './Progress.svelte';
   import Evidence from '../lib/Evidence.svelte';
   import { launch } from '../lib/run';
-  import type { RunInput } from '../lib/api';
+  import { HandlerError, type RunInput } from '../lib/api';
   import Field from '../lib/Field.svelte';
   import { focus } from '../lib/design';
   import { message, type Leads } from '../lib/leads.svelte';
@@ -16,7 +16,14 @@
     isResearch,
     fieldOptions,
   } from '../lib/values';
-  import { columnDraft, columnFields, columnKey } from '../lib/drafts';
+  import {
+    acknowledgeColumn,
+    chatValue,
+    columnDraft,
+    columnFields,
+    columnKey,
+    resolveColumn,
+  } from '../lib/drafts';
   let { store }: { store: Leads } = $props();
   // svelte-ignore state_referenced_locally
   const origin = store.route;
@@ -48,7 +55,13 @@
   const testing = $derived(test?.state === 'running');
   const locked = $derived(!!store.busy);
   const nameId = $derived(store.columns.find((c) => c.builtin === 'name')?.id);
-  let redo = $state(false);
+  const conflict = $derived(draft.conflicts.length > 0);
+  async function resolve(useChat: boolean) {
+    resolveColumn(draft, useChat);
+    problem = '';
+    await tick();
+    focus('column-name');
+  }
   function done() {
     delete store.drafts.columns[key];
     if (store.route === origin) store.back({ screen: 'table', table: id });
@@ -66,12 +79,24 @@
   async function persist() {
     const payload = columnFields(draft);
     if (origin.column) {
-      if (!col || JSON.stringify(columnFields(columnDraft(col))) !== JSON.stringify(payload))
-        await store.api.columnChanged({ ...payload, id: origin.column });
+      if (!col) throw new HandlerError('That column no longer exists.');
+      if (JSON.stringify(columnFields(columnDraft(col))) !== JSON.stringify(payload)) {
+        const { name, settings, only_run_if } = col;
+        await store.api.columnChanged({
+          ...payload,
+          id: origin.column,
+          settings: JSON.stringify({
+            ...JSON.parse(payload.settings),
+            _if_current: { name, settings, only_run_if },
+          }),
+        });
+        acknowledgeColumn(draft);
+      }
       return origin.column;
     }
     const created = await store.api.columnAdded({ ...payload, table_id: id, type: draft.type });
     if (created.draft) {
+      acknowledgeColumn(draft);
       delete store.drafts.columns[key];
       key = columnKey(id, created.id);
       store.drafts.columns[key] = draft;
@@ -81,7 +106,7 @@
   }
   async function save(event: SubmitEvent) {
     event.preventDefault();
-    if (store.busy) return;
+    if (store.busy || conflict) return;
     store.busy = 'column';
     problem = '';
     try {
@@ -91,7 +116,8 @@
     } catch (error) {
       problem = message(error, "Couldn't save the column. Check your connection and try again.");
       invalid = fieldFor(problem);
-      if (origin.column && !col) await store.refresh();
+      // The edit may have committed even if publishing the draft then failed.
+      if (origin.column) await store.refresh();
     } finally {
       store.busy = '';
       await tick();
@@ -99,7 +125,7 @@
     }
   }
   async function testColumn() {
-    if (locked || store.running || store.decision || store.problem) return;
+    if (locked || conflict || store.running || store.decision || store.problem) return;
     problem = '';
     store.busy = 'test';
     let preparing = true;
@@ -107,17 +133,15 @@
       const column_id = await persist();
       preparing = false;
       await store.refresh();
-      if (store.route !== origin || store.problem || store.running) return;
-      const input: RunInput = { column_id, scope: 'test', row_ids: '[]', redo };
+      if (store.route !== origin || store.problem || store.running || conflict) return;
+      const input: RunInput = { column_id, scope: 'test', row_ids: '[]', redo: draft.redo };
       const preview = await store.api.runPreview(input);
       if (store.route !== origin) return;
       store.busy = '';
       await tick();
       if (store.route !== origin) return;
-      // Counting temporarily disabled the opener. Record it again before the dialog.
-      focus('test');
       if ((await launch(store, input, preview)) && store.route === origin) {
-        redo = false;
+        draft.redo = false;
         await tick();
         focus('test-answers');
       }
@@ -129,6 +153,7 @@
           : "Couldn't check the run. Review the rows and try again.",
       );
       invalid = preparing ? fieldFor(problem) : 'test';
+      if (preparing && origin.column) await store.refresh();
     } finally {
       store.busy = '';
       await tick();
@@ -180,13 +205,39 @@
   <button
     type="submit"
     class="pana-button pana-button--primary"
-    disabled={locked}
+    disabled={locked || conflict}
     aria-busy={store.busy === 'column'}
   >
     {store.busy === 'column' ? 'Saving…' : research ? 'Save' : 'Save column'}
   </button>
 {/snippet}
 <form class="stack" onsubmit={save} novalidate>
+  {#if conflict}
+    <div class="stack">
+      <div role="alert">
+        <p>This column changed in chat. Choose which edits to keep before continuing.</p>
+        {#each draft.conflicts as group (group)}
+          <p>{group} in chat · {chatValue(draft, group, store.columns)}</p>
+        {/each}
+      </div>
+      <div class="actions">
+        <button
+          type="button"
+          class="pana-button pana-button--secondary"
+          onclick={() => resolve(false)}
+        >
+          Keep my edits
+        </button>
+        <button
+          type="button"
+          class="pana-button pana-button--secondary"
+          onclick={() => resolve(true)}
+        >
+          Use chat changes
+        </button>
+      </div>
+    </div>
+  {/if}
   <Field
     id="column-name"
     label="Column name"
@@ -227,12 +278,14 @@
       onchange={() => (problem = '')}
     />
     {#if draft.answer === 'choice'}
-      <Choices
-        bind:choices={draft.choices}
-        bind:typed={draft.typed}
-        error={errorAt('choices')}
-        disabled={locked}
-      />
+      {#key draft.choiceRevision}
+        <Choices
+          bind:choices={draft.choices}
+          bind:typed={draft.typed}
+          error={errorAt('choices')}
+          disabled={locked}
+        />
+      {/key}
     {/if}
   {:else if draft.type === 'fit_score'}
     <Field
@@ -299,7 +352,7 @@
           <input
             type="checkbox"
             class="pana-checkbox"
-            bind:checked={redo}
+            bind:checked={draft.redo}
             disabled={locked || !!store.running}
           />
           <span class="pana-checkbox-input__labels">
@@ -314,7 +367,7 @@
         type="button"
         class="pana-button pana-button--secondary"
         onclick={testColumn}
-        disabled={locked || !!store.running || !!store.problem}
+        disabled={locked || conflict || !!store.running || !!store.problem}
         aria-busy={store.busy === 'test' || store.busy === 'run'}
       >
         {testing && test

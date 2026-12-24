@@ -720,7 +720,7 @@ it('previews selected and all rows with skip counts, cancels and starts just onc
   expect(start).toHaveBeenCalledWith({
     column_id: 3,
     scope: 'selected',
-    row_ids: '[1,2]',
+    row_ids: expect.stringMatching(/^\{"ids":\[1,2\],"revision":"[0-9a-f]+"\}$/),
     redo: true,
     expected_rows: 1,
     expected_cost: 0,
@@ -767,6 +767,44 @@ it('checks for committed work after a lost start reply', async () => {
   expect(start).toHaveBeenCalledTimes(1);
   expect(screen.queryByText('Review run')).toBeNull();
 }, 15000);
+
+it('requires fresh approval when different rows still add up to five, and restores focus', async () => {
+  const api = await addScore();
+  await click('Review run');
+  await api.cellEdited({ row_id: 1, column_id: 3, value: '' });
+  await api.cellEdited({ row_id: 2, column_id: 3, value: 'No fit' });
+  await click('Run 5 rows');
+  await screen.findByText(/The rows changed/, {}, { timeout: 4000 });
+  expect((await api.listRuns({ table_id: 1 })).items).toHaveLength(0);
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1);
+  await click('Cancel');
+  await waitFor(() => expect(document.activeElement).toBe(button('Review run')));
+  expect((await api.listRuns({ table_id: 1 })).items).toHaveLength(0);
+}, 15000);
+
+it('keeps scope and Redo if an unacknowledged start fails after navigating away', async () => {
+  const api = await addScore();
+  let reject!: (value: Error) => void;
+  const missed = vi.spyOn(api, 'runStarted').mockImplementationOnce(
+    () =>
+      new Promise((_, r) => {
+        reject = r;
+      }),
+  );
+  await fireEvent.click(screen.getByLabelText('Redo'));
+  await click('Review run');
+  await click('Run 5 rows');
+  await waitFor(() => expect(missed).toHaveBeenCalled());
+  await click('Open Atlas');
+  await screen.findByRole('heading', { name: 'Atlas' }, { timeout: 3000 });
+  reject(new Error('offline'));
+  await screen.findByText(/Could not confirm the run/, {}, { timeout: 3000 });
+  popToTable();
+  await screen.findByLabelText('Scope', {}, { timeout: 3000 });
+  expect((screen.getByLabelText('Scope') as HTMLSelectElement).value).toBe('all');
+  expect((screen.getByLabelText('Redo') as HTMLInputElement).checked).toBe(true);
+  expect((await api.listRuns({ table_id: 1 })).items).toHaveLength(0);
+}, 16000);
 
 it('blocks retry while run status is uncertain, then permits a new review', async () => {
   const api = await addScore();
@@ -821,6 +859,12 @@ it('tests an AI draft, shows all five answers and sources on Column, then saves'
   expect(results.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(
     answers.map((a) => a.source),
   );
+  await fireEvent.click(screen.getByLabelText('Redo previous answers'));
+  popToTable();
+  await fireEvent.click(await screen.findByText('Columns', {}, { timeout: 3000 }));
+  await click('Edit Public hospitals');
+  const redo = await screen.findByLabelText('Redo previous answers', {}, { timeout: 3000 });
+  expect((redo as HTMLInputElement).checked).toBe(true);
   await click('Save');
   await screen.findByRole('columnheader', { name: 'Public hospitals' }, { timeout: 4000 });
   expect(screen.getAllByText('Yes')).toHaveLength(5);
@@ -890,4 +934,93 @@ it('shows current research states on phones as work progresses', async () => {
   const rows = within(await screen.findByRole('list', { name: 'Rows' }, { timeout: 3000 }));
   expect(rows.getByText('Working')).toBeTruthy();
   expect(rows.getAllByText('Queued')).toHaveLength(4);
+  expect(
+    rows.getByRole('button', { name: 'Open Atlas', description: /Public · Working/ }),
+  ).toBeTruthy();
+  expect(
+    rows.getByRole('button', { name: 'Open North', description: /Public · Queued/ }),
+  ).toBeTruthy();
 }, 12000);
+
+it('merges chat changes into untouched fields and preserves conflicts for a decision', async () => {
+  const api = await openTable();
+  const initial = { question: 'Hospitals?', answer: 'yes_no' };
+  const { id } = await api.columnAdded({
+    table_id: 1,
+    name: 'Public',
+    type: 'ai',
+    settings: JSON.stringify(initial),
+    only_run_if: '',
+  });
+  document.dispatchEvent(new Event('visibilitychange'));
+  await fireEvent.click(screen.getByText('Columns'));
+  await click('Edit Public');
+  await input('Column name', 'Local name');
+  const condition = { column_id: 1, op: 'is', value: 'Atlas' };
+  const change = async (question: string) => {
+    await api.columnChanged({
+      id,
+      name: 'Public',
+      settings: JSON.stringify({ ...initial, question }),
+      only_run_if: JSON.stringify(condition),
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  await change('Schools?');
+  await screen.findByDisplayValue('Schools?', {}, { timeout: 3000 });
+  expect(screen.getByDisplayValue('Local name')).toBeTruthy();
+  expect((screen.getByLabelText('Only run if') as HTMLSelectElement).value).toBe('1');
+  await input('Question', 'Local question?');
+  await change('Clinics?');
+  await screen.findByText(/changed in chat/, {}, { timeout: 3000 });
+  expect(screen.getByDisplayValue('Local question?')).toBeTruthy();
+  expect(button('Test on 5 rows').hasAttribute('disabled')).toBe(true);
+  expect(button('Save').hasAttribute('disabled')).toBe(true);
+  popToTable();
+  await fireEvent.click(await screen.findByText('Columns', {}, { timeout: 3000 }));
+  await click('Edit Public');
+  await click('Use chat changes');
+  expect(screen.getByDisplayValue('Clinics?')).toBeTruthy();
+  await click('Test on 5 rows');
+  await click('Cancel');
+  expect((await api.getTable({ id: 1 })).columns.at(-1)).toMatchObject({
+    name: 'Local name',
+    settings: { question: 'Clinics?' },
+    only_run_if: condition,
+  });
+  expect((await api.listRuns({ table_id: 1 })).items).toHaveLength(0);
+}, 18000);
+
+it('confirms the original instructions and catches a changed input while resuming', async () => {
+  const api = await addScore();
+  await click('Review run');
+  await click('Run 5 rows');
+  await click('Stop');
+  await screen.findByText(/Stopped .*5 rows left/, {}, { timeout: 3000 });
+  await api.columnChanged({
+    id: 3,
+    name: 'New score',
+    settings: '{"ideal_customer":"Clinics"}',
+    only_run_if: '',
+  });
+  await api.cellEdited({ row_id: 2, column_id: 3, value: 'Fit' });
+  document.dispatchEvent(new Event('visibilitychange'));
+  await screen.findByText(/Stopped .*4 rows left/, {}, { timeout: 3000 });
+  await click('Resume');
+  const modal = within(await screen.findByRole('alertdialog'));
+  expect(modal.getByText('Resume Hospital fit?')).toBeTruthy();
+  expect(modal.getByText(/Original request.*Hospitals/)).toBeTruthy();
+  await api.cellEdited({ row_id: 3, column_id: 1, value: 'Updated' });
+  const resume = vi.spyOn(api, 'runResumed');
+  await click('Resume 4 rows');
+  await screen.findByText(/The run changed/, {}, { timeout: 3000 });
+  expect(resume).not.toHaveBeenCalled();
+  await click('Resume');
+  expect(
+    within(await screen.findByRole('alertdialog')).getByText(/now named “New score”/),
+  ).toBeTruthy();
+  await click('Resume 4 rows');
+  await screen.findByText(/Running .*4 rows left/, {}, { timeout: 3000 });
+  expect(screen.queryByText(/The run changed/)).toBeNull();
+  expect(resume).toHaveBeenCalledOnce();
+}, 18000);
