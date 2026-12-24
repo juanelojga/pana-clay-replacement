@@ -332,7 +332,9 @@ Images and files the person sent in chat live under `/api/media/`.
 | CSP | None; GUI files get only `Cache-Control: no-cache` [SRV] |
 | External `fetch` and CDN scripts | Not blocked by Pana; normal CORS applies [SRV + INF]. See section 13 before using them. |
 | `sessionStorage` / `localStorage` | Work. The SDK keeps its token in `sessionStorage` (`mano-trick-token`); Settings uses `localStorage` [SDK + TRICKS] |
-| IndexedDB, cookies, downloads | Not verified |
+| File downloads | On a computer, a Blob link works. On a phone, share the file with `navigator.share`, prepared before the tap, as Notepad does [TRICKS: code read Dec 24 2026, not run on a device] |
+| Reading a text file | A file input plus `file.text()`, as keypaste does [TRICKS: code read Dec 24 2026] |
+| IndexedDB, cookies | Not verified |
 | `window.open`, `target="_blank"` | Used by built-ins [INF: allowed] |
 | ES modules, subfolders | Work; path traversal is rejected [SRV] |
 | Entrypoint | Must resolve inside `gui/`, else 400 [SRV] |
@@ -498,6 +500,6 @@ Confirm these on a real Pana before relying on them:
 
 1. The iframe's missing `sandbox` and its `allow` list were read from the app's DOM on staging. They live in the app's code, which deploys separately and could change.
 2. The code that turns the server's `trick_event` into `mano-trick-data-changed` was not read; only the receiving side was. Whether `trick_id` is the trick id or a share id for a shared trick is not confirmed.
-3. IndexedDB, cookies, file downloads and `window.open` were not tested.
+3. IndexedDB, cookies and `window.open` were not tested. File downloads were read in shipped tricks but not run on a phone or in the desktop app.
 4. No size limit was found for GUI files.
 5. The local mock pattern (dynamic import of the SDK) has been tested locally only; confirm on Pana that the server rewrites the SDK URL inside a string and that a dynamic import of it works (the stable URL redirects to the fingerprinted one, so it should).

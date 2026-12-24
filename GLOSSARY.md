@@ -67,3 +67,36 @@ An organization on the prospect list, identified by its **Company domain**. Diff
 
 **Company domain**
 The website hostname a person supplies for a **Company**. Capitalization, a leading `www.` and a final dot make no difference. Other subdomains stay distinct.
+
+**Table**
+A list of companies or of people that an owner builds in Pana Leads, made of rows and **Columns**.
+_Avoid_: list, sheet, workbook
+
+**Column**
+One typed attribute of every row in a **Table**. It either holds data or does work, such as research, to fill its cells.
+_Avoid_: field, enrichment
+
+**treg**
+The only paid data provider Pana Leads uses, for checking emails and for lookups **Pana** could not answer.
+_Avoid_: enrichment provider, waterfall
+
+**Run**
+One request to fill cells or find rows in a **Table**, started by a person and carried out by that person's **Pana**, by **treg** or by both.
+_Avoid_: job, enrichment, workflow
+
+**Person**
+Someone at a **Company** who may be contacted. Each **Person** is Pending, Approved or Rejected, and only a human decides.
+_Avoid_: lead, prospect, contact
+
+**Email status**
+How sure we are of a **Person**'s work email. Verified: a check confirmed it. Risky: the check was unclear or the server accepts any address. Probable: nobody has checked it. Not found: there is no address.
+
+**Do not contact**
+The one list of emails and domains that no **Table** may research, draft for or export.
+_Avoid_: blocklist, suppression list, unsubscribed
+
+**Viewer**
+A teammate who can read and export one **Table**.
+
+**Editor**
+A teammate who can also change one **Table**, start its **Runs** and approve its people. Whoever creates a **Table** is its **Editor**.
