@@ -278,14 +278,12 @@
       onchange={() => (problem = '')}
     />
     {#if draft.answer === 'choice'}
-      {#key draft.choiceRevision}
-        <Choices
-          bind:choices={draft.choices}
-          bind:typed={draft.typed}
-          error={errorAt('choices')}
-          disabled={locked}
-        />
-      {/key}
+      <Choices
+        bind:choices={draft.choices}
+        bind:typed={draft.typed}
+        error={errorAt('choices')}
+        disabled={locked}
+      />
     {/if}
   {:else if draft.type === 'fit_score'}
     <Field

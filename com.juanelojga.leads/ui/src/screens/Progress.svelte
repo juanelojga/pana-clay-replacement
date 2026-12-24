@@ -3,7 +3,8 @@
   import type { Run } from '../lib/api';
   let { store, run }: { store: Leads; run: Run } = $props();
   const resumable = $derived(run.stalled || run.state === 'stopped');
-  const percent = $derived(Math.round(((run.done + run.failed) / Math.max(1, run.total)) * 100));
+  const processed = $derived(run.done + run.failed);
+  const percent = $derived(Math.round((processed / Math.max(1, run.total)) * 100));
   const title = $derived(run.column_name || 'Company search');
   const destination = $derived(store.columns.find((c) => c.id === run.column_id)?.name);
   const renamed = $derived(
@@ -60,7 +61,7 @@
           problem = 'The run changed. Check its progress before resuming.';
           return;
         }
-        await store.api.runResumed({ id });
+        await store.api.runResumed({ id, review: run });
       } else await store.api.runStopped({ id });
     } catch (error) {
       problem = message(error, "Couldn't update the run. Check its progress and try again.");
@@ -75,7 +76,7 @@
   <div class="pana-progress-bar" style:--pana-progress="{percent}%">
     <div class="pana-progress-bar__header">
       <span class="pana-progress-bar__label" id="progress-{run.id}" tabindex="-1">{identity}</span>
-      <span class="pana-progress-bar__value" aria-hidden="true">{run.done} / {run.total}</span>
+      <span class="pana-progress-bar__value" aria-hidden="true">{processed} / {run.total}</span>
     </div>
     <div class="pana-progress-bar__track-box">
       <div
@@ -84,7 +85,7 @@
         aria-labelledby="progress-{run.id}"
         aria-valuemin="0"
         aria-valuemax={run.total}
-        aria-valuenow={run.done + run.failed}
+        aria-valuenow={processed}
       >
         <div class="pana-progress-bar__fill"></div>
       </div>

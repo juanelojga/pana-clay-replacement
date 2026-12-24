@@ -63,7 +63,6 @@ export function columnDraft(c?: Column) {
     base: columnValues(c),
     conflicts: [] as Group[],
     redo: false,
-    choiceRevision: 0,
   };
 }
 export type ColumnDraft = ReturnType<typeof columnDraft>;
@@ -75,7 +74,6 @@ export function acknowledgeColumn(draft: ColumnDraft) {
 
 function useSaved(draft: ColumnDraft, group: Group) {
   Object.assign(draft, groups[group](draft.base));
-  if (group === 'Answer') draft.choiceRevision++;
 }
 
 export function refreshColumn(draft: ColumnDraft, column: Column) {

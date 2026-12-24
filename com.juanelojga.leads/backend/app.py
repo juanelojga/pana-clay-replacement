@@ -1404,18 +1404,21 @@ def work_db(*, query: bool) -> Iterator[DB]:
     with trick.db() as conn:
         cutoff = ago(CLAIM_TIME)
         expired = conn.execute(
-            """SELECT r.id, max(w.claimed_at) FROM runs r JOIN work w ON w.run_id=r.id
+            """SELECT DISTINCT r.id, w.claimed_at FROM runs r JOIN work w ON w.run_id=r.id
             WHERE r.state='running' AND r.kind='column' AND w.state='claimed'
-            AND w.row_id IS NOT NULL AND w.claimed_at<=? GROUP BY r.id""",
+            AND w.row_id IS NOT NULL AND w.claimed_at<=? ORDER BY w.claimed_at""",
             (cutoff,),
         ).fetchall()
         if query and expired:
             conn.execute("SAVEPOINT projected_expiry")
+        deadlines: dict[int, str] = {}
         for run_id, claimed in expired:
             # Repeated reads after expiry must return the same date, even without a new event.
             end = datetime.fromisoformat(claimed) + CLAIM_TIME
             stamp = end.isoformat(timespec="milliseconds").replace("+00:00", "Z")
-            expire_claims(conn, run_id, cutoff, stamp)
+            expire_claims(conn, run_id, claimed, stamp)
+            deadlines[run_id] = stamp
+        for run_id, stamp in deadlines.items():
             recount(conn, run_id, finished_at=stamp)
         yield conn
         if query and expired:
@@ -1474,7 +1477,7 @@ def work_claimed() -> Result:
     limit = trick.payload("limit", int)
     if not 1 <= limit <= MAX_CLAIM:
         raise Fail("Claim 1 to 10 rows at a time.")
-    with trick.db() as conn:
+    with work_db(query=False) as conn:
         run = get_run(conn, run_id)
         if run["state"] == "finished":
             raise Fail(FINISHED)
@@ -1482,8 +1485,6 @@ def work_claimed() -> Result:
             raise Fail("That run is stopped.")
         if run["kind"] == "company_search":
             return claim_search(conn, run)
-        if expire_claims(conn, run_id, ago(CLAIM_TIME), now()):
-            run = recount(conn, run_id)
         items = claim_rows(conn, run_id, limit, now())
         if items:
             activity(conn, run_id)
@@ -1585,6 +1586,26 @@ def companies_found() -> Result:
         return save_companies(conn, run, companies, trick.payload("done", bool))
 
 
+def resume_revision(conn: DB, run: sqlite3.Row) -> str:
+    waiting = [
+        w[0]
+        for w in conn.execute(
+            """SELECT row_id FROM work WHERE run_id=? AND row_id IS NOT NULL
+            AND state IN ('claimed','pending') ORDER BY id""",
+            (run["id"],),
+        )
+    ]
+    request = [
+        run["id"],
+        run["scope"],
+        run["state"],
+        run["request"],
+        table(conn, run["table_id"])["name"],
+        column(conn, run["column_id"])["name"],
+    ]
+    return review_revision(conn, waiting, request)
+
+
 @trick.handler("list_runs")
 def list_runs() -> Result:
     table_id = trick.param("table_id", int)
@@ -1609,16 +1630,10 @@ def list_runs() -> Result:
                 stalled=stalled(r),
                 left=remaining(r),
             )
+            if "start_revision" in request:
+                item["start_revision"] = request["start_revision"]
             if original and (item["stalled"] or r["state"] == "stopped"):
-                waiting = [
-                    w[0]
-                    for w in conn.execute(
-                        """SELECT row_id FROM work WHERE run_id=? AND row_id IS NOT NULL
-                    AND state IN ('claimed','pending') ORDER BY id""",
-                        (r["id"],),
-                    )
-                ]
-                item["resume_revision"] = review_revision(conn, waiting, original)
+                item["resume_revision"] = resume_revision(conn, r)
             if r["scope"] == "test":
                 # The first five qualifying rows can span several pages.
                 item["row_ids"] = [
@@ -1649,24 +1664,40 @@ def run_stopped() -> Result:
 
 @trick.handler("run_resumed")
 def run_resumed() -> Result:
-    run_id = trick.payload("id", int)
+    return {"left": resume(trick.payload("id", int))}
+
+
+def resume(run_id: int, review: Record | None = None) -> int:
+    """Both the original id-only event and a reviewed column restart reuse this queue."""
     with work_db(query=False) as conn:
         run = get_run(conn, run_id)
         if run["state"] == "finished":
             raise Fail(FINISHED)
         if run["state"] == "running" and not stalled(run):
             raise Fail("That run is still going.")
+        if review is not None:
+            if trick.payload("expected_cost", float) != 0:
+                raise Fail(COST_CHANGED)
+            if (
+                run["kind"] != "column"
+                or run["column_id"] != trick.payload("column_id", int)
+                or run["scope"] != trick.payload("scope")
+                or trick.payload("redo", bool)
+                or remaining(run) != trick.payload("expected_rows", int)
+                or review.get("revision") != resume_revision(conn, run)
+            ):
+                raise Fail("The run changed. Check its progress before resuming.")
         ensure_idle(conn, run["table_id"], exclude=run_id)
         if run["kind"] == "column":
             if run["state"] == "stopped":
                 requeue_stopped(conn, run_id)
             run = recount(conn, run_id)
             if run["state"] == "finished":
-                return {"left": 0}
+                return 0
         conn.execute("UPDATE runs SET state='running' WHERE id=?", (run_id,))
         activity(conn, run_id)
     wake(run_id)
-    return {"left": remaining(run)}
+    return remaining(run)
 
 
 TEST_SIZE = 5
@@ -1679,6 +1710,7 @@ class RunPlan:
     rows: list[int]
     skipped: Counter[str]
     reviewed_rows: str = ""
+    revision: str = ""
 
     def instructions(self) -> Record:
         col = self.column
@@ -1745,6 +1777,7 @@ def reviewed_plan(
     revision = review_revision(conn, plan.rows, request)
     if starting and review.get("revision") != revision:
         raise Fail(ROWS_CHANGED)
+    plan.revision = revision
     plan.reviewed_rows = json.dumps(
         {"ids": review["ids"], "revision": revision}, separators=(",", ":")
     )
@@ -1775,12 +1808,20 @@ def run_preview() -> Result:
 def run_started() -> Result:
     col_id = trick.payload("column_id", int)
     scope = trick.payload("scope")
+    row_ids = trick.payload("row_ids")
+    if row_ids.lstrip().startswith("{"):
+        review = decode(row_ids, ROWS_CHANGED)
+        if isinstance(review, dict) and "resume" in review:
+            run_id = review["resume"]
+            if type(run_id) is not int or not 1 <= run_id <= MAX_ROW_ID:
+                raise Fail(MISSING_RUN)
+            return {"run_id": run_id, "rows": resume(run_id, review)}
     with work_db(query=False) as conn:
         plan = reviewed_plan(
             conn,
             col_id,
             scope,
-            trick.payload("row_ids"),
+            row_ids,
             trick.payload("redo", bool),
             starting=True,
         )
@@ -1796,7 +1837,7 @@ def run_started() -> Result:
             plan.column["table_id"],
             col_id,
             scope,
-            request={"column": plan.instructions()},
+            request={"column": plan.instructions(), "start_revision": plan.revision},
             total=total,
         )
         for earlier in supersede_stopped(conn, col_id, plan.rows):
@@ -1859,14 +1900,8 @@ def answers_saved() -> Result:
         raise Fail("Send 1 to 10 answers at a time.")
     saved = already_saved = 0
     rejected = []
-    with trick.db() as conn:
+    with work_db(query=False) as conn:
         run = get_run(conn, run_id)
-        if (
-            run["kind"] == "column"
-            and run["state"] == "running"
-            and expire_claims(conn, run_id, ago(CLAIM_TIME), now())
-        ):
-            run = recount(conn, run_id)
         for raw in answers:
             answer = raw if isinstance(raw, dict) else {}
             key = answer.get("work_id")

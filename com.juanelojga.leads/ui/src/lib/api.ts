@@ -14,6 +14,7 @@ export type Run = RunSummary & {
   column_id: number | null;
   row_ids?: number[];
   resume_revision?: string;
+  start_revision?: string;
   column_name: string;
   description: string;
   scope: string;
@@ -163,8 +164,24 @@ export function createApi(trick: TrickSdk) {
     listRuns: (input: { table_id: number }) => call(trick.query<ListRunsReply>('list_runs', input)),
     runStopped: (input: { id: number }) =>
       call(trick.sendEvent<Result & { left: number }>('run_stopped', input)),
-    runResumed: (input: { id: number }) =>
-      call(trick.sendEvent<Result & { left: number }>('run_resumed', input)),
+    runResumed: async ({ id, review }: { id: number; review?: Run }) => {
+      // The shipped run_resumed event only takes a numeric id. For a column the
+      // existing run_started fields also carry the approval back to the same queue.
+      if (review?.kind === 'column') {
+        const result = await call(
+          trick.sendEvent<Result & { run_id: number; rows: number }>('run_started', {
+            column_id: review.column_id,
+            scope: review.scope,
+            row_ids: JSON.stringify({ resume: id, revision: review.resume_revision }),
+            redo: false,
+            expected_rows: review.left,
+            expected_cost: 0,
+          }),
+        );
+        return { ok: true, left: result.rows };
+      }
+      return call(trick.sendEvent<Result & { left: number }>('run_resumed', { id }));
+    },
     columnSaved: (input: { id: number }) => call(trick.sendEvent<Result>('column_saved', input)),
     runPreview: (input: RunInput) =>
       call(

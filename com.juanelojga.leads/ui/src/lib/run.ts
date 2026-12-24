@@ -97,12 +97,13 @@ export async function launch(store: Leads, input: RunInput, preview: RunPreviewR
       if (store.problem)
         throw new HandlerError('Could not check the run. Refresh before trying again.');
       if (!(failure instanceof HandlerError)) {
-        if (
-          store.runs.some(
-            (r) => r.id > prior && r.column_id === input.column_id && r.scope === input.scope,
-          )
-        )
-          return true;
+        const { revision } = JSON.parse(preview.reviewed_rows) as { revision: string };
+        if (store.runs.some((r) => r.id > prior && r.start_revision === revision)) return true;
+        if (store.running) {
+          store.notice =
+            'Another run started. Your choices are saved. Check progress before retrying.';
+          return false;
+        }
         throw new HandlerError('No run started. Check the rows and try again.');
       }
       if (

@@ -1024,3 +1024,89 @@ it('confirms the original instructions and catches a changed input while resumin
   expect(screen.queryByText(/The run changed/)).toBeNull();
   expect(resume).toHaveBeenCalledOnce();
 }, 18000);
+
+it('rejects a changed row between the last refresh and the resume event', async () => {
+  const api = await addScore();
+  await click('Review run');
+  await click('Run 5 rows');
+  await click('Stop');
+  await screen.findByText(/Stopped .*5 rows left/, {}, { timeout: 3000 });
+  await click('Resume');
+  const list = api.listRows;
+  vi.spyOn(api, 'listRows').mockImplementationOnce(async (input) => {
+    await api.cellEdited({ row_id: 2, column_id: 1, value: 'Just changed' });
+    return list(input);
+  });
+  await click('Resume 5 rows');
+  await screen.findByText(/The run changed/, {}, { timeout: 4000 });
+  expect((await api.listRuns({ table_id: 1 })).items[0].state).toBe('stopped');
+}, 15000);
+
+it('keeps a selected run draft when chat started a different selection after a lost reply', async () => {
+  const api = await addScore();
+  await fireEvent.click(screen.getByLabelText('Select North'));
+  await choose('Scope', 'selected');
+  await screen.findByText(/1 row to run/);
+  const send = api.runStarted;
+  vi.spyOn(api, 'runStarted').mockImplementationOnce(async (input) => {
+    const other = await api.runPreview({ ...input, row_ids: '[3]' });
+    await send({ ...input, row_ids: other.reviewed_rows });
+    throw new Error('lost');
+  });
+  await click('Review run');
+  await click('Run 1 row');
+  await screen.findByText(/Another run started/, {}, { timeout: 4000 });
+  await click('Stop');
+  await screen.findByText(/Stopped .*1 row left/, {}, { timeout: 3000 });
+  const scope = (await screen.findByLabelText('Scope', {}, { timeout: 3000 })) as HTMLSelectElement;
+  expect(scope.value).toBe('selected');
+  expect((screen.getByLabelText('Select North') as HTMLInputElement).checked).toBe(true);
+}, 16000);
+
+it('keeps keyboard focus when chat updates the available choices', async () => {
+  const api = await openTable();
+  const settings = (second: string) =>
+    JSON.stringify({ question: 'Color?', answer: 'choice', choices: ['Blue', second] });
+  const { id } = await api.columnAdded({
+    name: 'Color',
+    table_id: 1,
+    type: 'ai',
+    settings: settings('Red'),
+    only_run_if: '',
+  });
+  document.dispatchEvent(new Event('visibilitychange'));
+  await fireEvent.click(screen.getByText('Columns'));
+  await click('Edit Color');
+  const choices = await screen.findByLabelText('Choices', {}, { timeout: 3000 });
+  await waitFor(() => expect(document.activeElement?.id).toBe('screen-heading'));
+  choices.focus();
+  const change = async (second: string) => {
+    await api.columnChanged({ id, name: 'Color', settings: settings(second), only_run_if: '' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await screen.findByRole('button', { name: 'Remove ' + second }, { timeout: 3000 });
+  };
+  await change('Green');
+  expect(document.activeElement).toBe(choices);
+  button('Remove Blue').focus();
+  await change('Yellow');
+  expect(document.activeElement).toBe(button('Remove Blue'));
+  button('Remove Yellow').focus();
+  await change('Purple');
+  expect(document.activeElement).toBe(choices);
+}, 12000);
+
+it('counts failed rows as processed in the bar while reporting outcomes separately', async () => {
+  const api = await addScore();
+  await click('Review run');
+  await click('Run 5 rows');
+  await screen.findByText(/0 of 5 done/, {}, { timeout: 4000 });
+  const [run] = (await api.listRuns({ table_id: 1 })).items;
+  vi.spyOn(api, 'listRuns').mockResolvedValue({
+    ok: true,
+    items: [{ ...run, state: 'finished', done: 3, failed: 2, left: 0, stalled: false }],
+  });
+  document.dispatchEvent(new Event('visibilitychange'));
+  await screen.findByText(/Finished .*3 of 5 done, 2 failed/, {}, { timeout: 4000 });
+  expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('5');
+  expect(screen.getByText('5 / 5')).toBeTruthy();
+}, 14000);

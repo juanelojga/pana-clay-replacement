@@ -444,12 +444,39 @@ class Claims(ColumnRuns):
                 clock.return_value = f"2026-05-01T00:{minute + 9:02}:59.999Z"
                 self.assertEqual(self.claim()["items"], [])
             clock.return_value = "2026-05-01T00:30:00.000Z"
-            self.assertEqual(self.claim()["left"], 0)
             self.assertEqual(self.cell(3)["state"], "failed")
             run = self.run_info()
-            self.assertEqual((run["state"], run["failed"], run["done"]), ("finished", 1, 0))
+            self.assertEqual(
+                (run["state"], run["failed"], run["done"], run["left"]), ("finished", 1, 0, 0)
+            )
+            self.assertEqual(run["finished_at"], clock.return_value)
+            clock.return_value = "2026-05-01T00:42:00.000Z"
             self.error(self.claim(), "That run already finished.")
+            self.assertEqual(
+                self.submit(reply(1))["rejected"],
+                [{"work_id": 1, "error": "That work was not claimed."}],
+            )
+            self.assertEqual(self.cell(3)["date"], run["finished_at"])
+            self.assertEqual(self.run_info(), run)
             self.assertEqual(self.preview()["rows"], 1)
+
+    def test_staggered_claims_keep_their_own_expiration_dates(self) -> None:
+        self.seed(2)
+        with patch("app.now") as clock:
+            clock.return_value = "2026-05-01T00:00:00.000Z"
+            self.start(2)
+            for minute in (0, 10, 20):
+                for i in (0, 1):
+                    clock.return_value = f"2026-05-01T00:{minute + i:02}:00.000Z"
+                    self.assertEqual(self.claim(1)["items"][0]["row_id"], i + 1)
+            clock.return_value = "2026-05-01T00:30:00.000Z"
+            first = self.cell(3)
+            self.assertEqual(first["date"], clock.return_value)
+            self.assertEqual(self.run_info()["left"], 1)
+            clock.return_value = "2026-05-01T00:39:00.000Z"
+            self.assertEqual(self.cell(3), first)
+            self.assertEqual(self.cell(3, 2)["date"], "2026-05-01T00:31:00.000Z")
+            self.assertEqual(self.run_info()["finished_at"], self.cell(3, 2)["date"])
 
 
 def reply(work_id: int, value: object = "Yes", **overrides: object) -> dict[str, Any]:
@@ -596,6 +623,28 @@ class Answers(ColumnRuns):
 
 
 class Interruptions(ColumnRuns):
+    def test_reviewed_resume_rechecks_the_same_run_in_the_event(self) -> None:
+        self.seed(2)
+        self.start(2)
+        self.event("run_stopped", id=1)
+
+        def review() -> str:
+            return json.dumps({"resume": 1, "revision": self.run_info()["resume_revision"]})
+
+        approval = review()
+        self.edit(1, "New name", row=2)
+        with patch("app.notify_owner") as wake:
+            self.error(
+                self.start(2, row_ids=approval),
+                "The run changed. Check its progress before resuming.",
+            )
+            self.assertEqual(self.run_info()["state"], "stopped")
+            wake.assert_not_called()
+            self.assertEqual(self.start(2, row_ids=review()), {"ok": True, "run_id": 1, "rows": 2})
+            wake.assert_called_once()
+        self.assertEqual(len(self.query("list_runs", table_id=1)["items"]), 1)
+        self.assertEqual(self.claim()["items"][-1]["values"]["Name"], "New name")
+
     def test_resume_reports_the_original_request_and_excludes_manual_answers(self) -> None:
         self.seed(2)
         self.start(2)

@@ -3196,7 +3196,20 @@ function Vo(e) {
 		companySearchStarted: (t) => Q(e.sendEvent("company_search_started", t)),
 		listRuns: (t) => Q(e.query("list_runs", t)),
 		runStopped: (t) => Q(e.sendEvent("run_stopped", t)),
-		runResumed: (t) => Q(e.sendEvent("run_resumed", t)),
+		runResumed: async ({ id: t, review: n }) => n?.kind === "column" ? {
+			ok: !0,
+			left: (await Q(e.sendEvent("run_started", {
+				column_id: n.column_id,
+				scope: n.scope,
+				row_ids: JSON.stringify({
+					resume: t,
+					revision: n.resume_revision
+				}),
+				redo: !1,
+				expected_rows: n.left,
+				expected_cost: 0
+			}))).rows
+		} : Q(e.sendEvent("run_resumed", { id: t })),
 		columnSaved: (t) => Q(e.sendEvent("column_saved", t)),
 		runPreview: (t) => Q(e.query("run_preview", {
 			...t,
@@ -3262,8 +3275,7 @@ function Ko(e) {
 		...Wo(e),
 		base: Wo(e),
 		conflicts: [],
-		redo: !1,
-		choiceRevision: 0
+		redo: !1
 	};
 }
 function qo(e) {
@@ -3271,7 +3283,7 @@ function qo(e) {
 	e.conflicts = [];
 }
 function Jo(e, t) {
-	Object.assign(e, Go[t](e.base)), t === "Answer" && e.choiceRevision++;
+	Object.assign(e, Go[t](e.base));
 }
 function Yo(e, t) {
 	let n = Wo(t);
@@ -4127,22 +4139,33 @@ var Ys = G("<div class=\"pana-field\"><div class=\"pana-field__labels\"><label c
 function Xs(e, t) {
 	et(t, !0);
 	let n = Z(t, "choices", 15), r = Z(t, "typed", 15);
-	function i(e) {
-		let t = e.querySelector("input");
-		for (let t of n().split("\n")) t && window.PanaTokenizer?.add(e, t);
-		let i = (e) => {
+	function i(e, t) {
+		let i = e.querySelector("input"), a = (e) => {
 			n(e.detail.values.join("\n"));
-		}, a = (e) => {
-			e.target === t && r(t.value);
+		}, o = (t) => {
+			let n = window.PanaTokenizer;
+			if (!n || n.values(e).join("\n") === t) return;
+			let r = document.activeElement, o = r && e.contains(r) && r !== i && r.getAttribute("aria-label");
+			e.removeEventListener("pana-tokens", a);
+			for (let t of e.querySelectorAll(".pana-token")) t.remove();
+			for (let r of t.split("\n")) r && n.add(e, r);
+			e.addEventListener("pana-tokens", a), o && (Array.from(e.querySelectorAll("button")).find((e) => e.getAttribute("aria-label") === o) ?? i).focus({ preventScroll: !0 });
 		};
-		return e.addEventListener("pana-tokens", i), window.addEventListener("keydown", a), { destroy() {
-			e.removeEventListener("pana-tokens", i), window.removeEventListener("keydown", a);
-		} };
+		o(t);
+		let s = (e) => {
+			e.target === i && r(i.value);
+		};
+		return e.addEventListener("pana-tokens", a), window.addEventListener("keydown", s), {
+			update: o,
+			destroy() {
+				e.removeEventListener("pana-tokens", a), window.removeEventListener("keydown", s);
+			}
+		};
 	}
 	var a = Ys(), o = R(F(a), 2);
 	let s;
 	var c = F(o);
-	co(c), O(o), Va(o, (e) => i?.(e));
+	co(c), O(o), Va(o, (e, t) => i?.(e, t), n);
 	var l = R(o, 2);
 	let u;
 	var d = L(l, !0);
@@ -4154,73 +4177,76 @@ function Xs(e, t) {
 var Zs = G("<button type=\"button\" class=\"pana-button pana-button--secondary pana-button--sm\">Stop</button>"), Qs = G("<button type=\"button\" class=\"pana-button pana-button--secondary pana-button--sm\">Resume</button>"), $s = G("<p role=\"alert\"> </p>"), ec = G("<section class=\"progress\"><div class=\"pana-progress-bar\"><div class=\"pana-progress-bar__header\"><span class=\"pana-progress-bar__label\" tabindex=\"-1\"> </span> <span class=\"pana-progress-bar__value\" aria-hidden=\"true\"> </span></div> <div class=\"pana-progress-bar__track-box\"><div class=\"pana-progress-bar__track\" role=\"progressbar\" aria-valuemin=\"0\"><div class=\"pana-progress-bar__fill\"></div></div></div></div> <div class=\"heading\"><div class=\"secondary\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"><p> </p></div> <div class=\"toolbar\"><!> <!></div></div> <!></section>");
 function tc(e, t) {
 	et(t, !0);
-	let n = Z(t, "store", 7), r = k(() => t.run.stalled || t.run.state === "stopped"), i = k(() => Math.round((t.run.done + t.run.failed) / Math.max(1, t.run.total) * 100)), a = k(() => t.run.column_name || "Company search"), o = k(() => n().columns.find((e) => e.id === t.run.column_id)?.name), s = k(() => U(o) && U(o) !== U(a) ? " (now named “" + U(o) + "”)" : ""), c = N(""), l = k(() => U(a) + U(s) + " #" + t.run.id + " · " + t.run.scope), u = () => JSON.stringify([
+	let n = Z(t, "store", 7), r = k(() => t.run.stalled || t.run.state === "stopped"), i = k(() => t.run.done + t.run.failed), a = k(() => Math.round(U(i) / Math.max(1, t.run.total) * 100)), o = k(() => t.run.column_name || "Company search"), s = k(() => n().columns.find((e) => e.id === t.run.column_id)?.name), c = k(() => U(s) && U(s) !== U(o) ? " (now named “" + U(s) + "”)" : ""), l = N(""), u = k(() => U(o) + U(c) + " #" + t.run.id + " · " + t.run.scope), d = () => JSON.stringify([
 		n().route.table,
 		n().table?.name,
-		U(l),
+		U(u),
 		t.run.state,
 		t.run.left,
 		t.run.stalled,
 		t.run.description,
 		t.run.resume_revision
 	]);
-	async function d(e) {
+	async function f(e) {
 		if (n().busy) return;
-		let r = t.run.id, i = u(), o = n().route;
+		let r = t.run.id, i = d(), a = n().route;
 		if (e) {
 			let e = rs(t.run.left);
-			if (!await n().confirm("Resume " + U(a) + "?", U(l) + " in “" + n().table?.name + "” has " + e + " left. Original request “" + t.run.description + "”. Pana will research those rows using your allowance. No treg cost.", "Resume " + e, !1)) return;
+			if (!await n().confirm("Resume " + U(o) + "?", U(u) + " in “" + n().table?.name + "” has " + e + " left. Original request “" + t.run.description + "”. Pana will research those rows using your allowance. No treg cost.", "Resume " + e, !1)) return;
 		}
-		n().busy = e ? "resume" : "stop", P(c, "");
+		n().busy = e ? "resume" : "stop", P(l, "");
 		try {
 			if (e) {
-				if (await n().refresh(), n().route !== o || n().problem || !n().runs.some((e) => e.id === r) || u() !== i) {
-					P(c, "The run changed. Check its progress before resuming.");
+				if (await n().refresh(), n().route !== a || n().problem || !n().runs.some((e) => e.id === r) || d() !== i) {
+					P(l, "The run changed. Check its progress before resuming.");
 					return;
 				}
-				await n().api.runResumed({ id: r });
+				await n().api.runResumed({
+					id: r,
+					review: t.run
+				});
 			} else await n().api.runStopped({ id: r });
 		} catch (e) {
-			P(c, ns(e, "Couldn't update the run. Check its progress and try again."), !0);
+			P(l, ns(e, "Couldn't update the run. Check its progress and try again."), !0);
 		} finally {
 			await n().refresh(), n().busy = "";
 		}
 	}
-	var f = ec(), p = F(f);
-	let m;
-	var h = F(p), g = F(h), _ = L(g, !0), v = L(R(g, 2));
-	O(h);
-	var y = L(R(h, 2));
-	O(p);
-	var b = R(p, 2), x = F(b), S = L(F(x));
-	O(x);
-	var C = R(x, 2), w = F(C), ee = (e) => {
+	var p = ec(), m = F(p);
+	let h;
+	var g = F(m), _ = F(g), v = L(_, !0), y = L(R(_, 2));
+	O(g);
+	var b = L(R(g, 2));
+	O(m);
+	var x = R(m, 2), S = F(x), C = L(F(S));
+	O(S);
+	var w = R(S, 2), ee = F(w), te = (e) => {
 		var t = Zs();
 		z(() => {
 			t.disabled = !!n().busy, X(t, "aria-busy", n().busy === "stop");
-		}), W("click", t, () => d(!1)), K(e, t);
+		}), W("click", t, () => f(!1)), K(e, t);
 	};
-	J(w, (e) => {
-		t.run.state === "running" && e(ee);
+	J(ee, (e) => {
+		t.run.state === "running" && e(te);
 	});
-	var te = R(w, 2), ne = (e) => {
+	var ne = R(ee, 2), T = (e) => {
 		var r = Qs();
 		z(() => {
 			r.disabled = !!n().problem || !!n().busy || !!(n().running && n().running.id !== t.run.id), X(r, "aria-busy", n().busy === "resume");
-		}), W("click", r, () => d(!0)), K(e, r);
+		}), W("click", r, () => f(!0)), K(e, r);
 	};
-	J(te, (e) => {
-		U(r) && e(ne);
-	}), O(C), O(b);
-	var T = R(b, 2), re = (e) => {
+	J(ne, (e) => {
+		U(r) && e(T);
+	}), O(w), O(x);
+	var re = R(x, 2), ie = (e) => {
 		var t = $s(), n = L(t, !0);
-		z(() => q(n, U(c))), K(e, t);
+		z(() => q(n, U(l))), K(e, t);
 	};
-	J(T, (e) => {
-		U(c) && e(re);
-	}), O(f), z((e) => {
-		m = Ga(p, "", m, { "--pana-progress": `${U(i) ?? ""}%` }), X(g, "id", `progress-${t.run.id ?? ""}`), q(_, U(l)), q(v, `${t.run.done ?? ""} / ${t.run.total ?? ""}`), X(y, "aria-labelledby", `progress-${t.run.id ?? ""}`), X(y, "aria-valuemax", t.run.total), X(y, "aria-valuenow", t.run.done + t.run.failed), q(S, `${t.run.stalled ? "Interrupted" : t.run.state === "stopped" ? "Stopped" : t.run.state === "finished" ? "Finished" : "Running"} · ${t.run.done ?? ""} of ${t.run.total ?? ""} done${t.run.failed ? ", " + t.run.failed + " failed" : ""} · ${e ?? ""} left`);
-	}, [() => rs(t.run.left)]), K(e, f), tt();
+	J(re, (e) => {
+		U(l) && e(ie);
+	}), O(p), z((e) => {
+		h = Ga(m, "", h, { "--pana-progress": `${U(a) ?? ""}%` }), X(_, "id", `progress-${t.run.id ?? ""}`), q(v, U(u)), q(y, `${U(i) ?? ""} / ${t.run.total ?? ""}`), X(b, "aria-labelledby", `progress-${t.run.id ?? ""}`), X(b, "aria-valuemax", t.run.total), X(b, "aria-valuenow", U(i)), q(C, `${t.run.stalled ? "Interrupted" : t.run.state === "stopped" ? "Stopped" : t.run.state === "finished" ? "Finished" : "Running"} · ${t.run.done ?? ""} of ${t.run.total ?? ""} done${t.run.failed ? ", " + t.run.failed + " failed" : ""} · ${e ?? ""} left`);
+	}, [() => rs(t.run.left)]), K(e, p), tt();
 }
 Qi(["click"]);
 // com.juanelojga.leads/ui/src/lib/run.ts
@@ -4270,7 +4296,9 @@ async function ac(e, t, n) {
 			if (e.route !== r) return e.notice = "Could not confirm the run. Check its progress on the table before retrying.", !1;
 			if (e.problem) throw new Bo("Could not check the run. Refresh before trying again.");
 			if (!(l instanceof Bo)) {
-				if (e.runs.some((e) => e.id > c && e.column_id === t.column_id && e.scope === t.scope)) return !0;
+				let { revision: t } = JSON.parse(n.reviewed_rows);
+				if (e.runs.some((e) => e.id > c && e.start_revision === t)) return !0;
+				if (e.running) return e.notice = "Another run started. Your choices are saved. Check progress before retrying.", !1;
 				throw new Bo("No run started. Check the rows and try again.");
 			}
 			if (l.message !== ic || e.running || rc(e.table?.name, i()) !== a) throw l;
@@ -4523,32 +4551,29 @@ function Sc(e, t) {
 			});
 		}
 		var i = R(r, 2), a = (e) => {
-			var t = la();
-			va(I(t), () => c.choiceRevision, (e) => {
-				{
-					let t = k(() => h("choices"));
-					Xs(e, {
-						get error() {
-							return U(t);
-						},
-						get disabled() {
-							return U(v);
-						},
-						get choices() {
-							return c.choices;
-						},
-						set choices(e) {
-							c.choices = e;
-						},
-						get typed() {
-							return c.typed;
-						},
-						set typed(e) {
-							c.typed = e;
-						}
-					});
-				}
-			}), K(e, t);
+			{
+				let t = k(() => h("choices"));
+				Xs(e, {
+					get error() {
+						return U(t);
+					},
+					get disabled() {
+						return U(v);
+					},
+					get choices() {
+						return c.choices;
+					},
+					set choices(e) {
+						c.choices = e;
+					},
+					get typed() {
+						return c.typed;
+					},
+					set typed(e) {
+						c.typed = e;
+					}
+				});
+			}
 		};
 		J(i, (e) => {
 			c.answer === "choice" && e(a);

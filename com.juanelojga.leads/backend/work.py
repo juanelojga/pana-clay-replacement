@@ -24,20 +24,19 @@ def review_revision(conn: sqlite3.Connection, rows: list[int], request: object) 
     return revision.hexdigest()
 
 
-def expire_claims(conn: sqlite3.Connection, run_id: int, cutoff: str, stamp: str) -> bool:
+def expire_claims(conn: sqlite3.Connection, run_id: int, claimed: str, stamp: str) -> None:
     expired = conn.execute(
         """UPDATE work SET attempts=attempts+1, claimed_at=NULL,
             state=CASE WHEN attempts+1>=? THEN 'failed' ELSE 'pending' END
-            WHERE run_id=? AND state='claimed' AND row_id IS NOT NULL AND claimed_at<=?
+            WHERE run_id=? AND state='claimed' AND row_id IS NOT NULL AND claimed_at=?
             RETURNING row_id,column_id,state""",
-        (MAX_ATTEMPTS, run_id, cutoff),
+        (MAX_ATTEMPTS, run_id, claimed),
     ).fetchall()
     conn.executemany(
         """INSERT OR REPLACE INTO cells(row_id,column_id,value,state,date)
         VALUES(?,?,'','failed',?)""",
         ((row["row_id"], row["column_id"], stamp) for row in expired if row["state"] == "failed"),
     )
-    return bool(expired)
 
 
 def claim_rows(
