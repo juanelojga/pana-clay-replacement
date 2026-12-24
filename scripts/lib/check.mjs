@@ -146,7 +146,7 @@ export function check(dir, { strict = false, base = 'origin/release/next' } = {}
     );
 
   // 4. Version ----------------------------------------------------------------
-  // Versions are bumped automatically when a change merges into release/next or main
+  // Versions are bumped automatically when a change merges into release/next
   // (.github/workflows/bump.yml), so a branch should leave `version` alone.
   // Compare with where this branch left `base`, not its tip, which may have been bumped since.
   const fork = git('merge-base', base, 'HEAD');
@@ -154,7 +154,7 @@ export function check(dir, { strict = false, base = 'origin/release/next' } = {}
   if (since && since.version !== manifest.version)
     warnings.push(
       `version changed from ${since.version} to ${manifest.version} on this branch: leave it, ` +
-        `the bump workflow bumps it when this merges into release/next or main`,
+        `the bump workflow bumps it when this merges into release/next`,
     );
 
   return { errors, warnings };
