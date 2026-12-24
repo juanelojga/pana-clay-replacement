@@ -1,8 +1,12 @@
-# pana-clay-replacement
+# Unsaascribe — Replacing Clay with Pana
 
-A [Pana](.agents/skills/ask-pana/SKILL.md) trick to replace Clay. **Nothing is implemented yet**: the repo holds the base for it, copied from [pana-system-design](https://github.com/juanelojga/pana-system-design) at commit `c7f4e4a`.
+**Pana Leads** is the working name for the Unsaascribe project to replace Clay in our outreach workflow. The goal is a Pana trick that helps the team qualify leads, find the right contacts and verify work emails before approving a list for outreach.
+
+**Status** — We’re still researching the workflow and haven’t started implementation. See the [initial investigation](docs/clay-replacement/initial-investigation.md) and [draft product requirements](docs/clay-replacement/clay-prd-v2-treg.md).
 
 ## Setup
+
+The development tools and templates come from [pana-system-design](https://github.com/juanelojga/pana-system-design) at commit `c7f4e4a`.
 
 ```bash
 git clone --recurse-submodules git@github.com:juanelojga/pana-clay-replacement.git
