@@ -273,6 +273,109 @@ class Handlers(unittest.TestCase):
             self.run_handler("QUERY", "list_runs", table_id=1)["items"][0]["state"], "finished"
         )
 
+    def draft_column(self) -> None:
+        self.create_table()
+        self.assertEqual(
+            self.run_handler(
+                "EVENT",
+                "column_added",
+                table_id=1,
+                name="Fit",
+                type="fit_score",
+                settings='{"ideal_customer":"Clinics"}',
+                only_run_if="",
+            ),
+            {"ok": True, "id": 3, "draft": True},
+        )
+
+    def test_save_research_column(self) -> None:
+        self.draft_column()
+        self.assertEqual(self.run_handler("EVENT", "column_saved", id=3), {"ok": True})
+        self.assertFalse(self.run_handler("QUERY", "get_table", id=1)["columns"][2]["draft"])
+
+    def start_test_run(self) -> None:
+        self.draft_column()
+        self.assertTrue(
+            self.run_handler(
+                "EVENT", "row_added", table_id=1, values='{"1":"Atlas","2":"atlas.example"}'
+            )["ok"]
+        )
+        preview = self.run_handler(
+            "QUERY", "run_preview", column_id=3, scope="test", row_ids="[]", redo="false"
+        )
+        self.assertEqual(
+            preview, {"ok": True, "rows": 1, "skipped": [], "max_cost": 0, "budget_left": None}
+        )
+        self.assertEqual(
+            self.run_handler(
+                "EVENT",
+                "run_started",
+                column_id=3,
+                scope="test",
+                row_ids="[]",
+                redo=False,
+                expected_rows=preview["rows"],
+                expected_cost=preview["max_cost"],
+            ),
+            {"ok": True, "run_id": 1, "rows": 1},
+        )
+
+    def test_start_column_run(self) -> None:
+        self.start_test_run()
+        self.assertEqual(
+            self.run_handler("QUERY", "pending_work")["items"][0]["column_name"], "Fit"
+        )
+
+    def test_save_a_claimed_answer(self) -> None:
+        self.start_test_run()
+        claim = self.run_handler("EVENT", "work_claimed", run_id=1, limit=10)
+        self.assertEqual(claim["column"]["ideal_customer"], "Clinics")
+        answer = {
+            "work_id": claim["items"][0]["work_id"],
+            "value": "Fit",
+            "note": "A clinic",
+            "source": "https://atlas.example",
+            "not_found": False,
+        }
+        self.assertEqual(
+            self.run_handler("EVENT", "answers_saved", run_id=1, answers=json.dumps([answer])),
+            {
+                "ok": True,
+                "saved": 1,
+                "already_saved": 0,
+                "rejected": [],
+                "left": 0,
+                "finished": True,
+            },
+        )
+
+    def test_duplicate_full_table_on_host(self) -> None:
+        self.create_table()
+        self.run_handler("EVENT", "import_started", table_id=1)
+        text = "Domain\n" + "".join(f"c{i}.example\n" for i in range(5000))
+        for i in range(0, len(text), 20000):
+            self.assertTrue(
+                self.run_handler(
+                    "EVENT",
+                    "import_chunk_added",
+                    import_id=1,
+                    position=i // 20000,
+                    text=text[i : i + 20000],
+                )["ok"]
+            )
+        self.assertEqual(
+            self.run_handler(
+                "EVENT", "import_finished", import_id=1, mapping='[{"column_id":2}]', dedupe_by=""
+            )["imported"],
+            5000,
+        )
+        self.assertEqual(
+            self.run_handler("EVENT", "table_duplicated", id=1, name="Copy"), {"ok": True, "id": 2}
+        )
+        last = self.run_handler("QUERY", "list_rows", table_id=2, offset=4900)
+        self.assertEqual(last["total"], 5000)
+        self.assertEqual(last["items"][-1]["cells"]["4"]["value"], "c4999.example")
+
     # pana:tests (npm run trick:add inserts handler tests above this line)
 
 

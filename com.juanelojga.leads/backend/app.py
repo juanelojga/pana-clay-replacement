@@ -3,7 +3,6 @@
 import csv
 import io
 import json
-import math
 import re
 import sqlite3
 from collections import Counter
@@ -17,6 +16,15 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from pana_trick import Fail, Result, Trick
+from research import (
+    MAX_VALUE,
+    RESEARCH_TYPES,
+    check_answer,
+    finite,
+    research_settings,
+    string_field,
+)
+from work import claim_rows, claimed_cell, expire_claims, requeue_stopped, supersede_stopped
 
 PAGE_SIZE = 100
 MAX_ROW_ID = 2**63 - 1
@@ -130,6 +138,13 @@ MIGRATIONS = [
         FROM lead_rows r JOIN companies c ON r.domain=c.domain
         JOIN columns col ON r.table_id=col.table_id;
     DROP TABLE companies;
+    """,
+    # A redo can be stopped. Show its progress without touching the previous answer.
+    """CREATE VIEW in_flight AS
+        SELECT w.row_id,w.column_id,
+               CASE w.state WHEN 'pending' THEN 'queued' ELSE 'working' END AS state
+        FROM work w JOIN runs r ON w.run_id=r.id
+        WHERE r.state='running' AND w.row_id IS NOT NULL AND w.state IN ('pending','claimed')
     """,
 ]
 
@@ -288,7 +303,6 @@ def table_removed() -> Result:
 MAX_COLUMNS = 50
 MAX_CHOICES = 50
 MAX_ROWS = 5000
-MAX_VALUE = 5000
 DATA_TYPES = {"text", "number", "link", "email", "date", "choice", "checkbox"}
 
 
@@ -321,6 +335,22 @@ def choices(settings: Record) -> list[str]:
     return [v.strip() for v in values]
 
 
+def only_run_if(text: str, cols: list[sqlite3.Row], editing: int | None) -> str:
+    if not text:
+        return ""
+    message = "That Only run if condition is not valid."
+    rule = decode(text, message)
+    if not isinstance(rule, dict) or not valid_condition(rule, CONDITIONS):
+        raise Fail(message)
+    if rule["column_id"] == editing:
+        raise Fail("Only run if cannot use its own column.")
+    if not any(c["id"] == rule["column_id"] for c in cols):
+        raise Fail("Only run if needs a column from this table.")
+    return json.dumps(
+        {"column_id": rule["column_id"], "op": rule["op"], "value": text_value(rule.get("value"))}
+    )
+
+
 def column_definition(
     conn: DB,
     table_id: int,
@@ -337,7 +367,12 @@ def column_definition(
         raise Fail("This table already has a column with that name.")
     if editing is None and len(existing) >= MAX_COLUMNS:
         raise Fail("A table can have up to 50 columns.")
-    if kind not in DATA_TYPES or not isinstance(settings, dict):
+    if not isinstance(settings, dict):
+        raise Fail("That column type is not available.")
+    if kind in RESEARCH_TYPES:
+        settings = research_settings(kind, settings, table(conn, table_id)["kind"])
+        return name, json.dumps(settings), only_run_if(condition, existing, editing)
+    if kind not in DATA_TYPES:
         raise Fail("That column type is not available.")
     if condition:
         raise Fail("Only columns that run can have Only run if.")
@@ -351,9 +386,9 @@ def insert_column(
     definition = column_definition(conn, table_id, name, kind, settings, condition=condition)
     return new_id(
         conn.execute(
-            """INSERT INTO columns(table_id,position,type,name,settings,only_run_if)
-        VALUES (?,(SELECT count(*)+1 FROM columns WHERE table_id=? AND draft=0),?,?,?,?)""",
-            (table_id, table_id, kind, *definition),
+            """INSERT INTO columns(table_id,position,type,name,settings,only_run_if,draft)
+        VALUES (?,(SELECT count(*)+1 FROM columns WHERE table_id=? AND draft=0),?,?,?,?,?)""",
+            (table_id, table_id, kind, *definition, kind in RESEARCH_TYPES),
         )
     )
 
@@ -375,7 +410,7 @@ def column_added() -> Result:
             column_settings(),
             condition=trick.payload("only_run_if"),
         )
-        return {"id": col_id, "draft": False}
+        return {"id": col_id, "draft": trick.payload("type") in RESEARCH_TYPES}
 
 
 DUPLICATE = "That domain is already in this table."
@@ -419,13 +454,6 @@ def is_url(text: str) -> bool:
             and (url.port is None or url.port > 0)
             and not re.search(r"[\s\\\x00-\x1f]", text)
         )
-    except ValueError:
-        return False
-
-
-def finite(text: str) -> bool:
-    try:
-        return "_" not in text and math.isfinite(float(text))
     except ValueError:
         return False
 
@@ -487,6 +515,9 @@ def checked_value(col: sqlite3.Row, raw: object) -> str:
             raise Fail("Use 200 characters or fewer for the name.")
     if col["builtin"] == "domain":
         return normalize_domain(value)
+    if value and col["type"] in RESEARCH_TYPES:
+        check_answer(col["type"], json.loads(col["settings"]), value, by_hand=True)
+        return value
     return data_value(col, value) if value else ""
 
 
@@ -516,11 +547,13 @@ def row_added() -> Result:
         cols = {str(c["id"]): c for c in columns(conn, table_id)}
         if not isinstance(raw, dict) or not raw.keys() <= cols.keys():
             raise Fail("That column no longer exists.")
+        if any(cols[key]["type"] not in DATA_TYPES for key in raw):
+            raise Fail("Add values for data columns only.")
         domain = None
         values = {}
         for key, col in cols.items():
-            if col["type"] not in DATA_TYPES and key in raw:
-                raise Fail("Add values for data columns only.")
+            if col["type"] not in DATA_TYPES:
+                continue
             try:
                 value = checked_value(col, raw.get(key))
             except Fail as exc:
@@ -608,9 +641,10 @@ def visible_rows(conn: DB, table_id: int, cols: dict[int, sqlite3.Row]) -> int:
         want = text_value(item.get("value"))
         if item["op"] == "state_is":
             conn.execute(
-                """DELETE FROM matching WHERE coalesce((SELECT state FROM cells
-                WHERE row_id=matching.id AND column_id=?),'empty')<>?""",
-                (col_id, want),
+                """DELETE FROM matching WHERE coalesce(
+                (SELECT state FROM in_flight WHERE row_id=matching.id AND column_id=?),
+                (SELECT state FROM cells WHERE row_id=matching.id AND column_id=?),'empty')<>?""",
+                (col_id, col_id, want),
             )
         else:
             conn.execute(
@@ -659,6 +693,11 @@ def page_cells(conn: DB, ids: list[int]) -> dict[int, dict[str, Record]]:
         data = dict(cell)
         data["by_hand"] = bool(data["by_hand"])
         result[data.pop("row_id")][str(data.pop("column_id"))] = data
+    for work in conn.execute(
+        "SELECT * FROM in_flight WHERE row_id IN (SELECT value FROM json_each(?))",
+        (json.dumps(ids),),
+    ):
+        result[work["row_id"]][str(work["column_id"])] = {**EMPTY_CELL, "state": work["state"]}
     return result
 
 
@@ -730,6 +769,10 @@ def cell_edited() -> Result:
     row_id = trick.payload("row_id", int)
     with trick.db() as conn:
         col = column(conn, trick.payload("column_id", int), row_table(conn, row_id))
+        if conn.execute(
+            "SELECT 1 FROM in_flight WHERE row_id=? AND column_id=?", (row_id, col["id"])
+        ).fetchone():
+            raise Fail("Wait for the run to finish this cell, or stop the run.")
         raw = trick.payload("value").strip()
         if col["builtin"] == "name" and not raw:
             raise Fail("Name cannot be empty.")
@@ -768,11 +811,23 @@ def rows_removed() -> Result:
     ids = selected_ids(trick.payload("row_ids"), "Remove up to 500 rows at a time.")
     with trick.db() as conn:
         table(conn, table_id)
+        affected = conn.execute(
+            """SELECT DISTINCT w.run_id
+            FROM work w JOIN runs r ON r.id=w.run_id
+            WHERE r.table_id=? AND w.state IN ('pending','claimed')
+            AND w.row_id IN (SELECT value FROM json_each(?))""",
+            (table_id, json.dumps(ids)),
+        ).fetchall()
         deleted = conn.execute(
             """DELETE FROM lead_rows WHERE table_id=?
            AND id IN (SELECT value FROM json_each(?))""",
             (table_id, json.dumps(ids)),
         )
+        for (run_id,) in affected:
+            conn.execute(
+                "DELETE FROM work WHERE run_id=? AND state='pending' AND row_id IS NULL", (run_id,)
+            )
+            recount(conn, run_id)
         return {"removed": deleted.rowcount}
 
 
@@ -794,6 +849,20 @@ def column_changed() -> Result:
         conn.execute(
             "UPDATE columns SET name=?,settings=?,only_run_if=? WHERE id=?", (*values, col["id"])
         )
+    return None
+
+
+@trick.handler("column_saved")
+def column_saved() -> Result:
+    with trick.db() as conn:
+        col = column(conn, trick.payload("id", int))
+        if col["draft"]:
+            conn.execute(
+                """UPDATE columns SET draft=0, position=(
+                SELECT count(*)+1 FROM columns WHERE table_id=? AND draft=0)
+                WHERE id=?""",
+                (col["table_id"], col["id"]),
+            )
     return None
 
 
@@ -831,6 +900,15 @@ def column_removed() -> Result:
         col = column(conn, trick.payload("id", int))
         if col["builtin"]:
             raise Fail("Name and Domain cannot be removed.")
+        if conn.execute(
+            "SELECT 1 FROM runs WHERE column_id=? AND state='running'", (col["id"],)
+        ).fetchone():
+            raise Fail("Stop this column's run before removing it.")
+        if any(
+            c["only_run_if"] and json.loads(c["only_run_if"])["column_id"] == col["id"]
+            for c in columns(conn, col["table_id"])
+        ):
+            raise Fail("Another column's Only run if uses this column. Change that first.")
         conn.execute("DELETE FROM columns WHERE id=?", (col["id"],))
         reorder(conn, [c["id"] for c in columns(conn, col["table_id"]) if not c["draft"]])
     return None
@@ -1273,6 +1351,26 @@ def finish_full_searches(conn: DB, table_id: int) -> None:
     conn.executemany("UPDATE work SET state='done',claimed_at=NULL WHERE run_id=?", runs)
 
 
+def recount(conn: DB, run_id: int) -> sqlite3.Row:
+    """Reconcile a bounded column queue. Keep a deleted claim for its late reply."""
+    tally = Counter(
+        row[0]
+        for row in conn.execute(
+            """SELECT state FROM work WHERE run_id=?
+        AND (row_id IS NOT NULL OR state IN ('done','failed'))""",
+            (run_id,),
+        )
+    )
+    finished = not (tally["pending"] or tally["claimed"])
+    conn.execute(
+        """UPDATE runs SET total=?, done=?, failed=?,
+        state=CASE WHEN ? THEN 'finished' ELSE state END,
+        finished_at=CASE WHEN ? THEN ? ELSE finished_at END WHERE id=?""",
+        (tally.total(), tally["done"], tally["failed"], finished, finished, now(), run_id),
+    )
+    return get_run(conn, run_id)
+
+
 def remaining(run: sqlite3.Row) -> int:
     return 0 if run["state"] == "finished" else int(run["total"] - run["done"] - run["failed"])
 
@@ -1330,7 +1428,19 @@ def work_claimed() -> Result:
             raise Fail(FINISHED)
         if run["state"] == "stopped":
             raise Fail("That run is stopped.")
-        return claim_search(conn, run)
+        if run["kind"] == "company_search":
+            return claim_search(conn, run)
+        if expire_claims(conn, run_id, ago(CLAIM_TIME), now()):
+            run = recount(conn, run_id)
+        items = claim_rows(conn, run_id, limit, now())
+        if items:
+            activity(conn, run_id)
+        return {
+            "kind": "column",
+            "column": json.loads(run["request"])["column"],
+            "items": items,
+            "left": remaining(run),
+        }
 
 
 SOURCE_ERROR = "Give a source link that starts with http:// or https://."
@@ -1343,11 +1453,6 @@ def json_list(key: str) -> list[Any]:
     if not isinstance(items, list):
         raise Fail(message)
     return items
-
-
-def string_field(obj: Record, key: str) -> str:
-    value = obj.get(key)
-    return value.strip() if isinstance(value, str) else ""
 
 
 def source_link(item: Record) -> str:
@@ -1440,17 +1545,25 @@ def list_runs() -> Result:
              ORDER BY (r.state='running') DESC,r.activity DESC,r.id DESC LIMIT 20""",
             (table_id,),
         )
-        return {
-            "items": [
-                {
-                    **{k: r[k] for k in dict(r) if k not in {"table_id", "activity", "request"}},
-                    "description": json.loads(r["request"]).get("description", ""),
-                    "stalled": stalled(r),
-                    "left": remaining(r),
-                }
-                for r in runs
-            ]
-        }
+        items = []
+        for r in runs:
+            item = {k: r[k] for k in dict(r) if k not in {"table_id", "activity", "request"}}
+            item.update(
+                description=json.loads(r["request"]).get("description", ""),
+                stalled=stalled(r),
+                left=remaining(r),
+            )
+            if r["scope"] == "test":
+                # The first five qualifying rows can span several pages.
+                item["row_ids"] = [
+                    w[0]
+                    for w in conn.execute(
+                        "SELECT row_id FROM work WHERE run_id=? AND row_id IS NOT NULL ORDER BY id",
+                        (r["id"],),
+                    )
+                ]
+            items.append(item)
+        return {"items": items}
 
 
 @trick.handler("run_stopped")
@@ -1478,10 +1591,270 @@ def run_resumed() -> Result:
         if run["state"] == "running" and not stalled(run):
             raise Fail("That run is still going.")
         ensure_idle(conn, run["table_id"], exclude=run_id)
+        if run["kind"] == "column":
+            if run["state"] == "stopped":
+                requeue_stopped(conn, run_id)
+            else:
+                expire_claims(conn, run_id, ago(CLAIM_TIME), now())
+            run = recount(conn, run_id)
+            if run["state"] == "finished":
+                return {"left": 0}
         conn.execute("UPDATE runs SET state='running' WHERE id=?", (run_id,))
         activity(conn, run_id)
     wake(run_id)
     return {"left": remaining(run)}
+
+
+TEST_SIZE = 5
+
+
+@dataclass
+class RunPlan:
+    column: sqlite3.Row
+    rows: list[int]
+    skipped: Counter[str]
+
+    def instructions(self) -> Record:
+        col = self.column
+        return {
+            "id": col["id"],
+            "name": col["name"],
+            "type": col["type"],
+            **json.loads(col["settings"]),
+        }
+
+
+def plan_run(conn: DB, col_id: int, scope: str, row_ids: str, redo: bool) -> RunPlan:
+    col = column(conn, col_id)
+    if scope not in {"test", "selected", "all"}:
+        raise Fail("Choose test, selected or all.")
+    if col["type"] not in RESEARCH_TYPES:
+        raise Fail("Data columns have nothing to run.")
+    if col["draft"] and scope != "test":
+        raise Fail("Save the column before running more than the 5 test rows.")
+    selected = None
+    if scope == "selected":
+        selected = set(selected_ids(row_ids, "Select up to 500 rows, or run all."))
+    rule = json.loads(col["only_run_if"] or "{}")
+    numeric = bool(rule) and numeric_column(column(conn, rule["column_id"], col["table_id"]))
+    plan = RunPlan(col, [], Counter())
+    rows = conn.execute(
+        """SELECT r.id, c.by_hand, c.state, input.value
+        FROM lead_rows r LEFT JOIN cells c ON c.row_id=r.id AND c.column_id=?
+        LEFT JOIN cells input ON input.row_id=r.id AND input.column_id=?
+        WHERE r.table_id=? ORDER BY r.id""",
+        (col_id, rule.get("column_id"), col["table_id"]),
+    )
+    for row in rows:
+        if selected is not None and row["id"] not in selected:
+            continue
+        if row["by_hand"]:
+            plan.skipped["Changed by hand"] += 1
+        elif rule and not matches(row["value"], rule["op"], rule["value"], numeric):
+            plan.skipped["Only run if not met"] += 1
+        elif row["state"] in {"done", "not_found"} and not redo:
+            plan.skipped["Already answered"] += 1
+        elif len(plan.rows) >= MAX_RUN:
+            plan.skipped["Over 100 rows per run"] += 1
+        else:
+            plan.rows.append(row["id"])
+            if scope == "test" and len(plan.rows) == TEST_SIZE:
+                break
+    return plan
+
+
+@trick.handler("run_preview")
+def run_preview() -> Result:
+    with trick.db() as conn:
+        plan = plan_run(
+            conn,
+            trick.param("column_id", int),
+            trick.param("scope"),
+            trick.param("row_ids", default=""),
+            trick.param("redo", bool, default=False),
+        )
+        return {
+            "rows": len(plan.rows),
+            "skipped": counts(plan.skipped),
+            "max_cost": 0,
+            "budget_left": None,
+        }
+
+
+@trick.handler("run_started")
+def run_started() -> Result:
+    col_id = trick.payload("column_id", int)
+    scope = trick.payload("scope")
+    with trick.db() as conn:
+        plan = plan_run(conn, col_id, scope, trick.payload("row_ids"), trick.payload("redo", bool))
+        total = len(plan.rows)
+        if not total:
+            raise Fail("No rows need this column right now.")
+        if total != trick.payload("expected_rows", int):
+            raise Fail("The rows to run changed. Check the confirmation again.")
+        if trick.payload("expected_cost", float) != 0:
+            raise Fail(COST_CHANGED)
+        run_id = start_run(
+            conn,
+            plan.column["table_id"],
+            col_id,
+            scope,
+            request={"column": plan.instructions()},
+            total=total,
+        )
+        for earlier in supersede_stopped(conn, col_id, plan.rows):
+            recount(conn, earlier)
+        conn.executemany(
+            "INSERT INTO work(run_id,row_id,column_id,work_key) VALUES(?,?,?,?)",
+            ((run_id, row_id, col_id, f"column:{run_id}:{row_id}") for row_id in plan.rows),
+        )
+    wake(run_id)
+    return {"run_id": run_id, "rows": total}
+
+
+MAX_REASON = 200
+
+
+def save_answer(conn: DB, run: sqlite3.Row, work_id: int, answer: Record) -> bool:
+    item = claimed_cell(conn, run["id"], work_id, ago(CLAIM_TIME))
+    if item is None:
+        return False
+    col = json.loads(run["request"])["column"]
+    missing = answer.get("not_found") is True
+    note = string_field(answer, "note")
+    if (
+        len(note) > MAX_REASON
+        or len(note.splitlines()) > 1
+        or (col["type"] == "fit_score" and not missing and not note)
+    ):
+        raise Fail("Give a one-line reason of 200 characters or fewer.")
+    value = ""
+    source = ""
+    if not missing:
+        raw = answer.get("value")
+        value = text_value(raw) if isinstance(raw, str | int | float) else ""
+        check_answer(col["type"], col, value, by_hand=False)
+        source = source_link(answer)
+        if not value:
+            raise Fail("Give an answer or mark it Not found.")
+    conn.execute(
+        """INSERT OR REPLACE INTO cells(row_id,column_id,value,state,source,note,date)
+            VALUES(?,?,?,?,?,?,?)""",
+        (
+            item["row_id"],
+            item["column_id"],
+            value,
+            "not_found" if missing else "done",
+            source,
+            note,
+            now(),
+        ),
+    )
+    conn.execute("UPDATE work SET state='done',claimed_at=NULL WHERE id=?", (work_id,))
+    return True
+
+
+@trick.handler("answers_saved")
+def answers_saved() -> Result:
+    run_id = trick.payload("run_id", int)
+    answers = json_list("answers")
+    if not 1 <= len(answers) <= MAX_CLAIM:
+        raise Fail("Send 1 to 10 answers at a time.")
+    saved = already_saved = 0
+    rejected = []
+    with trick.db() as conn:
+        run = get_run(conn, run_id)
+        if (
+            run["kind"] == "column"
+            and run["state"] == "running"
+            and expire_claims(conn, run_id, ago(CLAIM_TIME), now())
+        ):
+            run = recount(conn, run_id)
+        for raw in answers:
+            answer = raw if isinstance(raw, dict) else {}
+            key = answer.get("work_id")
+            work_id = key if type(key) is int and 1 <= key <= MAX_ROW_ID else 0
+            try:
+                if save_answer(conn, run, work_id, answer):
+                    saved += 1
+                else:
+                    already_saved += 1
+            except Fail as exc:
+                rejected.append({"work_id": work_id, "error": exc.message})
+        if saved:
+            activity(conn, run_id)
+            run = recount(conn, run_id)
+        return {
+            "saved": saved,
+            "already_saved": already_saved,
+            "rejected": rejected,
+            "left": remaining(run),
+            "finished": run["state"] == "finished",
+        }
+
+
+def copy_columns(conn: DB, source: int, target: int) -> None:
+    cols = columns(conn, source)
+    ids = {}
+    for col in cols:
+        ids[col["id"]] = new_id(
+            conn.execute(
+                """INSERT INTO columns(table_id,position,name,type,settings,builtin,draft,hidden)
+            SELECT ?,position,name,type,settings,builtin,draft,hidden FROM columns WHERE id=?""",
+                (target, col["id"]),
+            )
+        )
+    # Resolve conditions only once every column has a new id, including later columns.
+    for col in cols:
+        if col["only_run_if"]:
+            rule = json.loads(col["only_run_if"])
+            rule["column_id"] = ids[rule["column_id"]]
+            conn.execute(
+                "UPDATE columns SET only_run_if=? WHERE id=?", (json.dumps(rule), ids[col["id"]])
+            )
+
+
+def copy_rows(conn: DB, source: int, target: int) -> None:
+    conn.execute(
+        """INSERT INTO lead_rows(table_id,domain)
+        SELECT ?,domain FROM lead_rows WHERE table_id=? ORDER BY id""",
+        (target, source),
+    )
+    # Table order maps the ids even for people (no domain) or a source with deleted rows.
+    conn.execute(
+        """CREATE TEMP TABLE copies(original INTEGER PRIMARY KEY, copy INTEGER NOT NULL)"""
+    )
+    conn.execute(
+        """INSERT INTO copies
+        SELECT old.id, new.id FROM
+        (SELECT id,row_number() OVER (ORDER BY id) AS pos FROM lead_rows WHERE table_id=?) old
+        JOIN (SELECT id,row_number() OVER (ORDER BY id) AS pos FROM lead_rows WHERE table_id=?) new
+        USING (pos)""",
+        (source, target),
+    )
+    conn.execute(
+        """INSERT INTO cells(row_id,column_id,value,state,source,note,by_hand,date)
+        SELECT r.copy, n.id, v.value, v.state, v.source, v.note, v.by_hand, v.date
+        FROM copies r JOIN cells v ON v.row_id=r.original
+        JOIN columns c ON c.id=v.column_id JOIN columns n ON n.table_id=? AND n.name=c.name
+        WHERE NOT EXISTS (SELECT 1 FROM in_flight w
+                     WHERE w.row_id=v.row_id AND w.column_id=v.column_id)""",
+        (target,),
+    )
+
+
+@trick.handler("table_duplicated")
+def table_duplicated() -> Result:
+    source = trick.payload("id", int)
+    name = checked_name(trick.payload("name"), "table")
+    with trick.db() as conn:
+        kind = table(conn, source)["kind"]
+        target = new_id(
+            conn.execute("INSERT INTO lead_tables(name,kind) VALUES(?,?)", (name, kind))
+        )
+        copy_columns(conn, source, target)
+        copy_rows(conn, source, target)
+        return {"id": target}
 
 
 # pana:handlers (npm run trick:add inserts new handlers above this line)

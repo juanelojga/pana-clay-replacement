@@ -49,7 +49,12 @@ export function focus(id = 'screen-heading') {
 export function actionMenu(node: HTMLElement, select: (value: string) => void) {
   const menu = window.PanaMenu?.attach(
     node,
-    [{ label: 'Rename' }, { type: 'divider' }, { label: 'Delete', destructive: true }],
+    [
+      { label: 'Rename' },
+      { label: 'Duplicate' },
+      { type: 'divider' },
+      { label: 'Delete', destructive: true },
+    ],
     select,
   );
   return {

@@ -6,6 +6,7 @@ import {
   type Column,
   type Filter,
   type LeadTable,
+  type LeadRow,
   type ListRowsReply,
   type RowDetail,
   type Run,
@@ -35,6 +36,7 @@ export const freshView = () => ({
   direction: 'asc',
   offset: 0,
   columnsOpen: false,
+  runOpen: false,
   selected: [] as number[],
 });
 const home: Route = { screen: 'tables' };
@@ -90,9 +92,21 @@ export class Leads {
   page = $state.raw<ListRowsReply>(emptyPage());
   row = $state.raw<RowDetail | null>(null);
   runs = $state.raw<Run[]>([]);
+  testRows = $state.raw<LeadRow[]>([]);
+  testRun = $derived(
+    this.runs.find((r) => r.column_id === this.route.column && r.scope === 'test'),
+  );
   running = $derived(this.runs.find((r) => r.state === 'running'));
   view = $state(freshView());
-  drafts = $state<Drafts>({ filters: {}, create: {}, columns: {}, rows: {}, edits: {}, names: {} });
+  drafts = $state<Drafts>({
+    runs: {},
+    filters: {},
+    create: {},
+    columns: {},
+    rows: {},
+    edits: {},
+    names: {},
+  });
   #wanted = 0;
   #load: Promise<void> | null = null;
   #scroll: Position | undefined;
@@ -119,6 +133,10 @@ export class Leads {
     };
     history.replaceState({ leads: $state.snapshot(this.route), position }, '');
   }
+  attachColumn(id: number) {
+    this.route.column = id;
+    history.replaceState({ leads: $state.snapshot(this.route) }, '');
+  }
   attachImport(id: number) {
     this.route.table = id;
     history.replaceState({ leads: $state.snapshot(this.route) }, '');
@@ -135,6 +153,7 @@ export class Leads {
       this.table = null;
       this.columns = [];
       this.runs = [];
+      this.testRows = [];
       this.page = emptyPage();
       this.#keys.clear();
     }
@@ -209,6 +228,23 @@ export class Leads {
       document.querySelector<HTMLElement>('#screen-heading, h1, [role=alert]');
     target?.focus({ preventScroll: true });
   }
+  async #samples(table_id: number, ids: number[], generation: number) {
+    const loaded = new SvelteMap<number, LeadRow>();
+    for (const id of ids) {
+      if (loaded.has(id)) continue;
+      const page = await this.api.listRows({
+        table_id,
+        offset: `row:${id}`,
+        search: '',
+        filters: '[]',
+        sort: '',
+        direction: 'asc',
+      });
+      if (generation !== this.#wanted) return [];
+      for (const row of page.items) loaded.set(row.id, row);
+    }
+    return ids.flatMap((id) => loaded.get(id) ?? []);
+  }
   async #loadTable(route: Route, poll: boolean, generation: number) {
     let id = route.table;
     const detail = route.row ? (await this.api.getRow({ id: route.row })).row : null;
@@ -223,16 +259,27 @@ export class Leads {
     const meta = poll && this.table ? null : await this.api.getTable({ id });
     if (generation !== this.#wanted) return;
     const columns = meta?.columns ?? this.columns;
-    if (route.screen === 'new' || route.screen === 'add') {
+    const applyMeta = () => {
       if (meta && this.#changed('table', meta.table)) this.table = meta.table;
       if (meta && this.#changed('columns', columns)) this.columns = columns;
-      return;
-    }
+    };
+    if (route.screen === 'new' || route.screen === 'add') return applyMeta();
     const v = this.view;
     const filters = v.filters.filter((f) => columns.some((c) => c.id === f.column_id));
     const sort = columns.some((c) => String(c.id) === v.sort) ? v.sort : '';
     const runs = (await this.api.listRuns({ table_id })).items;
     if (generation !== this.#wanted) return;
+    if (route.screen === 'column') {
+      if (route.column && !columns.some((c) => c.id === route.column))
+        throw new HandlerError('That column no longer exists.');
+      const test = runs.find((r) => r.column_id === route.column && r.scope === 'test');
+      const rows = await this.#samples(table_id, test?.row_ids ?? [], generation);
+      if (generation !== this.#wanted) return;
+      applyMeta();
+      if (this.#changed('runs', runs)) this.runs = runs;
+      if (this.#changed('testRows', rows)) this.testRows = rows;
+      return;
+    }
     let page = await this.#rows(table_id, route.row ? `row:${route.row}` : v.offset, filters, sort);
     if (generation !== this.#wanted) return;
     if (route.row) {
@@ -247,8 +294,7 @@ export class Leads {
       v.sort = sort;
       v.selected = [];
     }
-    if (meta && this.#changed('table', meta.table)) this.table = meta.table;
-    if (meta && this.#changed('columns', columns)) this.columns = columns;
+    applyMeta();
     if (detail && this.#changed('row', detail)) this.row = detail;
     if (this.#changed('runs', runs)) this.runs = runs;
     if (this.#changed('page', page)) this.page = page;
@@ -256,8 +302,6 @@ export class Leads {
       const selected = v.selected.filter((id) => page.items.some((r) => r.id === id));
       if (selected.length !== v.selected.length) v.selected = selected;
     }
-    if (route.column && !columns.some((c) => c.id === route.column))
-      throw new HandlerError('That column no longer exists.');
   }
   async #read(generation: number, poll: boolean) {
     const route = this.route;

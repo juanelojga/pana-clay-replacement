@@ -26,6 +26,7 @@ interface Window {
       select: (value: string) => void,
     ): { el: HTMLElement; close(): void };
   };
+  PanaTokenizer?: { add(el: Element, value: string): void };
   PanaTable?: { attach(el: Element): void };
   PanaTextArea?: { attach(el: Element): void };
   PanaFileInput?: { attach(el: Element): void };

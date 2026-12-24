@@ -1,10 +1,11 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import Evidence from '../lib/Evidence.svelte';
   import Field from '../lib/Field.svelte';
   import Icon from '../lib/Icon.svelte';
   import { focus } from '../lib/design';
-  import { dateLabel, display, fieldOptions, hint, kind, link } from '../lib/values';
-  import { message, stateText, type Leads } from '../lib/leads.svelte';
+  import { fieldOptions, hint, kind } from '../lib/values';
+  import { message, type Leads } from '../lib/leads.svelte';
   import type { RowDetail } from '../lib/api';
   let { store }: { store: Leads } = $props();
   const row = $derived(store.row!);
@@ -141,31 +142,7 @@
       {:else}
         <div class="pana-list__content">
           <span class="pana-list__description">{cell.name}</span>
-          <span class="pana-list__title evidence">
-            {display(cell, cell.type)}{#if cell.state !== 'done'}{cell.value
-                ? ' · '
-                : ''}{stateText[cell.state]}{/if}
-          </span>
-          {#if cell.note}<span class="pana-list__description">{cell.note}</span>{/if}
-          {#if cell.source}
-            <span class="pana-list__description">
-              {#if link(cell.source)}<a
-                  class="pana-link pana-link--underline"
-                  href={cell.source}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {cell.source}
-                </a>{:else}{cell.source}{/if}
-            </span>
-          {/if}
-          {#if cell.date || cell.by_hand}
-            <span class="pana-list__description">
-              {cell.by_hand ? 'Changed by hand · ' : ''}<time datetime={cell.date}>
-                {dateLabel(cell.date)}
-              </time>
-            </span>
-          {/if}
+          <Evidence {cell} type={cell.type} />
         </div>
         <span class="pana-list__end">
           <button

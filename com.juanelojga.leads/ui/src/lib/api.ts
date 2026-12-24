@@ -12,6 +12,7 @@ export type RunSummary = {
 };
 export type Run = RunSummary & {
   column_id: number | null;
+  row_ids?: number[];
   column_name: string;
   description: string;
   scope: string;
@@ -30,12 +31,14 @@ export type Summary = LeadTable & {
   last_run: (RunSummary & { at: string }) | null;
 };
 export type DataType = 'text' | 'number' | 'link' | 'email' | 'date' | 'choice' | 'checkbox';
+export type Answer = 'text' | 'number' | 'yes_no' | 'choice';
+export type ColumnType = DataType | 'ai' | 'fit_score';
 export type Column = {
   id: number;
   name: string;
-  type: DataType;
-  settings: { choices?: string[] };
-  only_run_if: '';
+  type: ColumnType;
+  settings: { question?: string; answer?: Answer; choices?: string[]; ideal_customer?: string };
+  only_run_if: '' | Filter;
   builtin: 'name' | 'domain' | '';
   draft: boolean;
   hidden: boolean;
@@ -81,6 +84,15 @@ export type ImportPreviewReply = Result & {
   suggested: Mapping[];
 };
 export type ListRunsReply = Result & { items: Run[] };
+
+export type RunScope = 'test' | 'selected' | 'all';
+export type RunInput = { column_id: number; scope: RunScope; row_ids: string; redo: boolean };
+export type RunPreviewReply = Result & {
+  rows: number;
+  skipped: Counts;
+  max_cost: number;
+  budget_left: number | null;
+};
 
 // pana:types (npm run trick:add inserts reply types above this line)
 
@@ -151,6 +163,12 @@ export function createApi(trick: TrickSdk) {
       call(trick.sendEvent<Result & { left: number }>('run_stopped', input)),
     runResumed: (input: { id: number }) =>
       call(trick.sendEvent<Result & { left: number }>('run_resumed', input)),
+    columnSaved: (input: { id: number }) => call(trick.sendEvent<Result>('column_saved', input)),
+    runPreview: (input: RunInput) => call(trick.query<RunPreviewReply>('run_preview', input)),
+    runStarted: (input: RunInput & { expected_rows: number; expected_cost: number }) =>
+      call(trick.sendEvent<Result & { run_id: number; rows: number }>('run_started', input)),
+    tableDuplicated: (input: { id: number; name: string }) =>
+      call(trick.sendEvent<Result & { id: number }>('table_duplicated', input)),
     // pana:api (npm run trick:add inserts methods above this line)
   };
 }

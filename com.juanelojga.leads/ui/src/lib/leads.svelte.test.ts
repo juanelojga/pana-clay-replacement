@@ -145,3 +145,74 @@ it('polls the active page only while visible and stops after completion', async 
     stop();
   }
 });
+
+it('loads tests by row id outside the current search and page without disturbing the view', async () => {
+  const api = createApi(Trick({ id: 'test' }));
+  vi.spyOn(api, 'getTable').mockResolvedValue({
+    ok: true,
+    table: {
+      id: 1,
+      kind: 'companies',
+      name: 'Test',
+      rows: 5000,
+      created_at: '',
+      created_by: 'owner',
+    },
+    columns: [
+      {
+        id: 3,
+        type: 'ai',
+        name: 'Offer',
+        settings: { answer: 'yes_no', question: 'Public?' },
+        only_run_if: '',
+        builtin: '',
+        position: 3,
+        draft: true,
+        hidden: false,
+      },
+    ],
+  });
+  vi.spyOn(api, 'listRuns').mockResolvedValue({
+    ok: true,
+    items: [
+      {
+        id: 1,
+        kind: 'column',
+        state: 'finished',
+        scope: 'test',
+        column_id: 3,
+        column_name: 'Offer',
+        stalled: false,
+        done: 5,
+        failed: 0,
+        total: 5,
+        left: 0,
+        description: '',
+        row_ids: [101, 102, 103, 104, 5000],
+        started_by: 'owner',
+        created_at: '',
+        finished_at: '',
+        max_cost: 0,
+        real_cost: 0,
+      },
+    ],
+  });
+  const list = vi.spyOn(api, 'listRows').mockImplementation(async ({ offset }) => ({
+    ok: true,
+    matching: 5000,
+    total: 5000,
+    items: (offset === 'row:101' ? [101, 102, 103, 104] : [5000]).map((id) => ({ id, cells: {} })),
+  }));
+  const store = new Leads(api);
+  store.route = { screen: 'table', table: 1 };
+  store.view.search = 'Unrelated';
+  store.view.offset = 400;
+  await store.open({ screen: 'column', table: 1, column: 3 });
+  expect(list.mock.calls.map(([q]) => [q.offset, q.search])).toEqual([
+    ['row:101', ''],
+    ['row:5000', ''],
+  ]);
+  expect(store.testRows.map((r) => r.id)).toEqual([101, 102, 103, 104, 5000]);
+  expect(store.view.offset).toBe(400);
+  expect(store.view.search).toBe('Unrelated');
+});

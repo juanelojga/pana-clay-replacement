@@ -3,6 +3,8 @@
   import type { Column } from '../lib/api';
   import Icon from '../lib/Icon.svelte';
   let { store }: { store: Leads } = $props();
+  import { columnKey } from '../lib/drafts';
+  const local = $derived(store.drafts.columns[columnKey(store.route.table!)]);
   let problem = $state('');
   const saved = $derived(store.columns.filter((c) => !c.draft));
   async function update(c: Column, step: number) {
@@ -28,6 +30,25 @@
   <div class="column-list">
     {#if problem}<p role="alert">{problem}</p>{/if}
     <ul class="pana-list pana-list--divided pana-list--wrap" role="list" aria-label="Columns">
+      {#if local && (local.name || local.type !== 'text')}
+        {@const label = local.name.trim() || 'Untitled column'}
+        <li class="pana-list__item">
+          <span class="pana-list__content">
+            <span class="pana-list__title">{label}</span>
+            <span class="pana-list__description">Draft</span>
+          </span>
+          <span class="pana-list__end">
+            <button
+              id="edit-local"
+              class="pana-button pana-button--ghost pana-button--sm"
+              aria-label="Edit {label}"
+              onclick={() => store.open({ screen: 'column', table: store.route.table })}
+            >
+              Edit
+            </button>
+          </span>
+        </li>
+      {/if}
       {#each store.columns as col (col.id)}
         <li class="pana-list__item">
           <span class="pana-list__content">

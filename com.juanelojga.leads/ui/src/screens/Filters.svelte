@@ -5,6 +5,7 @@
   import { freshView, stateText } from '../lib/leads.svelte';
   import Field from '../lib/Field.svelte';
   import Icon from '../lib/Icon.svelte';
+  import { conditions, operators } from '../lib/values';
   import type { Filter } from '../lib/api';
   let { store }: { store: Leads } = $props();
   let sheet: HTMLDialogElement;
@@ -15,16 +16,7 @@
   const cols = $derived(
     store.columns.filter((c) => !c.draft).map((c) => ({ value: String(c.id), label: c.name })),
   );
-  const operations = [
-    'is',
-    'is_not',
-    'is_empty',
-    'is_not_empty',
-    'greater_than',
-    'less_than',
-    'contains',
-    'state_is',
-  ].map((value) => ({ value, label: value.replaceAll('_', ' ') }));
+  const operations = operators([...conditions, 'contains', 'state_is']);
   const states = Object.entries(stateText).map(([value, label]) => ({ value, label }));
   const title = (id: number | string) => store.columns.find((c) => c.id === +id)?.name ?? '';
   async function open() {

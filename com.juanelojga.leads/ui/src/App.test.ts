@@ -1,3 +1,4 @@
+import '../../../vendor/pana-design-system/design/components/tokenizer/tokenizer.js';
 import '../../../vendor/pana-design-system/design/components/table/table.js';
 import '../../../vendor/pana-design-system/design/components/textinput/textinput.js';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
@@ -546,4 +547,347 @@ it('keeps the search when the response is lost and chat got there first with ano
   );
   expect((screen.getByLabelText('Maximum companies') as HTMLInputElement).value).toBe('5');
   expect((await api.listRuns({ table_id: 1 })).items).toHaveLength(1);
+}, 12000);
+
+it('duplicates in a single dialog, keeps the name on failure and restores focus', async () => {
+  const api = setup();
+  await api.tableCreated({ name: 'Hospitals', kind: 'companies' });
+  render(App, { api });
+  await click('Actions for Hospitals');
+  await fireEvent.click(await screen.findByText('Duplicate'));
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1);
+  const copy = vi.spyOn(api, 'tableDuplicated').mockRejectedValueOnce(new Error('offline'));
+  await input('New table name', 'Hospitals v2');
+  await click('Duplicate table');
+  await screen.findByText(/Couldn't duplicate/);
+  expect((screen.getByLabelText('New table name') as HTMLInputElement).value).toBe('Hospitals v2');
+  expect(document.activeElement).toBe(screen.getByLabelText('New table name'));
+  const submit = button('Duplicate table');
+  await Promise.all([fireEvent.click(submit), fireEvent.click(submit)]);
+  await screen.findByText('Hospitals v2', {}, { timeout: 3000 });
+  expect(copy).toHaveBeenCalledTimes(2);
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(0);
+  expect(document.activeElement).toBe(button('Actions for Hospitals'));
+});
+
+const choose = async (label: string, value: string) =>
+  fireEvent.change(await screen.findByLabelText(label, {}, { timeout: 3000 }), {
+    target: { value },
+  });
+function popToTable() {
+  const state = { leads: { screen: 'table', table: 1 } };
+  history.replaceState(state, '');
+  window.dispatchEvent(new PopStateEvent('popstate', { state }));
+}
+it('restores a local AI draft, focuses invalid questions and choices, and saves once', async () => {
+  const api = await openTable();
+  const add = vi.spyOn(api, 'columnAdded');
+  const commit = vi.spyOn(api, 'columnSaved');
+  await click('Add column');
+  await input('Column name', 'Market');
+  await choose('Column type', 'ai');
+  await click('Save');
+  await screen.findByText('Write the question Pana should answer.');
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Question')));
+  await input('Question', 'Where is {Name}?');
+  await choose('Kind of answer', 'choice');
+  await input('Choices', 'North');
+  await fireEvent.keyDown(screen.getByLabelText('Choices'), { key: 'Enter' });
+  await click('Save');
+  await screen.findByText('Add at least two choices.');
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Choices')));
+  await input('Choices', 'South');
+  await choose('Only run if', '1');
+  await choose('Condition', 'is_not_empty');
+  popToTable();
+  await fireEvent.click(await screen.findByText('Columns', {}, { timeout: 3000 }));
+  expect(screen.queryByRole('columnheader', { name: 'Market' })).toBeNull();
+  await click('Edit Market');
+  await screen.findByDisplayValue('Where is {Name}?', {}, { timeout: 3000 });
+  expect(screen.getByRole('button', { name: 'Remove North' })).toBeTruthy();
+  expect((screen.getByLabelText('Choices') as HTMLInputElement).value).toBe('South');
+  const save = button('Save');
+  await Promise.all([fireEvent.click(save), fireEvent.click(save)]);
+  await screen.findByRole('columnheader', { name: 'Market' }, { timeout: 4000 });
+  expect(add).toHaveBeenCalledTimes(3);
+  expect(commit).toHaveBeenCalledTimes(1);
+  expect((await api.getTable({ id: 1 })).columns.at(-1)).toMatchObject({
+    name: 'Market',
+    draft: false,
+    settings: { answer: 'choice', choices: ['North', 'South'] },
+    only_run_if: { column_id: 1, op: 'is_not_empty' },
+  });
+  expect((await api.listRuns({ table_id: 1 })).items).toHaveLength(0);
+  await click('Add row');
+  await screen.findByLabelText('Name', {}, { timeout: 3000 });
+  expect(screen.queryByLabelText('Market')).toBeNull();
+}, 18000);
+
+it('opens a fit draft created in chat and retains its settings on a failed save', async () => {
+  const api = await openTable();
+  const draft = await api.columnAdded({
+    table_id: 1,
+    name: 'Match',
+    type: 'fit_score',
+    settings: '{"ideal_customer":"Clinics"}',
+    only_run_if: '',
+  });
+  document.dispatchEvent(new Event('visibilitychange'));
+  await fireEvent.click(screen.getByText('Columns'));
+  await click('Edit Match');
+  await screen.findByDisplayValue('Clinics', {}, { timeout: 3000 });
+  await input('Ideal customer', '');
+  await click('Save');
+  await screen.findByText('Describe your ideal customer.');
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Ideal customer')));
+  await input('Ideal customer', 'Private clinics');
+  vi.spyOn(api, 'columnSaved').mockRejectedValueOnce(new Error('offline'));
+  await click('Save');
+  await screen.findByText(/Couldn't save the column/);
+  expect(screen.getByDisplayValue('Private clinics')).toBeTruthy();
+  await click('Save');
+  await screen.findByRole('columnheader', { name: 'Match' }, { timeout: 4000 });
+  expect((await api.getTable({ id: 1 })).columns.at(-1)).toMatchObject({
+    id: draft.id,
+    draft: false,
+    settings: { ideal_customer: 'Private clinics' },
+  });
+  await click('Open Atlas');
+  await click('Edit Match');
+  await choose('Match', 'Maybe');
+  await click('Save value');
+  await screen.findByText(/Changed by hand/, {}, { timeout: 3000 });
+}, 18000);
+
+async function researchTable() {
+  const api = setup();
+  await api.tableCreated({ name: 'Hospitals', kind: 'companies' });
+  const { import_id } = await api.importStarted({ table_id: 1 });
+  const text =
+    'Name,Domain\n' +
+    ['Atlas', 'North', 'Pine', 'West', 'River', 'Apex']
+      .map((n) => n + ',' + n.toLowerCase() + '.example')
+      .join('\n');
+  await api.importChunkAdded({ import_id, position: 0, text });
+  await api.importFinished({
+    import_id,
+    mapping: '[{"column_id":1},{"column_id":2}]',
+    dedupe_by: '',
+  });
+  return api;
+}
+
+async function addScore() {
+  const api = await researchTable();
+  await api.columnAdded({
+    table_id: 1,
+    name: 'Hospital fit',
+    type: 'fit_score',
+    settings: '{"ideal_customer":"Hospitals"}',
+    only_run_if: '',
+  });
+  await api.columnSaved({ id: 3 });
+  await api.cellEdited({ row_id: 1, column_id: 3, value: 'Maybe' });
+  render(App, { api });
+  await click(/^Hospitals/);
+  await click('Run');
+  await choose('Scope', 'all');
+  return api;
+}
+
+it('previews selected and all rows with skip counts, cancels and starts just once', async () => {
+  const api = await addScore();
+  const start = vi.spyOn(api, 'runStarted');
+  await screen.findByText(/5 rows to run/);
+  await fireEvent.click(screen.getByLabelText('Select Atlas'));
+  await fireEvent.click(screen.getByLabelText('Select North'));
+  await choose('Scope', 'selected');
+  await screen.findByText(/1 row to run/);
+  await fireEvent.click(screen.getByLabelText('Redo'));
+  await click('Review run');
+  const modal = within(await screen.findByRole('alertdialog'));
+  expect(modal.getByText('Run “Hospital fit” on 1 row?')).toBeTruthy();
+  expect(modal.getByText(/1 skipped.*1 Changed by hand.*No treg cost/)).toBeTruthy();
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1);
+  expect(document.activeElement).toBe(modal.getByText('Cancel'));
+  await click('Cancel');
+  expect(start).not.toHaveBeenCalled();
+  await click('Review run');
+  const yes = await screen.findByRole('button', { name: 'Run 1 row' });
+  await Promise.all([fireEvent.click(yes), fireEvent.click(yes)]);
+  await screen.findByText('Queued', {}, { timeout: 4000 });
+  expect(start).toHaveBeenCalledTimes(1);
+  expect(start).toHaveBeenCalledWith({
+    column_id: 3,
+    scope: 'selected',
+    row_ids: '[1,2]',
+    redo: true,
+    expected_rows: 1,
+    expected_cost: 0,
+  });
+  await host.invoke('work_claimed', { run_id: 1, limit: 1 });
+  document.dispatchEvent(new Event('visibilitychange'));
+  await screen.findByText('Working', {}, { timeout: 3000 });
+  await click('Stop');
+  await screen.findByText(/Stopped .*1 row left/, {}, { timeout: 3000 });
+  expect(screen.queryByText('Working')).toBeNull();
+  await click('Resume');
+  await click('Resume 1 row');
+  await screen.findByText('Queued', {}, { timeout: 4000 });
+  expect((await api.listRuns({ table_id: 1 })).items.length).toBe(1);
+}, 20000);
+
+it('gets fresh approval when the confirmed count changes', async () => {
+  const api = await addScore();
+  const start = vi.spyOn(api, 'runStarted');
+  await click('Review run');
+  await api.cellEdited({ row_id: 2, column_id: 3, value: 'Fit' });
+  await click('Run 5 rows');
+  await screen.findByText(/The count changed/, {}, { timeout: 4000 });
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1);
+  expect(button('Run 4 rows')).toBeTruthy();
+  expect((await api.listRuns({ table_id: 1 })).items).toHaveLength(0);
+  await click('Run 4 rows');
+  await screen.findByText(/0 of 4 done/, {}, { timeout: 4000 });
+  expect(start.mock.calls.map(([data]) => data.expected_rows)).toEqual([5, 4]);
+}, 15000);
+
+it('checks for committed work after a lost start reply', async () => {
+  const api = await addScore();
+  const send = api.runStarted;
+  const start = vi.spyOn(api, 'runStarted').mockImplementationOnce(async (data) => {
+    await send(data);
+    throw new Error('lost');
+  });
+  const check = vi.spyOn(api, 'listRuns');
+  await click('Review run');
+  await click('Run 5 rows');
+  await screen.findByText(/0 of 5 done/, {}, { timeout: 4000 });
+  expect(check).toHaveBeenCalled();
+  expect(start).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText('Review run')).toBeNull();
+}, 15000);
+
+it('blocks retry while run status is uncertain, then permits a new review', async () => {
+  const api = await addScore();
+  const start = vi.spyOn(api, 'runStarted').mockRejectedValueOnce(new Error('offline'));
+  await click('Review run');
+  const check = vi.spyOn(api, 'listRuns').mockRejectedValueOnce(new Error('offline'));
+  await click('Run 5 rows');
+  await screen.findByText(/Could not check the run/, {}, { timeout: 4000 });
+  expect(button('Review run').hasAttribute('disabled')).toBe(true);
+  expect(start).toHaveBeenCalledTimes(1);
+  expect(check).toHaveBeenCalledTimes(1);
+  await click('Try again');
+  await click('Review run');
+  expect(check).toHaveBeenCalledTimes(2);
+  await click('Run 5 rows');
+  await screen.findByText(/0 of 5 done/, {}, { timeout: 4000 });
+}, 18000);
+
+it('tests an AI draft, shows all five answers and sources on Column, then saves', async () => {
+  const api = await researchTable();
+  render(App, { api });
+  await click(/^Hospitals/);
+  await click('Add column');
+  await input('Column name', 'Public hospitals');
+  await choose('Column type', 'ai');
+  await input('Question', 'Does {Name} serve public hospitals?');
+  await choose('Kind of answer', 'yes_no');
+  const start = vi.spyOn(api, 'runStarted');
+  await click('Test on 5 rows');
+  await click('Cancel');
+  await waitFor(() => expect(document.activeElement).toBe(button('Test on 5 rows')));
+  expect(start).not.toHaveBeenCalled();
+  expect((await api.getTable({ id: 1 })).columns.at(-1)?.draft).toBe(true);
+  expect(screen.getByDisplayValue('Does {Name} serve public hospitals?')).toBeTruthy();
+  await click('Test on 5 rows');
+  await click('Run 5 rows');
+  await screen.findByRole('button', { name: /Testing.*0 of 5/ }, { timeout: 4000 });
+  await host.invoke('work_claimed', { run_id: 1, limit: 5 });
+  const answers = [1, 2, 3, 4, 5].map((n) => ({
+    work_id: n,
+    value: 'Yes',
+    source: 'https://clinic' + n + '.example/about',
+    note: 'Listed on site ' + n,
+    not_found: false,
+  }));
+  await host.invoke('answers_saved', { run_id: 1, answers: JSON.stringify(answers) });
+  document.dispatchEvent(new Event('visibilitychange'));
+  await screen.findByText(/Finished .*5 of 5 done/, {}, { timeout: 4000 });
+  const results = within(screen.getByRole('list', { name: 'Test answers' }));
+  expect(results.getAllByRole('listitem')).toHaveLength(5);
+  expect(results.getAllByText('Yes')).toHaveLength(5);
+  expect(results.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(
+    answers.map((a) => a.source),
+  );
+  await click('Save');
+  await screen.findByRole('columnheader', { name: 'Public hospitals' }, { timeout: 4000 });
+  expect(screen.getAllByText('Yes')).toHaveLength(5);
+  await click('Open North');
+  await screen.findByText('Listed on site 2', {}, { timeout: 3000 });
+  expect(screen.getByRole('link', { name: answers[1].source }).getAttribute('href')).toBe(
+    answers[1].source,
+  );
+  expect(document.querySelector('time[datetime]')).toBeTruthy();
+}, 25000);
+
+it('keeps a run setup when navigating to a row and back', async () => {
+  await addScore();
+  await fireEvent.click(screen.getByLabelText('Redo'));
+  await click('Open Atlas');
+  await screen.findByRole('heading', { name: 'Atlas' }, { timeout: 3000 });
+  popToTable();
+  const scope = (await screen.findByLabelText('Scope', {}, { timeout: 3000 })) as HTMLSelectElement;
+  expect(scope.value).toBe('all');
+  expect((screen.getByLabelText('Redo') as HTMLInputElement).checked).toBe(true);
+}, 13000);
+
+it('does not remove a column renamed from chat during confirmation', async () => {
+  const api = await openTable();
+  const settings = '{"question":"Hospitals?","answer":"yes_no"}';
+  const { id } = await api.columnAdded({
+    table_id: 1,
+    name: 'Public',
+    type: 'ai',
+    settings,
+    only_run_if: '',
+  });
+  const remove = vi.spyOn(api, 'columnRemoved');
+  document.dispatchEvent(new Event('visibilitychange'));
+  await fireEvent.click(screen.getByText('Columns'));
+  await click('Edit Public');
+  await click('Remove column');
+  const modal = within(await screen.findByRole('alertdialog'));
+  await api.columnChanged({ id, name: 'Private', settings, only_run_if: '' });
+  await fireEvent.click(modal.getByRole('button', { name: 'Remove column' }));
+  await screen.findByText(/column changed/, {}, { timeout: 3000 });
+  expect(remove).not.toHaveBeenCalled();
+}, 12000);
+
+it('shows current research states on phones as work progresses', async () => {
+  const api = await researchTable();
+  const { id } = await api.columnAdded({
+    table_id: 1,
+    name: 'Public',
+    type: 'ai',
+    settings: '{"question":"Hospitals?","answer":"yes_no"}',
+    only_run_if: '',
+  });
+  await api.columnSaved({ id });
+  await api.runStarted({
+    column_id: id,
+    scope: 'test',
+    row_ids: '[]',
+    redo: false,
+    expected_rows: 5,
+    expected_cost: 0,
+  });
+  await host.invoke('work_claimed', { run_id: 1, limit: 1 });
+  vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(320);
+  render(App, { api });
+  await click(/^Hospitals/);
+  const rows = within(await screen.findByRole('list', { name: 'Rows' }, { timeout: 3000 }));
+  expect(rows.getByText('Working')).toBeTruthy();
+  expect(rows.getAllByText('Queued')).toHaveLength(4);
 }, 12000);

@@ -66,7 +66,7 @@
 <section class="progress">
   <div class="pana-progress-bar" style:--pana-progress="{percent}%">
     <div class="pana-progress-bar__header">
-      <span class="pana-progress-bar__label" id="progress-{run.id}">{identity}</span>
+      <span class="pana-progress-bar__label" id="progress-{run.id}" tabindex="-1">{identity}</span>
       <span class="pana-progress-bar__value" aria-hidden="true">{run.done} / {run.total}</span>
     </div>
     <div class="pana-progress-bar__track-box">
@@ -97,6 +97,7 @@
     <div class="toolbar">
       {#if run.state === 'running'}
         <button
+          type="button"
           class="pana-button pana-button--secondary pana-button--sm"
           disabled={!!store.busy}
           aria-busy={store.busy === 'stop'}
@@ -107,6 +108,7 @@
       {/if}
       {#if resumable}
         <button
+          type="button"
           class="pana-button pana-button--secondary pana-button--sm"
           disabled={!!store.problem ||
             !!store.busy ||

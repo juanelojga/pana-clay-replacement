@@ -5,7 +5,8 @@
   import { focus, pana } from '../lib/design';
   import { labelCount, message, type Leads } from '../lib/leads.svelte';
   import type { newDraft } from '../lib/drafts';
-  import type { Mapping, Column } from '../lib/api';
+  import { isData } from '../lib/values';
+  import type { Mapping } from '../lib/api';
   let {
     store,
     draft,
@@ -61,7 +62,7 @@
   const targets = $derived([
     { value: 'skip', label: 'Skip' },
     { value: 'new', label: 'New text column' },
-    ...draft.targets.map((c) => ({ value: String(c.id), label: c.name })),
+    ...draft.targets.filter(isData).map((c) => ({ value: String(c.id), label: c.name })),
   ]);
   function shown(m: Mapping) {
     return 'skip' in m ? 'skip' : 'new' in m ? 'new' : String(m.column_id);
@@ -137,7 +138,7 @@
     try {
       const table_id = await ensureTable();
       const { columns } = await store.api.getTable({ id: table_id });
-      draft.targets = columns.filter((c: Column) => !c.draft);
+      draft.targets = columns;
       if (!draft.importId) draft.importId = (await store.api.importStarted({ table_id })).import_id;
       const import_id = draft.importId;
       const text = draft.text;

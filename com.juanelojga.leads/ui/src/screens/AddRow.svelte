@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import Field from '../lib/Field.svelte';
   import { focus } from '../lib/design';
-  import { fieldOptions, hint, kind } from '../lib/values';
+  import { fieldOptions, hint, kind, isData } from '../lib/values';
   import { message, type Leads } from '../lib/leads.svelte';
   let { store }: { store: Leads } = $props();
   // svelte-ignore state_referenced_locally
@@ -13,7 +13,7 @@
   store.drafts.rows[id] ??= {};
   // svelte-ignore state_referenced_locally
   const values = store.drafts.rows[id];
-  const columns = $derived(store.columns.filter((c) => !c.draft));
+  const columns = $derived(store.columns.filter(isData));
   let problem = $state('');
   let invalid = $state(0);
   async function save(event: SubmitEvent) {

@@ -110,7 +110,34 @@
       "notify": "none"
     },
     "run_stopped": { "schema": { "id": "integer" }, "handler": "scripts/run.sh", "notify": "none" },
-    "run_resumed": { "schema": { "id": "integer" }, "handler": "scripts/run.sh", "notify": "self" }
+    "run_resumed": { "schema": { "id": "integer" }, "handler": "scripts/run.sh", "notify": "self" },
+    "column_saved": {
+      "schema": { "id": "integer" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "run_started": {
+      "schema": {
+        "column_id": "integer",
+        "scope": "string",
+        "row_ids": "string",
+        "redo": "boolean",
+        "expected_rows": "integer",
+        "expected_cost": "number"
+      },
+      "handler": "scripts/run.sh",
+      "notify": "self"
+    },
+    "answers_saved": {
+      "schema": { "run_id": "integer", "answers": "string" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "table_duplicated": {
+      "schema": { "id": "integer", "name": "string" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    }
   },
   "queries": {
     "overview": { "params": {}, "handler": "scripts/run.sh", "returns": "object" },
@@ -137,6 +164,11 @@
     "pending_work": { "params": {}, "handler": "scripts/run.sh", "returns": "object" },
     "list_runs": {
       "params": { "table_id": "string" },
+      "handler": "scripts/run.sh",
+      "returns": "object"
+    },
+    "run_preview": {
+      "params": { "column_id": "string", "scope": "string", "row_ids": "string", "redo": "string" },
       "handler": "scripts/run.sh",
       "returns": "object"
     }
