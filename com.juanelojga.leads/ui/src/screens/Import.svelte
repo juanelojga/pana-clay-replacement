@@ -1,0 +1,290 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import Field from '../lib/Field.svelte';
+  import { focus, pana } from '../lib/design';
+  import { labelCount, message, type Leads } from '../lib/leads.svelte';
+  import type { newDraft } from '../lib/drafts';
+  import type { Mapping, Column } from '../lib/api';
+  let {
+    store,
+    draft,
+    ensureTable,
+    done,
+    fail,
+  }: {
+    store: Leads;
+    draft: ReturnType<typeof newDraft>;
+    ensureTable: () => Promise<number>;
+    done: (id: number) => void;
+    fail: (id: string, error: string) => void;
+  } = $props();
+  let problem = $state('');
+  let sent = $state(0);
+  let reading = $state(false);
+  const pasted = $derived(draft.method === 'Paste rows');
+  const field = $derived(pasted ? 'paste' : 'csv');
+  const blocked = $derived(!!store.busy || reading);
+  const maxBytes = 5 * 1024 * 1024;
+  const preview = $derived(draft.preview);
+  const targets = $derived([
+    { value: 'skip', label: 'Skip' },
+    { value: 'new', label: 'New text column' },
+    ...draft.targets.map((c) => ({ value: String(c.id), label: c.name })),
+  ]);
+  function shown(m: Mapping) {
+    return 'skip' in m ? 'skip' : 'new' in m ? 'new' : String(m.column_id);
+  }
+  function map(i: number, value: string) {
+    draft.mapping[i] =
+      value === 'skip'
+        ? { skip: true }
+        : value === 'new'
+          ? { new: { name: draft.preview!.headers[i], type: 'text' } }
+          : { column_id: Number(value) };
+  }
+  function reset(text: string) {
+    if (draft.text !== text) {
+      draft.text = text;
+      draft.preview = null;
+      draft.importId = 0;
+    }
+    problem = '';
+  }
+  function files(node: HTMLElement) {
+    const change = async (event: Event) => {
+      const list = (event as CustomEvent<{ files: File[] }>).detail.files;
+      if (!list.length) {
+        draft.fileName = '';
+        reset('');
+        return;
+      }
+      if (list.length > 1) {
+        reset('');
+        problem = 'Choose one CSV file. Remove the other files to continue.';
+        return;
+      }
+      const file = list[0];
+      reading = true;
+      draft.fileName = file.name;
+      reset('');
+      try {
+        if (file.size > maxBytes) {
+          problem = 'This file is too large to import.';
+          return;
+        }
+        reset(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()));
+      } catch {
+        problem = 'Could not read this file. Choose a UTF-8 CSV.';
+      } finally {
+        reading = false;
+      }
+    };
+    node.addEventListener('pana-files', change);
+    return { destroy: () => node.removeEventListener('pana-files', change) };
+  }
+  async function send() {
+    if (blocked) return;
+    if (!store.route.table && !draft.name.trim()) return fail('new-name', 'Enter a table name.');
+    if (Array.from(draft.name).length > 200)
+      return fail('new-name', 'Use 200 characters or fewer for the table name.');
+    if (!draft.text.trim()) {
+      problem = problem || 'This file is empty.';
+      focus(field);
+      return;
+    }
+    if (new TextEncoder().encode(draft.text).length > maxBytes) {
+      problem = 'This file is too large to import.';
+      focus(field);
+      return;
+    }
+    store.busy = 'upload';
+    sent = 0;
+    problem = '';
+    try {
+      const table_id = await ensureTable();
+      const { columns } = await store.api.getTable({ id: table_id });
+      draft.targets = columns.filter((c: Column) => !c.draft);
+      if (!draft.importId) draft.importId = (await store.api.importStarted({ table_id })).import_id;
+      const import_id = draft.importId;
+      const text = draft.text;
+      // Stay under the per-field cap even when every UTF-16 unit becomes a JSON escape.
+      for (let start = 0, position = 0; start < text.length; position++) {
+        let end = Math.min(start + 20000, text.length);
+        if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
+        await store.api.importChunkAdded({ import_id, position, text: text.slice(start, end) });
+        start = end;
+        sent = Math.round((start * 100) / text.length);
+      }
+      const next = await store.api.importPreview({ import_id });
+      if (JSON.stringify(next.headers) !== draft.sent) {
+        draft.dedupe = '';
+        draft.mapping = next.suggested;
+        draft.sent = JSON.stringify(next.headers);
+      }
+      draft.preview = next;
+    } catch (err) {
+      problem = message(err, 'Could not send this file. Try again.');
+      if (problem.includes('no longer exists')) draft.importId = 0;
+    } finally {
+      store.busy = '';
+      await tick();
+      focus(problem ? field : 'preview-heading');
+    }
+  }
+  async function finish() {
+    if (blocked || !draft.preview) return;
+    store.busy = 'import';
+    problem = '';
+    try {
+      draft.result = await store.api.importFinished({
+        import_id: draft.importId,
+        mapping: JSON.stringify(draft.mapping),
+        dedupe_by: draft.dedupe,
+      });
+      draft.text = '';
+      draft.preview = null;
+      draft.mapping = [];
+    } catch (err) {
+      problem = message(err, 'Couldn’t import. Retry the same mapping.');
+      if (problem.includes('no longer exists')) {
+        draft.importId = 0;
+        draft.preview = null;
+        problem += ' Check the table for imported rows first.';
+      }
+    } finally {
+      store.busy = '';
+      await tick();
+      focus(problem ? 'import-error' : 'import-result');
+    }
+  }
+</script>
+
+{#if draft.result}
+  <div class="stack" role="status">
+    <h2 tabindex="-1" id="import-result">Imported {labelCount(draft.result.imported)}</h2>
+    {#each draft.result.skipped as skip (skip.reason)}<p>{skip.reason} · {skip.count}</p>{/each}
+    <p>{labelCount(draft.result.dropped_values, 'invalid value')} left empty</p>
+    <div class="actions">
+      <button
+        class="pana-button pana-button--primary"
+        type="button"
+        onclick={() => done(store.route.table || draft.tableId)}
+      >
+        View table
+      </button>
+    </div>
+  </div>
+{:else}
+  {#if pasted}
+    <Field
+      id="paste"
+      label="Rows with headings"
+      hint="Use commas, semicolons or tabs. Up to 5 MiB."
+      kind="textarea"
+      value={draft.text}
+      onchange={reset}
+      disabled={blocked}
+      error={!preview ? problem : ''}
+    />
+  {:else}
+    <div class="pana-field">
+      <label for="csv" class="pana-field__label">CSV file · up to 5 MiB</label>
+      <label class="pana-file-input pana-file-input--dropzone" data-pana-file-input use:files>
+        <span>{draft.fileName || 'Drop a file here or choose a CSV'}</span>
+        <input
+          class="pana-file-input__native"
+          type="file"
+          accept=".csv,.tsv,.txt,text/csv"
+          id="csv"
+          aria-invalid={!!problem}
+          aria-describedby={problem ? 'import-error' : undefined}
+          disabled={blocked}
+        />
+      </label>
+      <ul class="pana-file-input__files"></ul>
+      {#if problem && !preview}<p
+          class="pana-field__status pana-field__status--error"
+          role="alert"
+          id="import-error"
+        >
+          {problem}
+        </p>{/if}
+    </div>
+  {/if}
+  {#if preview}
+    <h2 id="preview-heading" tabindex="-1">Preview · {labelCount(preview.rows)}</h2>
+    <div class="pana-table-scroll" aria-label="First five rows" role="region">
+      <table class="pana-table" data-pana-table use:pana={['PanaTable']}>
+        <thead>
+          <tr>
+            {#each preview.headers as header, i (i)}<th
+                scope="col"
+                data-key={i}
+                data-width="1fr"
+                data-min-width="154"
+              >
+                {header || 'Unnamed'}
+              </th>{/each}
+          </tr>
+        </thead>
+        <tbody>
+          {#each preview.sample as row, i (i)}<tr>
+              {#each row as value, j (j)}<td>{value}</td>{/each}
+            </tr>{/each}
+        </tbody>
+      </table>
+    </div>
+    <div class="fields">
+      {#each preview.headers as header, i (i)}
+        <Field
+          id="map-{i}"
+          label="Map {header || 'column ' + (i + 1)}"
+          options={targets}
+          value={shown(draft.mapping[i])}
+          onchange={(v) => map(i, v)}
+          disabled={blocked}
+        />
+      {/each}
+    </div>
+    <Field
+      id="dedupe"
+      label="Remove duplicates by"
+      options={[
+        { value: '', label: 'None' },
+        ...preview.headers.map((label) => ({ value: label, label })),
+      ]}
+      bind:value={draft.dedupe}
+      disabled={blocked}
+    />
+    {#if problem}<p role="alert" tabindex="-1" id="import-error">{problem}</p>{/if}
+    <div class="actions">
+      <button
+        class="pana-button pana-button--primary"
+        type="button"
+        aria-busy={blocked}
+        disabled={blocked}
+        onclick={finish}
+      >
+        {blocked ? 'Importing…' : 'Import ' + labelCount(preview.rows)}
+      </button>
+    </div>
+  {:else}
+    <div class="actions">
+      <button
+        class="pana-button pana-button--primary"
+        type="button"
+        aria-busy={blocked}
+        disabled={blocked}
+        onclick={send}
+      >
+        {reading
+          ? 'Reading…'
+          : blocked
+            ? 'Sending ' + sent + '%'
+            : store.route.table || draft.tableId
+              ? 'Preview rows'
+              : 'Create table and preview'}
+      </button>
+    </div>
+  {/if}
+{/if}

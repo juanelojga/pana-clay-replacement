@@ -1,79 +1,303 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
-import { afterEach, expect, it, vi } from 'vitest';
+import '../../../vendor/pana-design-system/design/components/table/table.js';
+import '../../../vendor/pana-design-system/design/components/textinput/textinput.js';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from './App.svelte';
-import { createApi } from './lib/api';
+import { createApi, HandlerError } from './lib/api';
 import { Trick } from './dev/mock-sdk';
+import { mockHost } from '../mock-host.mjs';
+import '../../../vendor/pana-design-system/design/components/dropdown/dropdown.js';
 
+let host: ReturnType<typeof mockHost>;
+beforeEach(() => {
+  if (!HTMLElement.prototype.showPopover) {
+    HTMLElement.prototype.showPopover = function () {
+      this.setAttribute('data-open', '');
+    };
+    HTMLElement.prototype.hidePopover = function () {
+      this.removeAttribute('data-open');
+    };
+  }
+  host = mockHost();
+  if (!HTMLDialogElement.prototype.showModal) {
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+      this.dispatchEvent(new Event('close'));
+    };
+  }
+});
 afterEach(() => {
   cleanup();
+  host.close();
   localStorage.clear();
+  history.replaceState(null, '', '/');
   vi.restoreAllMocks();
 });
-
-function openList() {
-  const api = createApi(Trick({ id: 'com.test' }));
+const setup = () => createApi(Trick({ id: 'test', invoke: host.invoke }));
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const click = async (name: string | RegExp) => {
+  const control = await screen.findByRole('button', { name }, { timeout: 3000 });
+  await waitFor(() =>
+    expect(
+      control.hasAttribute('disabled') || control.getAttribute('aria-disabled') === 'true',
+    ).toBe(false),
+  );
+  return fireEvent.click(control);
+};
+const input = async (label: string, value: string) =>
+  fireEvent.input(await screen.findByLabelText(label, {}, { timeout: 3000 }), {
+    target: { value },
+  });
+it('keeps tables through a failed refresh and retries initial errors', async () => {
+  const api = setup();
+  await api.tableCreated({ name: 'Hospitals', kind: 'companies' });
+  const list = vi.spyOn(api, 'listTables').mockRejectedValueOnce(new Error('offline'));
   render(App, { api });
+  expect(screen.getByLabelText('Loading tables')).toBeTruthy();
+  await click('Try again');
+  expect(await screen.findByText('Hospitals')).toBeTruthy();
+  list.mockRejectedValueOnce(new Error('offline'));
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(await screen.findByText(/refresh/)).toBeTruthy();
+  expect(screen.getByText('Hospitals')).toBeTruthy();
+  await click('Try again');
+  await waitFor(() => expect(screen.queryByText(/refresh/)).toBeNull());
+});
+it('creates a table, keeping typed fields and focusing an invalid name', async () => {
+  const api = setup();
+  render(App, { api });
+  await screen.findByText(/Ask Pana: Find 50/);
+  await click('New table');
+  expect(history.state.leads.screen).toBe('new');
+  await input('Table name', '  ');
+  await click('Create table');
+  await screen.findByText('Enter a table name.');
+  expect(document.activeElement).toBe(screen.getByLabelText('Table name'));
+  await input('Table name', 'Hospitals');
+  await click('Create table');
+  expect(await screen.findByRole('heading', { name: 'Hospitals' }, { timeout: 3000 })).toBeTruthy();
+  expect(history.state.leads.screen).toBe('table');
+});
+it('opens one delete confirmation with safe focus, cancels and guards the submit', async () => {
+  const api = setup();
+  await api.tableCreated({ name: 'Hospitals', kind: 'companies' });
+  const remove = vi.spyOn(api, 'tableRemoved');
+  render(App, { api });
+  await click('Actions for Hospitals');
+  await fireEvent.click(await screen.findByText('Delete'));
+  const modal = within(await screen.findByRole('alertdialog'));
+  expect(modal.getByText(/0 rows/)).toBeTruthy();
+  expect(document.activeElement).toBe(modal.getByText('Cancel'));
+  await fireEvent.click(modal.getByText('Cancel'));
+  expect(remove).not.toHaveBeenCalled();
+  await click('Actions for Hospitals');
+  await fireEvent.click(await screen.findByText('Delete'));
+  const yes = button('Delete table');
+  await Promise.all([fireEvent.click(yes), fireEvent.click(yes)]);
+  await screen.findByText(/No tables yet/);
+  expect(remove).toHaveBeenCalledTimes(1);
+});
+it('shows the owner restriction without exposing data', async () => {
+  const api = setup();
+  vi.spyOn(api, 'listTables').mockRejectedValue(
+    new HandlerError('Only the owner can use Pana Leads for now.'),
+  );
+  render(App, { api });
+  await screen.findByText(/Only the owner/);
+  expect(screen.queryByText('New table')).toBeNull();
+});
+
+it('confirms a search once before creating anything and keeps the draft on cancellation', async () => {
+  const api = setup();
+  const create = vi.spyOn(api, 'tableCreated');
+  const start = vi.spyOn(api, 'companySearchStarted');
+  render(App, { api });
+  await click('New table');
+  await fireEvent.click(await screen.findByLabelText('Find companies'));
+  await input('Table name', 'Leads');
+  await input('Companies to find', 'Hospital software in Texas');
+  await click('Find companies');
+  await click('Cancel');
+  expect(create).not.toHaveBeenCalled();
+  expect(start).not.toHaveBeenCalled();
+  expect((screen.getByLabelText('Companies to find') as HTMLTextAreaElement).value).toBe(
+    'Hospital software in Texas',
+  );
+  await click('Find companies');
+  const confirm = await screen.findByRole('button', { name: 'Find 5 companies' });
+  await Promise.all([fireEvent.click(confirm), fireEvent.click(confirm)]);
+  await screen.findByRole('button', { name: 'Stop' }, { timeout: 3000 });
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(start).toHaveBeenCalledTimes(1);
+});
+
+it('previews pasted rows, retains mapping after an error and imports once', async () => {
+  const api = setup();
+  render(App, { api });
+  await click('New table');
+  await fireEvent.click(await screen.findByLabelText('Paste rows'));
+  await input('Table name', 'Clinics');
+  await input('Rows with headings', 'Name\tDomain\tNotes\nAtlas\tatlas.example\tCare');
+  await click('Create table and preview');
+  await screen.findByText('atlas.example', {}, { timeout: 3000 });
+  const notes = screen.getByLabelText('Map Notes') as HTMLSelectElement;
+  await fireEvent.change(notes, { target: { value: 'skip' } });
+  const finish = vi.spyOn(api, 'importFinished').mockRejectedValueOnce(new Error('offline'));
+  await click('Import 1 row');
+  await screen.findByText(/Couldn’t import/);
+  expect(notes.value).toBe('skip');
+  await click('Import 1 row');
+  await screen.findByText(/Imported 1 row/);
+  expect(finish).toHaveBeenCalledTimes(2);
+  expect((await api.getTable({ id: 1 })).columns.length).toBe(2);
+  expect((await api.listRuns({ table_id: 1 })).items).toHaveLength(0);
+});
+
+async function openTable() {
+  const api = setup();
+  await api.tableCreated({ name: 'Hospitals', kind: 'companies' });
+  await api.rowAdded({ table_id: 1, values: '{"1":"Atlas","2":"atlas.example"}' });
+  await api.rowAdded({ table_id: 1, values: '{"1":"North","2":"north.example"}' });
+  render(App, { api });
+  await click(/^Hospitals/);
+  await screen.findByRole('heading', { name: 'Hospitals' }, { timeout: 3000 });
   return api;
 }
 
-it('filters companies by name or domain without changing the saved list', async () => {
-  const api = openList();
-  expect(await screen.findByText('Northstar Labs')).toBeTruthy();
-  const search = screen.getByRole('searchbox');
-  await fireEvent.input(search, { target: { value: 'LABS' } });
-  expect(screen.queryByText('Pine Works')).toBeNull();
-  expect(screen.getByText('Northstar Labs')).toBeTruthy();
-  await fireEvent.input(search, { target: { value: ' WWW.PINE.EXAMPLE. ' } });
-  expect(screen.getByText('Pine Works')).toBeTruthy();
-  expect(screen.queryByText('Northstar Labs')).toBeNull();
-  await fireEvent.input(search, { target: { value: 'missing' } });
-  expect(screen.getByText('No matching companies')).toBeTruthy();
-  expect(await api.listCompanies()).toHaveLength(3);
+it('shows selection scope, clears it on search, distinguishes empty from no match', async () => {
+  await openTable();
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Select Atlas' }));
+  await screen.findByText(/1 selected on this page/);
+  await input('Search rows', 'missing');
+  await screen.findByText('No matching rows', {}, { timeout: 2000 });
+  expect(screen.queryByText(/selected on this page/)).toBeNull();
+  await click('Clear filters');
+  await screen.findByText('Atlas');
 });
 
-it('adds the first company and keeps duplicate feedback visible', async () => {
-  localStorage.mockMode = 'empty';
-  openList();
-  expect(screen.getByLabelText('Loading your companies')).toBeTruthy();
-  expect(await screen.findByText('No companies yet')).toBeTruthy();
-  async function add() {
-    await fireEvent.click(screen.getByRole('button', { name: 'Add company' }));
-    await fireEvent.input(screen.getByLabelText('Company name'), { target: { value: 'Atlas' } });
-    await fireEvent.input(screen.getByLabelText('Domain'), {
-      target: { value: 'www.Atlas.Example' },
-    });
-    await fireEvent.click(screen.getByRole('button', { name: 'Save company' }));
-  }
-  await add();
-  expect(await screen.findByText('atlas.example')).toBeTruthy();
-  await add();
-  expect(await screen.findByRole('alert')).toHaveProperty(
-    'textContent',
-    'That domain is already on the list.',
+it('keeps and corrects an invalid row through a failed save', async () => {
+  const api = await openTable();
+  await click('Add row');
+  await input('Name', 'Pine');
+  await input('Domain', 'atlas.example');
+  await click('Save row');
+  await screen.findByText('That domain is already in this table.');
+  expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Pine');
+  await input('Domain', 'pine.example');
+  await click('Save row');
+  await screen.findByText('Pine', {}, { timeout: 3000 });
+  expect((await api.getTable({ id: 1 })).table.rows).toBe(3);
+});
+
+it('creates a data column and preserves invalid drafts', async () => {
+  const api = await openTable();
+  await click('Add column');
+  await input('Column name', 'name');
+  await click('Save column');
+  await screen.findByText('This table already has a column with that name.');
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Column name')));
+  await input('Column name', 'Market');
+  await click('Save column');
+  await screen.findByRole('columnheader', { name: 'Market' }, { timeout: 3000 });
+  expect((await api.getTable({ id: 1 })).columns.at(-1)?.name).toBe('Market');
+});
+
+it('edits a row in place, keeps failed changes and moves in the current order', async () => {
+  const api = await openTable();
+  await click('Name');
+  await waitFor(
+    () =>
+      expect(screen.getAllByRole('button', { name: /Open / })[0].textContent).toContain('Atlas'),
+    { timeout: 3000 },
   );
-  expect(screen.getAllByRole('listitem')).toHaveLength(1);
-  expect(screen.getByLabelText('Domain').getAttribute('aria-invalid')).toBe('true');
+  await click('Open Atlas');
+  await click('Edit Domain');
+  await input('Domain', 'north.example');
+  await click('Save value');
+  await screen.findByText('That domain is already in this table.');
+  expect((screen.getByLabelText('Domain') as HTMLInputElement).value).toBe('north.example');
+  await input('Domain', 'new.example');
+  await click('Save value');
+  await screen.findByText('new.example', {}, { timeout: 3000 });
+  expect((await api.getRow({ id: 1 })).row.cells[1].value).toBe('new.example');
+  await click('Next row');
+  await screen.findByRole('heading', { name: 'North' }, { timeout: 3000 });
+  expect(history.state.leads.row).toBe(2);
+  await click('Previous row');
+  await screen.findByRole('heading', { name: 'Atlas' }, { timeout: 3000 });
+  await click('Remove row');
+  await click('Remove 1 row');
+  await screen.findByRole('heading', { name: 'Hospitals' }, { timeout: 3000 });
+  expect(screen.queryByText('Atlas')).toBeNull();
+}, 20000);
+
+it('recovers from a deleted row deep link with a notice', async () => {
+  const api = setup();
+  history.replaceState(null, '', '/?row=222');
+  render(App, { api });
+  await screen.findByText('That row no longer exists.');
+  await screen.findByText('No tables yet');
 });
 
-it('can retry a failed initial load', async () => {
-  vi.spyOn(console, 'error').mockImplementation(() => {});
-  localStorage.mockMode = 'error';
-  openList();
-  const retry = await screen.findByRole('button', { name: 'Try again' });
-  localStorage.removeItem('mockMode');
-  await fireEvent.click(retry);
-  expect(await screen.findByText('Northstar Labs')).toBeTruthy();
-});
-
-it('preserves the form and offers a retry for a failed save', async () => {
-  openList();
-  await fireEvent.click(await screen.findByRole('button', { name: 'Add company' }));
-  await fireEvent.input(screen.getByLabelText('Company name'), { target: { value: 'Atlas' } });
-  await fireEvent.input(screen.getByLabelText('Domain'), { target: { value: 'atlas.example' } });
-  localStorage.mockMode = 'error';
-  await fireEvent.click(screen.getByRole('button', { name: 'Save company' }));
-  expect((await screen.findByRole('alert')).textContent).toBe(
-    'Could not save this company. Check your connection and try again.',
+it('moves and hides columns without dragging and applies a filter', async () => {
+  const api = await openTable();
+  await fireEvent.click(screen.getByText('Columns'));
+  await click('Move Domain earlier');
+  await waitFor(
+    () => expect(screen.getAllByRole('columnheader')[1].textContent).toContain('Domain'),
+    { timeout: 3000 },
   );
-  expect(screen.getByLabelText('Domain')).toHaveProperty('value', 'atlas.example');
+  await waitFor(() => expect(button('Hide Domain').getAttribute('aria-disabled')).toBe('false'));
+  await click('Hide Domain');
+  await screen.findByRole('button', { name: 'Show Domain' }, { timeout: 3000 });
+  expect((await api.getTable({ id: 1 })).columns[0].hidden).toBe(true);
+  await click('Filters and sort');
+  await click('Add filter');
+  await fireEvent.change(screen.getByLabelText('Column 1'), { target: { value: '1' } });
+  await input('Value 1', 'Atlas');
+  await click('Apply filters and sort');
+  await waitFor(() => expect(screen.queryByText('North')).toBeNull(), { timeout: 3000 });
+  expect(button('Open Atlas')).toBeTruthy();
+}, 15000);
+
+it('refreshes and asks for a new decision when the table changes during delete', async () => {
+  const api = setup();
+  await api.tableCreated({ name: 'Clinics', kind: 'companies' });
+  const remove = vi.spyOn(api, 'tableRemoved');
+  render(App, { api });
+  await click('Actions for Clinics');
+  await fireEvent.click(await screen.findByText('Delete'));
+  await screen.findByRole('alertdialog');
+  await api.rowAdded({ table_id: 1, values: '{"1":"Atlas","2":"atlas.example"}' });
+  await click('Delete table');
+  await screen.findByText(/The table changed/);
+  expect(remove).not.toHaveBeenCalled();
+  await screen.findByText(/1 row · 2 columns/);
+  await click('Actions for Clinics');
+  await fireEvent.click(await screen.findByText('Delete'));
+  const modal = within(await screen.findByRole('alertdialog'));
+  expect(modal.getByText(/1 row,/)).toBeTruthy();
+  await click('Cancel');
+  expect(remove).not.toHaveBeenCalled();
 });
+it('stops and resumes only the work that is left', async () => {
+  const api = setup();
+  await api.tableCreated({ name: 'Search', kind: 'companies' });
+  await api.companySearchStarted({
+    table_id: 1,
+    description: 'software',
+    max_rows: 5,
+    try_treg: false,
+    expected_cost: 0,
+  });
+  render(App, { api });
+  await click(/^Search Companies/);
+  await click('Stop');
+  await screen.findByText(/Stopped · 0 of 5 done · 5 rows left/, {}, { timeout: 3000 });
+  await click('Resume');
+  await screen.findByText(/Running · 0 of 5 done · 5 rows left/, {}, { timeout: 3000 });
+  expect((await api.listRuns({ table_id: 1 })).items).toHaveLength(1);
+}, 10000);

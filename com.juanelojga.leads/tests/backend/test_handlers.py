@@ -32,7 +32,8 @@ class Handlers(unittest.TestCase):
         self.data = self.tmp / "data" / install_name(ROOT)
         # A temporary HOME: the scripts fall back to $HOME/app_support, never the real one here.
         self.env = {
-            **os.environ,
+            "PATH": os.environ["PATH"],
+            "TRICK_CALLER_ROLE": "owner",
             "HOME": str(self.tmp / "home"),
             "TRICK_APP_SUPPORT": str(self.data),
         }
@@ -60,13 +61,8 @@ class Handlers(unittest.TestCase):
         reply: dict[str, Any] = json.loads(out.stdout)  # the server's "invalid JSON" check
         return reply
 
-    def test_overview_counts(self) -> None:
-        self.assertEqual(self.run_handler("QUERY", "overview"), {"ok": True, "count": 0})
-        self.run_handler("EVENT", "company_added", name="Atlas", domain="atlas.example")
-        self.assertEqual(self.run_handler("QUERY", "overview")["count"], 1)
-
     def test_uninstall_removes_the_data(self) -> None:
-        self.run_handler("EVENT", "company_added", name="Atlas", domain="atlas.example")
+        self.create_table()
         self.assertTrue(self.data.is_dir())
         self.run_script(ROOT / "uninstall.sh")
         self.assertFalse(self.data.exists())
@@ -105,25 +101,176 @@ class Handlers(unittest.TestCase):
                 self.assertFalse((support / f"{trick_id}.beta").exists())
                 self.assertTrue(live.is_dir())
 
-    def test_company_lifecycle(self) -> None:
-        added = self.run_handler("EVENT", "company_added", name="Atlas", domain="atlas.example")
-        self.assertEqual(added, {"ok": True, "id": 1})
+    def create_table(self) -> None:
         self.assertEqual(
-            self.run_handler("QUERY", "list_companies"),
-            {"ok": True, "items": [{"id": 1, "name": "Atlas", "domain": "atlas.example"}]},
+            self.run_handler("EVENT", "table_created", name="Clinics", kind="companies"),
+            {"ok": True, "id": 1},
         )
-        self.assertEqual(self.run_handler("EVENT", "company_removed", id=1), {"ok": True})
-        self.assertEqual(self.run_handler("QUERY", "list_companies"), {"ok": True, "items": []})
 
-    def test_list_companies_replies(self) -> None:
-        self.run_handler("EVENT", "company_added", name="Atlas", domain="atlas.example")
-        reply = self.run_handler("QUERY", "list_companies", search="WWW.Atlas.Example.", before=0)
+    def test_tables_and_rows(self) -> None:
+        self.assertEqual(self.run_handler("QUERY", "list_tables"), {"ok": True, "items": []})
+        self.create_table()
+        ok = {"ok": True}
+        self.assertEqual(self.run_handler("EVENT", "table_renamed", id=1, name="Texas"), ok)
+        self.assertEqual(self.run_handler("QUERY", "get_table", id=1)["table"]["name"], "Texas")
         self.assertEqual(
-            reply, {"ok": True, "items": [{"id": 1, "name": "Atlas", "domain": "atlas.example"}]}
+            self.run_handler(
+                "EVENT",
+                "column_added",
+                table_id=1,
+                name="Notes",
+                type="text",
+                settings="{}",
+                only_run_if="",
+            ),
+            {**ok, "id": 3, "draft": False},
         )
         self.assertEqual(
-            self.run_handler("QUERY", "list_companies", search="other", before=0),
-            {"ok": True, "items": []},
+            self.run_handler(
+                "EVENT", "column_changed", id=3, name="Country", settings="{}", only_run_if=""
+            ),
+            ok,
+        )
+        self.assertEqual(self.run_handler("EVENT", "column_hidden", id=3, hidden=True), ok)
+        self.assertEqual(self.run_handler("EVENT", "column_moved", id=3, position=1), ok)
+        self.assertEqual(
+            self.run_handler(
+                "EVENT", "row_added", table_id=1, values='{"1":"Atlas","2":"atlas.example"}'
+            ),
+            {**ok, "id": 1},
+        )
+        self.assertEqual(
+            self.run_handler("EVENT", "cell_edited", row_id=1, column_id=3, value="México"), ok
+        )
+        self.assertEqual(
+            self.run_handler("QUERY", "get_row", id=1)["row"]["cells"][0]["value"], "México"
+        )
+        self.assertEqual(
+            self.run_handler(
+                "QUERY",
+                "list_rows",
+                table_id=1,
+                search="México",
+                filters="[]",
+                sort="",
+                direction="asc",
+                offset=0,
+            )["matching"],
+            1,
+        )
+        self.assertEqual(
+            self.run_handler("EVENT", "rows_removed", table_id=1, row_ids="[1]"),
+            {**ok, "removed": 1},
+        )
+        self.assertEqual(self.run_handler("EVENT", "column_removed", id=3), ok)
+        self.assertEqual(self.run_handler("EVENT", "table_removed", id=1), ok)
+        self.assertEqual(self.run_handler("QUERY", "overview"), {**ok, "count": 0, "tables": 0})
+
+    def test_import_on_host(self) -> None:
+        self.create_table()
+        self.assertEqual(
+            self.run_handler("EVENT", "import_started", table_id=1), {"ok": True, "import_id": 1}
+        )
+        self.assertEqual(
+            self.run_handler(
+                "EVENT", "import_chunk_added", import_id=1, position=0, text="é" * 20000
+            ),
+            {"ok": True},
+        )
+        text = "Name,Domain\n" + "".join(f"Clínica {i},c{i}.example\n" for i in range(1000))
+        for i in range(0, len(text), 20000):
+            self.assertEqual(
+                self.run_handler(
+                    "EVENT",
+                    "import_chunk_added",
+                    import_id=1,
+                    position=i // 20000,
+                    text=text[i : i + 20000],
+                ),
+                {"ok": True},
+            )
+        preview = self.run_handler("QUERY", "import_preview", import_id=1)
+        self.assertEqual(preview["rows"], 1000)
+        self.assertEqual(
+            self.run_handler(
+                "EVENT",
+                "import_finished",
+                import_id=1,
+                mapping=json.dumps(preview["suggested"]),
+                dedupe_by="Domain",
+            ),
+            {"ok": True, "imported": 1000, "skipped": [], "dropped_values": 0},
+        )
+
+    def test_missing_role_is_not_the_owner(self) -> None:
+        del self.env["TRICK_CALLER_ROLE"]
+        self.assertEqual(
+            self.run_handler("QUERY", "list_tables"),
+            {"ok": False, "error": "Only the owner can use Pana Leads for now."},
+        )
+
+    def test_owner_only_except_overview(self) -> None:
+        self.env["TRICK_CALLER_ROLE"] = "guest"
+        for section in ["queries", "events"]:
+            for handler in MANIFEST[section]:
+                if handler != "overview":
+                    with self.subTest(handler=handler):
+                        self.assertEqual(
+                            self.run_handler("QUERY" if section == "queries" else "EVENT", handler),
+                            {"ok": False, "error": "Only the owner can use Pana Leads for now."},
+                        )
+        self.assertEqual(
+            self.run_handler("QUERY", "overview"), {"ok": True, "count": 0, "tables": 0}
+        )
+
+    def test_notify(self) -> None:
+        for name, entry in MANIFEST["events"].items():
+            expected = (
+                "self"
+                if name in {"run_started", "company_search_started", "run_resumed"}
+                else "none"
+            )
+            self.assertEqual(entry["notify"], expected, name)
+
+    def test_search_on_host(self) -> None:
+        self.create_table()
+        self.assertEqual(
+            self.run_handler(
+                "EVENT",
+                "company_search_started",
+                table_id=1,
+                description="Health",
+                max_rows=5,
+                try_treg=False,
+                expected_cost=0,
+            ),
+            {"ok": True, "run_id": 1},
+        )
+        self.assertEqual(self.run_handler("QUERY", "pending_work")["items"][0]["left"], 5)
+        self.assertEqual(self.run_handler("EVENT", "work_claimed", run_id=1, limit=5)["wanted"], 5)
+        self.assertEqual(self.run_handler("EVENT", "run_stopped", id=1), {"ok": True, "left": 5})
+        self.assertEqual(self.run_handler("EVENT", "run_resumed", id=1), {"ok": True, "left": 5})
+        self.assertEqual(self.run_handler("EVENT", "work_claimed", run_id=1, limit=1)["wanted"], 5)
+        self.assertEqual(
+            self.run_handler(
+                "EVENT",
+                "companies_found",
+                run_id=1,
+                companies='[{"name":"Atlas","domain":"atlas.example","source":"https://atlas.example"}]',
+                done=True,
+            ),
+            {
+                "ok": True,
+                "added": 1,
+                "duplicates": 0,
+                "rejected": [],
+                "not_needed": 0,
+                "finished": True,
+                "left": 0,
+            },
+        )
+        self.assertEqual(
+            self.run_handler("QUERY", "list_runs", table_id=1)["items"][0]["state"], "finished"
         )
 
     # pana:tests (npm run trick:add inserts handler tests above this line)

@@ -1,0 +1,204 @@
+<script lang="ts">
+  import Import from './Import.svelte';
+  import { tick } from 'svelte';
+  import { message, type Leads } from '../lib/leads.svelte';
+  import { newDraft, type Method } from '../lib/drafts';
+  import Field from '../lib/Field.svelte';
+  import { focus } from '../lib/design';
+  let { store }: { store: Leads } = $props();
+  // svelte-ignore state_referenced_locally
+  const existing = store.route.table ?? 0;
+  // svelte-ignore state_referenced_locally
+  store.drafts.create[existing] ??= newDraft();
+  // svelte-ignore state_referenced_locally
+  const draft = store.drafts.create[existing];
+  const methods: Method[] = existing
+    ? ['Import CSV', 'Paste rows']
+    : ['Find companies', 'Import CSV', 'Paste rows', 'Start empty'];
+  if (existing && !methods.includes(draft.method)) draft.method = 'Import CSV';
+  let problem = $state('');
+  let invalid = $state('');
+  const finding = $derived(draft.method === 'Find companies');
+  const importing = $derived(draft.method === 'Import CSV' || draft.method === 'Paste rows');
+  const kinds = [
+    { value: 'companies', label: 'Companies' },
+    { value: 'people', label: 'People' },
+  ];
+  async function ensureTable() {
+    if (existing) return existing;
+    if (!draft.tableId) {
+      const table = await store.api.tableCreated({
+        name: draft.name,
+        kind: finding ? 'companies' : draft.kind,
+      });
+      draft.tableId = table.id;
+    }
+    return draft.tableId;
+  }
+  function done(id: number) {
+    delete store.drafts.create[existing];
+    if (existing) store.back({ screen: 'table', table: id });
+    else void store.open({ screen: 'table', table: id }, true);
+  }
+  function fail(field: string, text: string) {
+    invalid = field;
+    problem = text;
+    void tick().then(() => focus(field));
+  }
+  async function submit(event: SubmitEvent) {
+    event.preventDefault();
+    if (store.busy || importing) return;
+    problem = '';
+    invalid = '';
+    const name = draft.name.trim(),
+      description = draft.description.trim(),
+      maximum = Number(draft.maximum);
+    if (!existing && !name) return fail('new-name', 'Enter a table name.');
+    if (Array.from(name).length > 200)
+      return fail('new-name', 'Use 200 characters or fewer for the table name.');
+    if (finding) {
+      if (!description) return fail('description', 'Describe the companies to find.');
+      if (Array.from(description).length > 1000)
+        return fail('description', 'Use 1,000 characters or fewer for the description.');
+      if (!Number.isInteger(maximum) || maximum < 1 || maximum > 100)
+        return fail('maximum', 'Ask for 1 to 100 companies per run.');
+      if (
+        !(await store.confirm(
+          'Find companies for “' + name + '”?',
+          description +
+            ' · Up to ' +
+            maximum +
+            ' companies. Pana uses your research allowance. No treg cost.',
+          'Find ' + maximum + ' ' + (maximum === 1 ? 'company' : 'companies'),
+          false,
+        ))
+      )
+        return;
+    }
+    store.busy = 'create';
+    try {
+      const id = await ensureTable();
+      if (finding)
+        await store.api.companySearchStarted({
+          table_id: id,
+          description,
+          max_rows: maximum,
+          try_treg: false,
+          expected_cost: 0,
+        });
+      done(id);
+    } catch (err) {
+      if (finding && draft.tableId) {
+        draft.checkRun = true;
+        try {
+          if ((await store.api.listRuns({ table_id: draft.tableId })).items.length) {
+            done(draft.tableId);
+            return;
+          }
+          draft.checkRun = false;
+        } catch {
+          problem = 'Could not check whether the search started. Check its status before retrying.';
+          return;
+        }
+      }
+      fail(
+        draft.tableId ? 'description' : 'new-name',
+        message(err, "Couldn't save. Check your connection and try again."),
+      );
+    } finally {
+      store.busy = '';
+    }
+  }
+</script>
+
+<h1 id="screen-heading" tabindex="-1">
+  {existing ? 'Import into ' + store.table?.name : 'New table'}
+</h1>
+<form class="stack" onsubmit={submit} novalidate>
+  <div class="pana-field" role="radiogroup" aria-labelledby="method-label">
+    <div class="pana-field__labels">
+      <span id="method-label" class="pana-field__label">How would you like to start?</span>
+    </div>
+    <div class="pana-radio-list">
+      {#each methods as method (method)}
+        <label class="pana-radio-list__item">
+          <input
+            class="pana-radio"
+            type="radio"
+            name="method"
+            value={method}
+            bind:group={draft.method}
+            disabled={!!store.busy || !!draft.tableId}
+            onchange={() => {
+              problem = '';
+              invalid = '';
+            }}
+          />
+          <span class="pana-radio-list__content">
+            <span class="pana-radio-list__label">{method}</span>
+          </span>
+        </label>
+      {/each}
+    </div>
+  </div>
+  {#if !existing}
+    <Field
+      id="new-name"
+      label="Table name"
+      placeholder="Hospital software"
+      bind:value={draft.name}
+      disabled={!!draft.tableId || !!store.busy}
+      error={invalid === 'new-name' ? problem : ''}
+    />
+    {#if !finding}<Field
+        id="kind"
+        label="Table type"
+        bind:value={draft.kind}
+        options={kinds}
+        disabled={!!draft.tableId || !!store.busy}
+      />{/if}
+  {/if}
+  {#if finding}
+    <Field
+      id="description"
+      label="Companies to find"
+      kind="textarea"
+      placeholder="Hospital software companies in Texas and Mexico"
+      bind:value={draft.description}
+      error={invalid === 'description' ? problem : ''}
+    />
+    <Field
+      id="maximum"
+      label="Maximum companies"
+      hint="1 to 100 per run. Try 5 first."
+      kind="number"
+      bind:value={draft.maximum}
+      error={invalid === 'maximum' ? problem : ''}
+    />
+  {/if}
+  {#if importing}
+    <Import {store} {draft} {ensureTable} {done} {fail} />
+  {:else}
+    {#if draft.checkRun}
+      <p role="alert">{problem}</p>
+      <button
+        type="button"
+        class="pana-button pana-button--secondary"
+        onclick={() => done(draft.tableId)}
+      >
+        Check table
+      </button>
+    {:else}
+      <div class="actions">
+        <button
+          type="submit"
+          class="pana-button pana-button--primary"
+          disabled={!!store.busy}
+          aria-busy={!!store.busy}
+        >
+          {store.busy ? 'Saving…' : finding ? 'Find companies' : 'Create table'}
+        </button>
+      </div>
+    {/if}
+  {/if}
+</form>

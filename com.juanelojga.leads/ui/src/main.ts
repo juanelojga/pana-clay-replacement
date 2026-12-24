@@ -17,5 +17,9 @@ export function start(trick: TrickSdk) {
 // `npm run trick:dev`: no Pana around the page, so run on the mock SDK.
 // The build drops this block, and the mock with it.
 if (import.meta.env.DEV) {
-  void import('./dev/mock-sdk').then(({ Trick }) => start(Trick({ id: 'com.juanelojga.leads' })));
+  void import('./dev/mock-sdk').then(async ({ Trick }) => {
+    const mock = Trick({ id: 'com.juanelojga.leads' });
+    await mock.initialize();
+    start(mock);
+  });
 }

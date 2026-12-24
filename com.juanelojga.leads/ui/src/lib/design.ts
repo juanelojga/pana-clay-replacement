@@ -41,3 +41,20 @@ export function pana(
       `[pana] ${name} is not loaded: add its component to panaTrick() in vite.config.ts`,
     );
 }
+
+export function focus(id = 'screen-heading') {
+  (document.getElementById(id) ?? document.getElementById('screen-heading'))?.focus();
+}
+
+export function actionMenu(node: HTMLElement, select: (value: string) => void) {
+  const menu = window.PanaMenu?.attach(
+    node,
+    [{ label: 'Rename' }, { type: 'divider' }, { label: 'Delete', destructive: true }],
+    select,
+  );
+  return {
+    destroy() {
+      menu?.el.remove();
+    },
+  };
+}

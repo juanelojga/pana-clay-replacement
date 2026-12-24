@@ -1,0 +1,166 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import type { Leads } from '../lib/leads.svelte';
+  import { freshView, stateText } from '../lib/leads.svelte';
+  import Field from '../lib/Field.svelte';
+  import Icon from '../lib/Icon.svelte';
+  import type { Filter } from '../lib/api';
+  let { store }: { store: Leads } = $props();
+  let sheet: HTMLDialogElement;
+  let filters = $state<Filter[]>([]);
+  let sort = $state(''),
+    direction = $state('asc');
+  const v = $derived(store.view);
+  const cols = $derived(
+    store.columns.filter((c) => !c.draft).map((c) => ({ value: String(c.id), label: c.name })),
+  );
+  const operations = [
+    'is',
+    'is_not',
+    'is_empty',
+    'is_not_empty',
+    'greater_than',
+    'less_than',
+    'contains',
+    'state_is',
+  ].map((value) => ({ value, label: value.replaceAll('_', ' ') }));
+  const states = Object.entries(stateText).map(([value, label]) => ({ value, label }));
+  const title = (id: number | string) => store.columns.find((c) => c.id === +id)?.name ?? '';
+  async function open() {
+    filters = $state.snapshot(v.filters);
+    sort = v.sort;
+    direction = v.direction;
+    await tick();
+    if (window.PanaSheet) window.PanaSheet.open(sheet);
+    else sheet.showModal();
+  }
+  function apply() {
+    store.changeView({ filters: $state.snapshot(filters), sort, direction });
+    if (window.PanaSheet) window.PanaSheet.close(sheet);
+    else sheet.close();
+  }
+</script>
+
+<div class="search">
+  <Field
+    id="search"
+    label="Search rows"
+    kind="search"
+    placeholder="Search all columns"
+    value={v.search}
+    onchange={(search) => store.changeView({ search }, 180)}
+  />
+  <button
+    class="pana-button pana-button--secondary"
+    onclick={open}
+    id="filters"
+    aria-haspopup="dialog"
+  >
+    <Icon name="filter-horizontal" />Filters and sort
+  </button>
+</div>
+{#if v.filters.length || v.sort || v.search}
+  <div class="toolbar secondary">
+    {#if v.search}<span>“{v.search}”</span>{/if}
+    {#each v.filters as f, i (i)}<span>
+        {title(f.column_id)}
+        {f.op.replaceAll('_', ' ')}
+        {f.value}
+      </span>{/each}
+    {#if v.sort}<span>
+        {title(v.sort)} · {v.direction === 'asc' ? 'Ascending' : 'Descending'}
+      </span>{/if}
+    <button
+      class="pana-button pana-button--secondary pana-button--sm"
+      onclick={() => store.changeView(freshView())}
+    >
+      Clear filters
+    </button>
+  </div>
+{/if}
+<dialog
+  bind:this={sheet}
+  id="filters-sheet"
+  class="pana-bottom-sheet"
+  aria-label="Filters and sort"
+  data-height="hug"
+  data-purpose="form"
+>
+  <div class="pana-bottom-sheet__panel">
+    <div class="pana-bottom-sheet__handle" aria-hidden="true"></div>
+    <div class="pana-bottom-sheet__header">
+      <h3 class="pana-bottom-sheet__title">Filters and sort</h3>
+      <button
+        type="button"
+        class="pana-button pana-button--ghost pana-icon-button pana-bottom-sheet__close"
+        aria-label="Close"
+        data-sheet-close
+      >
+        <Icon name="cancel-01" />
+      </button>
+    </div>
+    <div class="pana-bottom-sheet__body">
+      <div class="stack">
+        {#each filters as filter, i (i)}
+          <div class="stack">
+            <Field
+              id="filter-{i}"
+              label="Column {i + 1}"
+              options={cols}
+              value={String(filter.column_id)}
+              onchange={(id) => (filter.column_id = Number(id))}
+            />
+            <Field
+              id="operation-{i}"
+              label="Condition {i + 1}"
+              options={operations}
+              bind:value={filter.op}
+              onchange={(op) => (filter.value = op === 'state_is' ? 'done' : '')}
+            />
+            {#if !['is_empty', 'is_not_empty'].includes(filter.op)}
+              <Field
+                id="filter-value-{i}"
+                label="Value {i + 1}"
+                options={filter.op === 'state_is' ? states : undefined}
+                bind:value={filter.value}
+              />
+            {/if}
+            <button
+              class="pana-button pana-button--ghost pana-button--sm"
+              onclick={() => filters.splice(i, 1)}
+            >
+              Remove filter {i + 1}
+            </button>
+          </div>
+        {/each}
+        {#if filters.length < 10}<button
+            class="pana-button pana-button--secondary"
+            onclick={() => filters.push({ column_id: Number(cols[0].value), op: 'is', value: '' })}
+          >
+            Add filter
+          </button>{/if}
+        <Field
+          id="sort"
+          label="Sort by"
+          options={[{ value: '', label: 'Table order' }, ...cols]}
+          bind:value={sort}
+        />
+        {#if sort}<Field
+            id="direction"
+            label="Direction"
+            options={[
+              { value: 'asc', label: 'Ascending' },
+              { value: 'desc', label: 'Descending' },
+            ]}
+            bind:value={direction}
+          />{/if}
+      </div>
+      <div class="pana-bottom-sheet__footer">
+        <button class="pana-button pana-button--primary" onclick={apply}>
+          Apply filters and sort
+        </button>
+        <button class="pana-button pana-button--secondary" data-sheet-close>Cancel</button>
+      </div>
+    </div>
+  </div>
+</dialog>

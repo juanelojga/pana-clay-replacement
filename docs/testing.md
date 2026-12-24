@@ -214,6 +214,8 @@ Backstage is the closest thing to a staging environment. [DOC: `com.pana.backsta
 | **Push changes** | Creates a feature branch and a PR into the dev branch; never pushes to `main` |
 | **Revert** | Restores from `backups/<id>/*.tar.gz` |
 
+**Checking Development.** In Backstage, confirm the installed trick id, Development channel, `release/next` branch, installation status, version and revision (`version_sha`). Compare the revision with the last commit that changed the trick, which can differ from the latest repository commit. For Pana Leads, wait for the patch bump before running a Development journey. Keep test rows in a new table named `E2E` plus the time, and remove only that table when done. [Staging, checked with Pana on 24 December 2026]
+
 **A test flow for a change:**
 
 1. Push the change to a feature branch.

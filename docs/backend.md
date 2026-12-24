@@ -211,6 +211,12 @@ When `app.py` grows, create the `Trick` in its own module (say `backend/trick_ap
 
 A trick that already shipped with a schema made by `install.sh` has `user_version` 0, so write its first migration with `IF NOT EXISTS`, as above.
 
+### Reply size and paging
+
+Pana checked the server code on 24 December 2026. The event and query runner reads all of stdout into memory and parses one JSON document. Neither the runner nor the trick route has a response byte cap. The field and request limits above apply to input. The 30-second deadline and available memory still apply. The hosted SDK and proxy limits remain unverified.
+
+Pana Leads keeps 100 rows per page. A page could carry 25 million value characters before JSON escaping, so fetch only the requested page. A claim may return 5,000 known domains. Long replies to the agent can arrive in a file.
+
 ### Add a query or event
 
 With the Svelte template, run `npm run trick:add -- <folder> event|query <name> --field key:type`. For events, add `--notify who` to choose [who wakes](#who-an-event-wakes). It writes the manifest entry, a `@trick.handler` stub that reads each field with `trick.payload()` or `trick.param()`, a typed method in `ui/src/lib/api.ts`, a mock handler, a `SKILL.md` line and an integration test. Fill in each `TODO(trick:add)`; `npm run trick:check -- <folder>` fails while any file names a handler the manifest lacks, or the other way round. The whole flow: [Build a trick](build-a-trick.md#3-add-each-handler).
@@ -272,7 +278,8 @@ Build the static binary on your laptop (`cargo build --release --target x86_64-u
 - `trick.query('get_note', { id: '3' })` → `GET /tricks/<id>/_api/queries/get_note?id=3` [CODE routes; SDK mapping INF]
 - `trick.sendEvent('note_added', { text })` → `POST /tricks/<id>/_api/events/note_added` with a JSON body [CODE routes; SDK mapping INF]
 - **The agent** calls the same endpoints from chat, guided by `SKILL.md`. Document every event and query there (name, fields, what it does, when to use it): that is how Pana knows the trick exists and how to use it. [DOC]
-- **Waking the agent:** a handler can POST `{"msg": "..."}` (max 500 characters, 1 s debounce) to `/_api/notify`. [CODE]
+- **Waking the owner.** From a handler, POST `{"msg":"...","spawn_session":true}` to `http://localhost:<port>/tricks/<TRICK_ID>/_api/notify`. Read `WEBHOOK_PORT` from the environment, defaulting to `8443`. No headers or token are required locally. Use `Content-Type: application/json`. The message is required, up to 500 characters. Expect 204 on success and 429 for a repeat within one second. Setting `spawn_session` to false only logs the message. [CODE, checked by Pana on 24 December 2026]
+- **Delivery.** The full message queues behind the current chat turn or starts or resumes a session. A restart can lose the in-memory queue. Save work before posting. The session has 15 minutes from its start, including time already spent in chat. Silence can end it sooner (five minutes during the first turn, two after that). Pana found no fixed turn count or supported per-run usage query in the server. Work needs its own recovery path. [CODE, same check]
 - **Shared tricks:** guests' calls (GUI or their Pana) run in the host's folder, against the host's data, with the `TRICK_CALLER_*` values above. Enforce per-guest limits yourself from `TRICK_CALLER_EMAIL` or `TRICK_CALLER_ID`. A revoked share fails with 410 on the next call. [CODE]
 
 ### Who an event wakes

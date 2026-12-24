@@ -18,3 +18,16 @@ interface Window {
   };
   PanaTooltip?: { attach(el: Element, label: string): void };
 }
+interface Window {
+  PanaMenu?: {
+    attach(
+      el: Element,
+      options: unknown[],
+      select: (value: string) => void,
+    ): { el: HTMLElement; close(): void };
+  };
+  PanaTable?: { attach(el: Element): void };
+  PanaTextArea?: { attach(el: Element): void };
+  PanaFileInput?: { attach(el: Element): void };
+  PanaSheet?: { open(el: HTMLDialogElement): void; close(el: HTMLDialogElement): void };
+}
