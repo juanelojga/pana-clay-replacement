@@ -43,7 +43,7 @@ Backstage installs trick folders that sit at the **root** of the repo it watches
 | `npm run trick:build -- <folder>` | `svelte-check` (fails on warnings), then `vite build` into `gui/`. |
 | `npm run trick:test -- <folder>` | vitest on `ui/`, then `tests/run.sh` (backend). |
 | `npm run trick:preview -- <folder>` | Serves the **built** `gui/` under `/tricks/<id>/` the way Pana does, and runs the real handlers. |
-| `npm run trick:add -- <folder> event\|query <name> [--field key:type]…` | Adds a handler to `manifest.json`, `backend/app.py`, `api.ts`, the mock, `SKILL.md` and the backend tests, marked `TODO(trick:add)` ([build a trick §3](build-a-trick.md#3-add-each-handler)). |
+| `npm run trick:add -- <folder> event\|query <name> [--field key:type]… [--notify who]` | Adds a handler to `manifest.json`, `backend/app.py`, `api.ts`, the mock, `SKILL.md` and the backend tests, marked `TODO(trick:add)` ([build a trick §3](build-a-trick.md#3-add-each-handler)). |
 | `npm run trick:add -- <folder> component <id>…` | Adds design components to `ui/vite.config.ts`. |
 | `npm run trick:remove -- <folder> event\|query <name>` | The inverse of `trick:add`: removes the handler from the same six files, and lists the uses it cannot remove safely (the GUI, the store, other tests) for you to remove by hand ([build a trick §3](build-a-trick.md#3-add-each-handler)). |
 | `npm run trick:check -- <folder> [--strict]` | Validates the manifest the way the validator and installer do, checks that every file names the same handlers, and lists leftover `TODO(trick:add)`s. Warns when the branch changed `version`. |

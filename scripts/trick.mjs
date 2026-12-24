@@ -1,7 +1,7 @@
 // Tricks with a Svelte + Vite + TypeScript GUI (docs/svelte.md).
 //
 //   npm run new-trick -- com.you.mytrick "My trick" [--dir .] [--description "..."] [--claude-launch]
-//   npm run trick:add -- <trick folder> event|query <name> [--field key:type ...] [--returns object|array] [--no-gui]
+//   npm run trick:add -- <trick folder> event|query <name> [--field key:type ...] [--notify who] [--returns object|array] [--no-gui]
 //   npm run trick:add -- <trick folder> component <id> [<id> ...]
 //   npm run trick:remove -- <trick folder> event|query <name>   the inverse of trick:add
 //   npm run trick:check -- <trick folder> [--strict] [--base origin/release/next]
@@ -303,11 +303,17 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
   async add() {
     const dir = trickDir(args[0]);
     const [, kind, ...names] = args;
+    if ('notify' in flags) {
+      if (kind !== 'event') die('--notify is for events only.');
+      const recipients = ['self', 'owner', 'others', 'self_and_owner', 'targets', 'none'];
+      if (!recipients.includes(flags.notify))
+        die(`--notify must be one of: ${recipients.join(', ')}.`);
+    }
     if (kind === 'component') return addComponents(dir, names);
     const name = names[0];
     if (!['event', 'query'].includes(kind) || !name)
       die(
-        'Usage: npm run trick:add -- <trick folder> event|query <name> [--field key:type ...] [--returns object|array] [--no-gui]\n' +
+        'Usage: npm run trick:add -- <trick folder> event|query <name> [--field key:type ...] [--notify who] [--returns object|array] [--no-gui]\n' +
           '       npm run trick:add -- <trick folder> component <id> [<id> ...]',
       );
     if (!NAME.test(name)) die(`"${name}": use lower_snake_case, like item_added or list_items`);
@@ -336,6 +342,7 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
       die(`${FILES.api} already has a member ${camel(name)}: pick another name`);
 
     const code = snippets(kind, name, fields, returns);
+    if (flags.notify) code.manifest.entry.notify = flags.notify;
     const touched = [];
     const manual = [];
     const edit = (file, marker, text) => {
