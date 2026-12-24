@@ -66,11 +66,19 @@
     draft.checkRun = true;
     try {
       const { items } = await store.api.listRuns({ table_id: draft.tableId });
-      if (items.some((run) => run.kind === 'company_search')) {
+      // A rejected request never started. Another search can come from chat.
+      if (
+        !draft.startError &&
+        items.some((run) => run.kind === 'company_search' && run.total === Number(draft.maximum))
+      ) {
         done(draft.tableId);
         return true;
       }
       draft.checkRun = false;
+      if (draft.startError) {
+        fail('description', draft.startError);
+        return true;
+      }
       return false;
     } catch (error) {
       if (error instanceof HandlerError && error.message === 'That table no longer exists.') {
@@ -134,7 +142,10 @@
         });
       done(id);
     } catch (err) {
-      if (finding && draft.tableId && (await checkSearch())) return;
+      if (finding && draft.tableId) {
+        draft.startError = err instanceof HandlerError ? err.message : '';
+        if (await checkSearch()) return;
+      }
       fail(
         draft.tableId ? 'description' : 'new-name',
         message(err, "Couldn't save. Check your connection and try again."),

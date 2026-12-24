@@ -3932,7 +3932,8 @@ var ks = () => ({
 	mapping: [],
 	dedupe: "",
 	result: null,
-	checkRun: !1
+	checkRun: !1,
+	startError: ""
 }), As = () => ({
 	name: "",
 	type: "text",
@@ -4531,7 +4532,7 @@ function cc(e, t) {
 		o.checkRun = !0;
 		try {
 			let { items: e } = await r().api.listRuns({ table_id: o.tableId });
-			return e.some((e) => e.kind === "company_search") ? (m(o.tableId), !0) : (o.checkRun = !1, !1);
+			return !o.startError && e.some((e) => e.kind === "company_search" && e.total === Number(o.maximum)) ? (m(o.tableId), !0) : (o.checkRun = !1, o.startError ? (h("description", o.startError), !0) : !1);
 		} catch (e) {
 			return e instanceof os && e.message === "That table no longer exists." ? (o.tableId = 0, o.checkRun = !1, h("new-name", e.message)) : F(c, g), !0;
 		}
@@ -4569,7 +4570,7 @@ function cc(e, t) {
 				expected_cost: 0
 			}), m(e);
 		} catch (e) {
-			if (W(u) && o.tableId && await _()) return;
+			if (W(u) && o.tableId && (o.startError = e instanceof os ? e.message : "", await _())) return;
 			h(o.tableId ? "description" : "new-name", ds(e, "Couldn't save. Check your connection and try again."));
 		} finally {
 			r().busy = "";

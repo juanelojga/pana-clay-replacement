@@ -491,3 +491,35 @@ it('discovers a search that succeeded despite an interrupted response', async ()
   expect(start).toHaveBeenCalledTimes(1);
   expect((await api.listRuns({ table_id: 1 })).items).toHaveLength(1);
 }, 12000);
+
+it('keeps the failed search when a different search from chat prevents retry', async () => {
+  const api = setup();
+  const send = api.companySearchStarted;
+  vi.spyOn(api, 'companySearchStarted').mockRejectedValueOnce(new Error('offline'));
+  render(App, { api });
+  await click('New table');
+  await fireEvent.click(await screen.findByLabelText('Find companies'));
+  await input('Table name', 'Clinics');
+  await input('Companies to find', 'Health software');
+  await input('Maximum companies', '7');
+  await click('Find companies');
+  await click('Find 7 companies');
+  await screen.findByText("Couldn't save. Check your connection and try again.");
+  await send({
+    table_id: 1,
+    description: 'Accounting software',
+    max_rows: 7,
+    try_treg: false,
+    expected_cost: 0,
+  });
+  await click('Find companies');
+  await click('Find 7 companies');
+  await screen.findByText(
+    'This table already has a run in progress. Stop it or wait for it to finish.',
+  );
+  expect((screen.getByLabelText('Companies to find') as HTMLInputElement).value).toBe(
+    'Health software',
+  );
+  expect((screen.getByLabelText('Maximum companies') as HTMLInputElement).value).toBe('7');
+  expect((await api.listRuns({ table_id: 1 })).items).toHaveLength(1);
+}, 12000);
