@@ -3,6 +3,10 @@ import { HandlerError, type Column, type RunInput, type RunPreviewReply } from '
 import { focus } from './design';
 import { labelCount, type Leads } from './leads.svelte';
 
+export function quotedRequest(text: string) {
+  return '“' + text + '”' + (/[.!?…]$/u.test(text) ? '' : '.');
+}
+
 export function skippedText(preview: RunPreviewReply) {
   const total = preview.skipped.reduce((sum, x) => sum + x.count, 0);
   return total
@@ -46,9 +50,9 @@ export async function launch(store: Leads, input: RunInput, preview: RunPreviewR
           scope +
           ' in “' +
           store.table?.name +
-          '”. Research “' +
-          (settings.question || settings.ideal_customer) +
-          '”. ' +
+          '”. Research ' +
+          quotedRequest(settings.question || settings.ideal_customer || '') +
+          ' ' +
           skippedText(preview) +
           ' ' +
           (input.redo ? 'Replace earlier research. ' : '') +

@@ -47,6 +47,7 @@
     onchange={(search) => store.changeView({ search }, 180)}
   />
   <button
+    type="button"
     class="pana-button pana-button--secondary"
     onclick={open}
     id="filters"
@@ -67,6 +68,7 @@
         {title(v.sort)} · {v.direction === 'asc' ? 'Ascending' : 'Descending'}
       </span>{/if}
     <button
+      type="button"
       class="pana-button pana-button--secondary pana-button--sm"
       onclick={() => {
         delete store.drafts.filters[table];
@@ -126,6 +128,7 @@
               />
             {/if}
             <button
+              type="button"
               class="pana-button pana-button--ghost pana-button--sm"
               onclick={() => draft.filters.splice(i, 1)}
             >
@@ -134,6 +137,7 @@
           </div>
         {/each}
         {#if draft.filters.length < 10}<button
+            type="button"
             class="pana-button pana-button--secondary"
             onclick={() =>
               draft.filters.push({ column_id: Number(cols[0].value), op: 'is', value: '' })}
@@ -157,10 +161,11 @@
           />{/if}
       </div>
       <div class="pana-bottom-sheet__footer">
-        <button class="pana-button pana-button--primary" onclick={apply}>
+        <button type="button" class="pana-button pana-button--primary" onclick={apply}>
           Apply filters and sort
         </button>
         <button
+          type="button"
           class="pana-button pana-button--secondary"
           data-sheet-close
           onclick={() => {

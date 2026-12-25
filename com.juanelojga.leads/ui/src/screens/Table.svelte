@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { type Leads, labelCount, stateText, message } from '../lib/leads.svelte';
+  import { removeRows } from '../lib/remove';
+  import { type Leads, labelCount, stateText } from '../lib/leads.svelte';
   import type { LeadRow, Column, Cell } from '../lib/api';
   import { display } from '../lib/values';
-  import { focus, pana } from '../lib/design';
+  import { pana } from '../lib/design';
   import Progress from './Progress.svelte';
   import Filters from './Filters.svelte';
   import RunSetup from './RunSetup.svelte';
@@ -26,6 +27,12 @@
   let width = $state(window.innerWidth);
   let problem = $state('');
   const rowName = (row: LeadRow) => row.cells[name.id]?.value || 'Row ' + row.id;
+  const cellText = (cell: Cell | undefined, col: Column) =>
+    cell?.state === 'done' ? display(cell, col.type) : stateText[cell?.state ?? 'empty'];
+  function openLabel(row: LeadRow, col: Column) {
+    const label = 'Open ' + rowName(row);
+    return col.id === name.id ? label : label + ' · ' + cellText(row.cells[col.id], col);
+  }
   function select(row: LeadRow) {
     v.selected = v.selected.includes(row.id)
       ? v.selected.filter((id) => id !== row.id)
@@ -44,48 +51,15 @@
     return { destroy: () => node.removeEventListener('pana-page', change) };
   }
   async function remove() {
-    const origin = store.route;
-    const ids = [...v.selected],
-      label = labelCount(ids.length);
-    if (
-      !(await store.confirm(
-        'Remove ' + label + '?',
-        'This removes the selected rows and their values from “' + table.name + '”.',
-        'Remove ' + label,
-      ))
-    )
-      return;
-    if (store.busy) return;
-    store.busy = 'remove';
-    try {
-      await store.refresh();
-      if (store.route !== origin) return;
-      if (
-        store.problem ||
-        store.changing ||
-        JSON.stringify(ids) !== JSON.stringify(v.selected) ||
-        !ids.every((id) => page.items.some((r) => r.id === id))
-      ) {
-        problem = 'The selection changed. Review the rows and try again.';
-        return;
-      }
-      problem = '';
-      await store.api.rowsRemoved({ table_id: table.id, row_ids: JSON.stringify(ids) });
-      v.selected = [];
-      await store.refresh();
-      if (store.route === origin) focus();
-    } catch (error) {
-      problem = message(error, "Couldn't remove the rows. Check your connection and try again.");
-    } finally {
-      store.busy = '';
-    }
+    problem = await removeRows(store);
   }
 </script>
 
 <svelte:window bind:innerWidth={width} />
 {#snippet value(cell: Cell | undefined, col: Column)}
-  {#if cell?.state === 'done'}{display(cell, col.type)}
-  {:else}<span class="secondary">{stateText[cell?.state ?? 'empty']}</span>{/if}
+  {@const text = cellText(cell, col)}
+  {#if cell?.state === 'done'}{text}
+  {:else}<span class="secondary">{text}</span>{/if}
 {/snippet}
 {#snippet checkbox(row: LeadRow)}
   <input
@@ -108,6 +82,7 @@
   </div>
   <div class="toolbar">
     <button
+      type="button"
       class="pana-button pana-button--secondary"
       id="import"
       onclick={() => store.open({ screen: 'new', table: table.id })}
@@ -115,6 +90,7 @@
       Import
     </button>
     <button
+      type="button"
       class="pana-button pana-button--secondary"
       id="add-column"
       onclick={() => store.open({ screen: 'column', table: table.id })}
@@ -122,6 +98,7 @@
       Add column
     </button>
     <button
+      type="button"
       class="pana-button pana-button--primary"
       id="add-row"
       onclick={() => store.open({ screen: 'add', table: table.id })}
@@ -157,12 +134,15 @@
     <div class="toolbar">
       <span role="status">{v.selected.length} selected on this page</span>
       <button
+        type="button"
         class="pana-button pana-button--secondary pana-button--sm"
         onclick={() => (v.selected = [])}
       >
         Clear selection
       </button>
       <button
+        id="remove-rows"
+        type="button"
         class="pana-button pana-button--destructive pana-button--sm"
         disabled={!!store.busy}
         aria-busy={store.busy === 'remove'}
@@ -231,7 +211,7 @@
                         : 'descending'
                       : undefined}
                   >
-                    <button class="cell-link" onclick={() => sort(col)}>
+                    <button type="button" class="cell-link" onclick={() => sort(col)}>
                       {col.name}{#if String(col.id) === v.sort}<Icon
                           name={v.direction === 'asc' ? 'arrow-up-01' : 'arrow-down-01'}
                         />{/if}
@@ -248,9 +228,10 @@
                     <td>
                       {#if col.id === name.id || (!visible.includes(name) && i === 0)}
                         <button
+                          type="button"
                           id="row-{row.id}"
                           class="cell-link"
-                          aria-label="Open {rowName(row)}"
+                          aria-label={openLabel(row, col)}
                           onclick={() =>
                             store.open({ screen: 'row', table: table.id, row: row.id })}
                         >
@@ -260,6 +241,7 @@
                     </td>
                   {:else}<td>
                       <button
+                        type="button"
                         class="cell-link"
                         id="row-{row.id}"
                         onclick={() => store.open({ screen: 'row', table: table.id, row: row.id })}
@@ -283,16 +265,18 @@
         {#each page.items as row (row.id)}
           <li class="pana-list__item">
             <span class="pana-list__start">{@render checkbox(row)}</span>
-            <button
-              type="button"
-              class="record"
-              id="row-{row.id}"
-              aria-label="Open {rowName(row)}"
-              aria-describedby="row-details-{row.id}"
-              onclick={() => store.open({ screen: 'row', table: table.id, row: row.id })}
-            >
+            <span class="record mobile-row">
               <span class="pana-list__content">
-                <span class="pana-list__title">{rowName(row)}</span>
+                <button
+                  type="button"
+                  class="row-open"
+                  id="row-{row.id}"
+                  aria-label="Open {rowName(row)}"
+                  aria-describedby="row-details-{row.id}"
+                  onclick={() => store.open({ screen: 'row', table: table.id, row: row.id })}
+                >
+                  <span class="pana-list__title">{rowName(row)}</span>
+                </button>
                 <span class="mobile-details" id="row-details-{row.id}">
                   {#if domain}<span class="pana-list__description">
                       {row.cells[domain.id]?.value}
@@ -305,7 +289,7 @@
                 </span>
               </span>
               <Icon name="arrow-right-01" />
-            </button>
+            </span>
           </li>
         {/each}
       </ul>

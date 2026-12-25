@@ -1,4 +1,8 @@
 /* Screen layout. Component appearance comes from the Pana Design System. */
+:root {
+  background-color: var(--pana-color-background-body);
+  color: var(--pana-color-text-primary);
+}
 .page {
   /* Control outlines must stand out in both themes (A11Y-3). */
   --pana-color-border-strong: var(--pana-color-text-secondary);
@@ -66,12 +70,26 @@ p[role='alert'] {
 .search > :first-child {
   flex: 1 1 210px;
 }
+/* Keep the size and removal target intact. Only the chip's filename may truncate. */
+.pana-file-input__files {
+  /* Secondary text on the dark file chip only reaches 4:1. */
+  --pana-color-text-secondary: var(--pana-color-text-primary);
+}
+.pana-file-input__file .pana-file-input__size,
+.pana-file-input__file .pana-file-input__remove {
+  flex-shrink: 0;
+}
+.pana-file-input__file .pana-file-input__remove {
+  min-width: var(--pana-space-6);
+  min-height: var(--pana-space-6);
+}
 .grow,
 .record {
   flex: 1 1 0;
   min-width: 0;
 }
 .record,
+.row-open,
 .cell-link {
   background: transparent;
   border: 0;
@@ -109,6 +127,7 @@ th .cell-link:hover {
   text-decoration: underline;
 }
 .record:focus-visible,
+.row-open:focus-visible::after,
 .cell-link:focus-visible,
 .panel > summary:focus-visible {
   outline: var(--pana-focus-ring-width) solid var(--pana-color-focus-ring);
@@ -173,6 +192,19 @@ th .cell-link:hover {
   .heading > .toolbar > button:last-child {
     flex-grow: 1;
   }
+}
+/* Keep the whole row tappable while the details describe the titled button. */
+.mobile-row {
+  position: relative;
+}
+.row-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--pana-radius-element);
+}
+.row-open:focus-visible {
+  outline: none;
 }
 .mobile-details {
   display: grid;

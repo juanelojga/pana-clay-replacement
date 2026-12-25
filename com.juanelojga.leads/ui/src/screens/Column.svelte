@@ -409,6 +409,7 @@
 {#if col}
   <div class="danger">
     <button
+      type="button"
       class="pana-button pana-button--destructive"
       disabled={!!store.busy}
       aria-busy={store.busy === 'remove'}

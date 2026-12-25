@@ -61,6 +61,7 @@
           <span class="pana-list__end">
             {#if !col.builtin}
               <button
+                type="button"
                 id="edit-column-{col.id}"
                 class="pana-button pana-button--ghost pana-button--sm"
                 aria-label="Edit {col.name}"
@@ -72,6 +73,7 @@
             {/if}
             {#if !col.draft}
               <button
+                type="button"
                 class="pana-button pana-button--ghost pana-button--sm"
                 aria-label="{col.hidden ? 'Show' : 'Hide'} {col.name}"
                 aria-disabled={!!store.busy}
@@ -80,6 +82,7 @@
                 {col.hidden ? 'Show' : 'Hide'}
               </button>
               <button
+                type="button"
                 class="pana-button pana-button--ghost pana-icon-button"
                 aria-label="Move {col.name} earlier"
                 aria-disabled={col.position === 1 || !!store.busy}
@@ -88,6 +91,7 @@
                 <Icon name="arrow-up-01" />
               </button>
               <button
+                type="button"
                 class="pana-button pana-button--ghost pana-icon-button"
                 aria-label="Move {col.name} later"
                 aria-disabled={col.position === saved.length || !!store.busy}

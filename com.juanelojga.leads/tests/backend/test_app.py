@@ -218,6 +218,30 @@ class Columns(CompanyTable):
 
 
 class Rows(CompanyTable):
+    def test_reviewed_removal_is_all_or_nothing_after_an_edit(self) -> None:
+        self.add()
+        self.add("north.example", "North")
+
+        def selection() -> str:
+            return json.dumps(
+                [{"id": r["id"], "revision": r["revision"]} for r in self.rows()["items"]]
+            )
+
+        initial = selection()
+        first = self.query("get_row", id=1)["row"]
+        self.assertEqual(first["revision"], json.loads(initial)[0]["revision"])
+        self.event("cell_edited", row_id=2, column_id=2, value="new.example")
+        expected = "The selection changed. Review the rows and try again."
+        self.error(self.event("rows_removed", table_id=1, row_ids=initial), expected)
+        self.assertEqual(self.rows()["total"], 2)
+        reviewed = selection()
+        self.event("table_renamed", id=1, name="Renamed")
+        self.error(self.event("rows_removed", table_id=1, row_ids=reviewed), expected)
+        self.assertEqual(self.rows()["total"], 2)
+        self.assertEqual(
+            self.event("rows_removed", table_id=1, row_ids=selection()), {"ok": True, "removed": 2}
+        )
+
     def test_identity_and_removal(self) -> None:
         self.assertEqual(self.add(" WWW.ATLAS.Example. "), {"ok": True, "id": 1})
         self.error(self.add(), "Domain: That domain is already in this table.")

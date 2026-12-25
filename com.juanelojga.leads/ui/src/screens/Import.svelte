@@ -9,7 +9,7 @@
   import type { Mapping } from '../lib/api';
   let {
     store,
-    draft,
+    draft = $bindable(),
     ensureTable,
     done,
     fail,
@@ -28,12 +28,12 @@
     if (problem === 'Map a file column to Domain.')
       return (
         'map-' +
-        Math.max(0, draft.preview?.headers.findIndex((h) => h.toLowerCase() === 'domain') ?? 0)
+        Math.max(0, upload.preview?.headers.findIndex((h) => h.toLowerCase() === 'domain') ?? 0)
       );
     if (problem.includes('duplicates by')) return 'dedupe';
     const ids = new SvelteSet<number>();
-    const names = new SvelteSet(draft.targets.map((c) => c.name.toLowerCase()));
-    for (const [i, target] of draft.mapping.entries()) {
+    const names = new SvelteSet(upload.targets.map((c) => c.name.toLowerCase()));
+    for (const [i, target] of upload.mapping.entries()) {
       if ('column_id' in target) {
         if (problem === 'Map each table column once.' && ids.has(target.column_id))
           return 'map-' + i;
@@ -55,14 +55,15 @@
   let sent = $state(0);
   let reading = $state(false);
   const pasted = $derived(draft.method === 'Paste rows');
+  const upload = $derived(pasted ? draft.paste : draft.csv);
   const field = $derived(pasted ? 'paste' : 'csv');
   const blocked = $derived(!!store.busy || reading);
   const maxBytes = 5 * 1024 * 1024;
-  const preview = $derived(draft.preview);
+  const preview = $derived(upload.preview);
   const targets = $derived([
     { value: 'skip', label: 'Skip' },
     { value: 'new', label: 'New text column' },
-    ...draft.targets.filter(isData).map((c) => ({ value: String(c.id), label: c.name })),
+    ...upload.targets.filter(isData).map((c) => ({ value: String(c.id), label: c.name })),
   ]);
   function shown(m: Mapping) {
     return 'skip' in m ? 'skip' : 'new' in m ? 'new' : String(m.column_id);
@@ -70,64 +71,74 @@
   function map(i: number, value: string) {
     invalid = '';
     problem = '';
-    draft.mapping[i] =
+    upload.mapping[i] =
       value === 'skip'
         ? { skip: true }
         : value === 'new'
-          ? { new: { name: draft.preview!.headers[i], type: 'text' } }
+          ? { new: { name: upload.preview!.headers[i], type: 'text' } }
           : { column_id: Number(value) };
   }
   function reset(text: string) {
-    if (draft.text !== text) {
-      draft.text = text;
-      draft.preview = null;
-      draft.importId = 0;
+    if (upload.text !== text) {
+      upload.text = text;
+      upload.preview = null;
+      upload.importId = 0;
     }
     problem = '';
   }
   function files(node: HTMLElement) {
+    // A drop or a removal can replace the File before arrayBuffer resolves.
+    let current = 0;
     const change = async (event: Event) => {
+      const selection = ++current;
       const list = (event as CustomEvent<{ files: File[] }>).detail.files;
+      reading = false;
+      upload.fileName = list.length === 1 ? list[0].name : '';
+      reset('');
       if (!list.length) {
-        draft.fileName = '';
-        reset('');
+        await tick();
+        if (selection === current) focus('csv');
         return;
       }
       if (list.length > 1) {
-        reset('');
         problem = 'Choose one CSV file. Remove the other files to continue.';
         return;
       }
       const file = list[0];
       reading = true;
-      draft.fileName = file.name;
-      reset('');
       try {
         if (file.size > maxBytes) {
           problem = 'This file is too large to import.';
           return;
         }
-        reset(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()));
+        const bytes = await file.arrayBuffer();
+        if (selection === current) reset(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
       } catch {
-        problem = 'Could not read this file. Choose a UTF-8 CSV.';
+        if (selection === current) problem = 'Could not read this file. Choose a UTF-8 CSV.';
       } finally {
-        reading = false;
+        if (selection === current) reading = false;
       }
     };
     node.addEventListener('pana-files', change);
-    return { destroy: () => node.removeEventListener('pana-files', change) };
+    return {
+      destroy() {
+        current++;
+        reading = false;
+        node.removeEventListener('pana-files', change);
+      },
+    };
   }
   async function send() {
     if (blocked) return;
     if (!store.route.table && !draft.name.trim()) return fail('new-name', 'Enter a table name.');
     if (Array.from(draft.name).length > 200)
       return fail('new-name', 'Use 200 characters or fewer for the table name.');
-    if (!draft.text.trim()) {
+    if (!upload.text.trim()) {
       problem = problem || 'This file is empty.';
       focus(field);
       return;
     }
-    if (new TextEncoder().encode(draft.text).length > maxBytes) {
+    if (new TextEncoder().encode(upload.text).length > maxBytes) {
       problem = 'This file is too large to import.';
       focus(field);
       return;
@@ -138,10 +149,11 @@
     try {
       const table_id = await ensureTable();
       const { columns } = await store.api.getTable({ id: table_id });
-      draft.targets = columns;
-      if (!draft.importId) draft.importId = (await store.api.importStarted({ table_id })).import_id;
-      const import_id = draft.importId;
-      const text = draft.text;
+      upload.targets = columns;
+      if (!upload.importId)
+        upload.importId = (await store.api.importStarted({ table_id })).import_id;
+      const import_id = upload.importId;
+      const text = upload.text;
       // Stay under the per-field cap even when every UTF-16 unit becomes a JSON escape.
       for (let start = 0, position = 0; start < text.length; position++) {
         let end = Math.min(start + 20000, text.length);
@@ -151,15 +163,15 @@
         sent = Math.round((start * 100) / text.length);
       }
       const next = await store.api.importPreview({ import_id });
-      if (JSON.stringify(next.headers) !== draft.sent) {
-        draft.dedupe = '';
-        draft.mapping = next.suggested;
-        draft.sent = JSON.stringify(next.headers);
+      if (JSON.stringify(next.headers) !== upload.sent) {
+        upload.dedupe = '';
+        upload.mapping = next.suggested;
+        upload.sent = JSON.stringify(next.headers);
       }
-      draft.preview = next;
+      upload.preview = next;
     } catch (err) {
       problem = message(err, 'Could not send this file. Try again.');
-      if (problem.includes('no longer exists')) draft.importId = 0;
+      if (problem.includes('no longer exists')) upload.importId = 0;
     } finally {
       store.busy = '';
       await tick();
@@ -167,34 +179,34 @@
     }
   }
   async function finish() {
-    if (blocked || !draft.preview) return;
+    if (blocked || !upload.preview) return;
     store.busy = 'import';
     problem = '';
     try {
       draft.result = await store.api.importFinished({
-        import_id: draft.importId,
-        mapping: JSON.stringify(draft.mapping),
-        dedupe_by: draft.dedupe,
+        import_id: upload.importId,
+        mapping: JSON.stringify(upload.mapping),
+        dedupe_by: upload.dedupe,
       });
       const tableId = draft.tableId || origin.table!;
       if (store.drafts.create[tableId] === draft) delete store.drafts.create[tableId];
       if (store.route !== origin) void store.refresh();
-      draft.text = '';
-      draft.preview = null;
-      draft.mapping = [];
+      upload.text = '';
+      upload.preview = null;
+      upload.mapping = [];
     } catch (err) {
       problem = message(err, 'Couldn’t import. Retry the same mapping.');
       invalid = mappingError();
       if (problem.includes('no longer exists')) {
-        draft.importId = 0;
-        draft.preview = null;
+        upload.importId = 0;
+        upload.preview = null;
         problem += ' Check the table for imported rows first.';
       }
     } finally {
       store.busy = '';
       await tick();
       if (store.route === origin)
-        focus(problem ? (!draft.preview ? field : invalid || 'import-error') : 'import-result');
+        focus(problem ? (!upload.preview ? field : invalid || 'import-error') : 'import-result');
     }
   }
 </script>
@@ -221,7 +233,7 @@
       label="Rows with headings"
       hint="Use commas, semicolons or tabs. Up to 5 MiB."
       kind="textarea"
-      value={draft.text}
+      value={upload.text}
       onchange={reset}
       disabled={blocked}
       error={!preview ? problem : ''}
@@ -229,8 +241,13 @@
   {:else}
     <div class="pana-field">
       <label for="csv" class="pana-field__label">CSV file · up to 5 MiB</label>
-      <label class="pana-file-input pana-file-input--dropzone" data-pana-file-input use:files>
-        <span>{draft.fileName || 'Drop a file here or choose a CSV'}</span>
+      <label
+        class="pana-file-input pana-file-input--dropzone"
+        data-pana-file-input
+        use:files
+        inert={!!store.busy}
+      >
+        <span>{upload.fileName || 'Drop a file here or choose a CSV'}</span>
         <input
           class="pana-file-input__native"
           type="file"
@@ -241,7 +258,7 @@
           disabled={blocked}
         />
       </label>
-      <ul class="pana-file-input__files"></ul>
+      <ul class="pana-file-input__files" inert={!!store.busy}></ul>
       {#if problem && !preview}<p
           class="pana-field__status pana-field__status--error"
           role="alert"
@@ -286,7 +303,7 @@
           label="Map {header || 'column ' + (i + 1)}"
           options={targets}
           error={invalid === 'map-' + i ? problem : ''}
-          value={shown(draft.mapping[i])}
+          value={shown(upload.mapping[i])}
           onchange={(v) => map(i, v)}
           disabled={blocked}
         />
@@ -299,7 +316,7 @@
         { value: '', label: 'None' },
         ...preview.headers.map((label) => ({ value: label, label })),
       ]}
-      bind:value={draft.dedupe}
+      bind:value={upload.dedupe}
       error={invalid === 'dedupe' ? problem : ''}
       disabled={blocked}
     />

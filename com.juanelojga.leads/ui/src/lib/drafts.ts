@@ -11,21 +11,25 @@ import type {
 } from './api';
 
 export type Method = 'Find companies' | 'Import CSV' | 'Paste rows' | 'Start empty';
+const importDraft = () => ({
+  fileName: '',
+  text: '',
+  sent: '',
+  importId: 0,
+  preview: null as ImportPreviewReply | null,
+  targets: [] as Column[],
+  mapping: [] as Mapping[],
+  dedupe: '',
+});
 export const newDraft = () => ({
   method: 'Start empty' as Method,
   name: '',
   kind: 'companies' as Kind,
   description: '',
   maximum: '5',
-  fileName: '',
-  text: '',
-  sent: '',
-  importId: 0,
   tableId: 0,
-  preview: null as ImportPreviewReply | null,
-  targets: [] as Column[],
-  mapping: [] as Mapping[],
-  dedupe: '',
+  csv: importDraft(),
+  paste: importDraft(),
   result: null as ImportResult | null,
   checkRun: false,
   startError: '',
