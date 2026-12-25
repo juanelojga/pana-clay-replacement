@@ -29,6 +29,6 @@ interface Window {
   PanaTokenizer?: { add(el: Element, value: string): void; values(el: Element): string[] };
   PanaTable?: { attach(el: Element): void };
   PanaTextArea?: { attach(el: Element): void };
-  PanaFileInput?: { attach(el: Element): void };
+  PanaFileInput?: { add(el: Element, files: File[]): void };
   PanaSheet?: { open(el: HTMLDialogElement): void; close(el: HTMLDialogElement): void };
 }

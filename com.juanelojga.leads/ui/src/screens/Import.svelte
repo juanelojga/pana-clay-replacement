@@ -4,7 +4,7 @@
   import Field from '../lib/Field.svelte';
   import { focus, pana } from '../lib/design';
   import { labelCount, message, type Leads } from '../lib/leads.svelte';
-  import type { newDraft } from '../lib/drafts';
+  import { maxImportBytes, selectFiles, type newDraft } from '../lib/drafts';
   import { isData } from '../lib/values';
   import type { Mapping } from '../lib/api';
   let {
@@ -53,12 +53,12 @@
     return '';
   }
   let sent = $state(0);
-  let reading = $state(false);
   const pasted = $derived(draft.method === 'Paste rows');
   const upload = $derived(pasted ? draft.paste : draft.csv);
+  const reading = $derived(!pasted && draft.csv.reading);
+  const fileError = $derived(draft.csv.error || problem);
   const field = $derived(pasted ? 'paste' : 'csv');
   const blocked = $derived(!!store.busy || reading);
-  const maxBytes = 5 * 1024 * 1024;
   const preview = $derived(upload.preview);
   const targets = $derived([
     { value: 'skip', label: 'Skip' },
@@ -87,46 +87,27 @@
     problem = '';
   }
   function files(node: HTMLElement) {
-    // A drop or a removal can replace the File before arrayBuffer resolves.
-    let current = 0;
+    const csv = draft.csv;
+    // Restore the design system's removal controls without triggering another read.
+    if (csv.files.length) window.PanaFileInput?.add(node, csv.files);
     const change = async (event: Event) => {
-      const selection = ++current;
       const list = (event as CustomEvent<{ files: File[] }>).detail.files;
-      reading = false;
-      upload.fileName = list.length === 1 ? list[0].name : '';
-      reset('');
-      if (!list.length) {
+      const removed = list.length < csv.files.length;
+      problem = '';
+      invalid = '';
+      void selectFiles(csv, list);
+      if (removed) {
         await tick();
-        if (selection === current) focus('csv');
-        return;
-      }
-      if (list.length > 1) {
-        problem = 'Choose one CSV file. Remove the other files to continue.';
-        return;
-      }
-      const file = list[0];
-      reading = true;
-      try {
-        if (file.size > maxBytes) {
-          problem = 'This file is too large to import.';
-          return;
-        }
-        const bytes = await file.arrayBuffer();
-        if (selection === current) reset(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-      } catch {
-        if (selection === current) problem = 'Could not read this file. Choose a UTF-8 CSV.';
-      } finally {
-        if (selection === current) reading = false;
+        if (!node.isConnected) return;
+        const next = node.nextElementSibling?.querySelector<HTMLElement>(
+          '.pana-file-input__remove',
+        );
+        if (next) next.focus();
+        else focus('csv');
       }
     };
     node.addEventListener('pana-files', change);
-    return {
-      destroy() {
-        current++;
-        reading = false;
-        node.removeEventListener('pana-files', change);
-      },
-    };
+    return { destroy: () => node.removeEventListener('pana-files', change) };
   }
   async function send() {
     if (blocked) return;
@@ -138,7 +119,7 @@
       focus(field);
       return;
     }
-    if (new TextEncoder().encode(upload.text).length > maxBytes) {
+    if (new TextEncoder().encode(upload.text).length > maxImportBytes) {
       problem = 'This file is too large to import.';
       focus(field);
       return;
@@ -194,6 +175,8 @@
       upload.text = '';
       upload.preview = null;
       upload.mapping = [];
+      draft.csv.files = [];
+      draft.csv.reading = false;
     } catch (err) {
       problem = message(err, 'Couldn’t import. Retry the same mapping.');
       invalid = mappingError();
@@ -247,24 +230,28 @@
         use:files
         inert={!!store.busy}
       >
-        <span>{upload.fileName || 'Drop a file here or choose a CSV'}</span>
+        <span>
+          {draft.csv.files.length === 1
+            ? draft.csv.files[0].name
+            : 'Drop a file here or choose a CSV'}
+        </span>
         <input
           class="pana-file-input__native"
           type="file"
           accept=".csv,.tsv,.txt,text/csv"
           id="csv"
-          aria-invalid={!!problem && !preview}
-          aria-describedby={problem && !preview ? 'import-error' : undefined}
+          aria-invalid={!!fileError && !preview}
+          aria-describedby={fileError && !preview ? 'import-error' : undefined}
           disabled={blocked}
         />
       </label>
       <ul class="pana-file-input__files" inert={!!store.busy}></ul>
-      {#if problem && !preview}<p
+      {#if fileError && !preview}<p
           class="pana-field__status pana-field__status--error"
           role="alert"
           id="import-error"
         >
-          {problem}
+          {fileError}
         </p>{/if}
     </div>
   {/if}

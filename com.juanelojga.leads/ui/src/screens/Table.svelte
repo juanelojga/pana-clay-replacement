@@ -2,7 +2,7 @@
   import { removeRows } from '../lib/remove';
   import { type Leads, labelCount, stateText } from '../lib/leads.svelte';
   import type { LeadRow, Column, Cell } from '../lib/api';
-  import { display } from '../lib/values';
+  import { display, rowName } from '../lib/values';
   import { pana } from '../lib/design';
   import Progress from './Progress.svelte';
   import Filters from './Filters.svelte';
@@ -26,11 +26,10 @@
   const hasFilters = $derived(!!(v.search || v.filters.length));
   let width = $state(window.innerWidth);
   let problem = $state('');
-  const rowName = (row: LeadRow) => row.cells[name.id]?.value || 'Row ' + row.id;
   const cellText = (cell: Cell | undefined, col: Column) =>
     cell?.state === 'done' ? display(cell, col.type) : stateText[cell?.state ?? 'empty'];
   function openLabel(row: LeadRow, col: Column) {
-    const label = 'Open ' + rowName(row);
+    const label = 'Open ' + rowName(row, name);
     return col.id === name.id ? label : label + ' · ' + cellText(row.cells[col.id], col);
   }
   function select(row: LeadRow) {
@@ -65,7 +64,7 @@
   <input
     type="checkbox"
     class="pana-checkbox"
-    aria-label="Select {rowName(row)}"
+    aria-label="Select {rowName(row, name)}"
     disabled={store.changing}
     checked={v.selected.includes(row.id)}
     onchange={() => select(row)}
@@ -271,11 +270,11 @@
                   type="button"
                   class="row-open"
                   id="row-{row.id}"
-                  aria-label="Open {rowName(row)}"
+                  aria-label="Open {rowName(row, name)}"
                   aria-describedby="row-details-{row.id}"
                   onclick={() => store.open({ screen: 'row', table: table.id, row: row.id })}
                 >
-                  <span class="pana-list__title">{rowName(row)}</span>
+                  <span class="pana-list__title">{rowName(row, name)}</span>
                 </button>
                 <span class="mobile-details" id="row-details-{row.id}">
                   {#if domain}<span class="pana-list__description">

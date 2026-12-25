@@ -2,6 +2,7 @@ import { tick } from 'svelte';
 import type { LeadRow } from './api';
 import { focus } from './design';
 import { labelCount, message, type Leads } from './leads.svelte';
+import { rowName } from './values';
 
 // A row opened from chat can be outside the current page or filters.
 function targets(store: Leads): LeadRow[] {
@@ -17,9 +18,9 @@ function targets(store: Leads): LeadRow[] {
 function describe(store: Leads, rows: LeadRow[]) {
   const name = store.columns.find((col) => col.builtin === 'name')!;
   const domain = store.columns.find((col) => col.builtin === 'domain');
-  const labels = rows.slice(0, 3).map(({ id, cells }) => {
-    const label = cells[name.id]?.value || 'Row ' + id;
-    const site = domain && cells[domain.id]?.value;
+  const labels = rows.slice(0, 3).map((row) => {
+    const label = rowName(row, name);
+    const site = domain && row.cells[domain.id]?.value;
     return '“' + label + '”' + (site && site !== label ? ' (' + site + ')' : '');
   });
   if (rows.length > labels.length) labels.push(rows.length - labels.length + ' more');
@@ -37,13 +38,15 @@ export async function removeRows(store: Leads) {
   if (store.busy || !selected.length) return '';
   const row_ids = reviewedRows(selected);
   const action = 'Remove ' + labelCount(selected.length);
+  const edits = selected.filter(({ id }) => store.drafts.edits[id]).length;
   const approved = await store.confirm(
     action + '?',
     'This removes ' +
       describe(store, selected) +
       ' from “' +
       table.name +
-      '”, including all saved values.',
+      '”, including all saved values and any pending research.' +
+      (edits ? ' You will also lose ' + labelCount(edits, 'unsaved edit') + '.' : ''),
     action,
   );
   if (!approved || store.route !== origin || store.busy) return '';

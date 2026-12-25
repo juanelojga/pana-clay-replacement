@@ -136,6 +136,44 @@ it('confirms a search once before creating anything and keeps the draft on cance
   expect(start).toHaveBeenCalledTimes(1);
 });
 
+it.each(['Back', 'Paste rows'])(
+  'keeps a pending CSV read and the file controls across %s',
+  async (exit) => {
+    const api = setup();
+    render(App, { api });
+    await click('New table');
+    await input('Table name', 'Medical partners');
+    await fireEvent.click(screen.getByLabelText('Import CSV'));
+    let finish!: (bytes: ArrayBuffer) => void;
+    const pending = new Promise<ArrayBuffer>((resolve) => (finish = resolve));
+    const read = vi.fn(() => pending);
+    const file = Object.assign(new File(['csv'], 'partners.csv'), { arrayBuffer: read });
+    await fireEvent.change(screen.getByLabelText(/CSV file/), { target: { files: [file] } });
+    expect(button('Reading…').hasAttribute('disabled')).toBe(true);
+    const rows = new TextEncoder().encode('Domain\npartner.example').buffer;
+    if (exit === 'Back') {
+      popToTables();
+      await screen.findByRole('button', { name: 'New table' });
+      finish(rows);
+      await click('New table');
+    } else {
+      await fireEvent.click(screen.getByLabelText('Paste rows'));
+      await input('Rows with headings', 'Domain\nother.example');
+      await fireEvent.click(screen.getByLabelText('Import CSV'));
+      expect(button('Reading…').hasAttribute('disabled')).toBe(true);
+      finish(rows);
+    }
+    await screen.findByRole('button', { name: 'Remove partners.csv' });
+    await click('Create table and preview');
+    await screen.findByText('partner.example', {}, { timeout: 3000 });
+    expect(read).toHaveBeenCalledTimes(1);
+    await click('Remove partners.csv');
+    expect(screen.queryByText('partner.example')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText(/CSV file/));
+  },
+  12000,
+);
+
 it('ignores a late CSV read after the file is removed and replaced', async () => {
   const api = setup();
   render(App, { api });
@@ -148,11 +186,13 @@ it('ignores a late CSV read after the file is removed and replaced', async () =>
   const file = (name: string, read: Promise<ArrayBuffer>) =>
     Object.assign(new File(['csv'], name), { arrayBuffer: () => read });
   await fireEvent.change(picker, { target: { files: [file('old.csv', slow)] } });
+  await fireEvent.click(screen.getByLabelText('Paste rows'));
+  await fireEvent.click(screen.getByLabelText('Import CSV'));
   await click('Remove old.csv');
   expect(button('Create table and preview').hasAttribute('disabled')).toBe(false);
   const contents = (name: string) =>
     new TextEncoder().encode('Name,Domain\n' + name + ',' + name + '.example').buffer;
-  await fireEvent.change(picker, {
+  await fireEvent.change(screen.getByLabelText(/CSV file/), {
     target: { files: [file('new.csv', Promise.resolve(contents('New')))] },
   });
   await screen.findByRole('button', { name: 'Remove new.csv' });
@@ -244,6 +284,11 @@ it('keeps CSV and paste previews tied to their own rows and mappings', async () 
   await fireEvent.click(screen.getByLabelText('Paste rows'));
   expect(screen.getByText('pasted.example')).toBeTruthy();
   expect((screen.getByLabelText('Map Category') as HTMLSelectElement).value).toBe('skip');
+  await fireEvent.click(screen.getByLabelText('Import CSV'));
+  expect(button('Remove vendors.csv')).toBeTruthy();
+  expect(screen.getByText('uploaded.example')).toBeTruthy();
+  expect((screen.getByLabelText('Map Category') as HTMLSelectElement).value).toBe('new');
+  await fireEvent.click(screen.getByLabelText('Paste rows'));
   await click('Import 1 row');
   await screen.findByText('Imported 1 row', {}, { timeout: 3000 });
   expect((await api.getTable({ id: 1 })).columns).toHaveLength(2);
@@ -556,6 +601,55 @@ it('keeps the whole selection if chat edits it after the final browser check', a
   expect(screen.getByText('2 selected on this page')).toBeTruthy();
   expect(document.activeElement).toBe(button('Remove'));
 }, 12000);
+
+it('keeps unsaved edits and pending research until removal is approved', async () => {
+  const api = await researchTable();
+  const { id } = await api.columnAdded({
+    table_id: 1,
+    name: 'Fit',
+    type: 'fit_score',
+    settings: '{"ideal_customer":"Hospitals"}',
+    only_run_if: '',
+  });
+  await api.columnSaved({ id });
+  await api.runStarted({
+    column_id: id,
+    scope: 'test',
+    row_ids: '[]',
+    redo: false,
+    expected_rows: 5,
+    expected_cost: 0,
+  });
+  const remove = vi.spyOn(api, 'rowsRemoved');
+  render(App, { api });
+  await click(/^Hospitals/);
+  await click('Open Atlas');
+  await click('Edit Domain');
+  await input('Domain', 'pending.example');
+  await click('Remove row');
+  const dialog = await screen.findByRole('alertdialog');
+  expect(dialog.textContent).toMatch(/1 unsaved edit/);
+  expect(dialog.textContent).toMatch(/pending research/);
+  await fireEvent(dialog, new Event('cancel'));
+  expect((screen.getByLabelText('Domain') as HTMLInputElement).value).toBe('pending.example');
+  popToTable();
+  await fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Atlas' }));
+  await click('Remove');
+  const confirm = await screen.findByRole('alertdialog');
+  expect(confirm.textContent).toMatch(/1 unsaved edit/);
+  expect(confirm.textContent).toMatch(/pending research/);
+  await click('Cancel');
+  expect(remove).not.toHaveBeenCalled();
+  expect((await api.listRuns({ table_id: 1 })).items[0].left).toBe(5);
+  await click('Open Atlas');
+  await screen.findByDisplayValue('pending.example', {}, { timeout: 3000 });
+  popToTable();
+  await click('Remove');
+  await click('Remove 1 row');
+  await waitFor(() => expect(screen.queryByText('Atlas')).toBeNull(), { timeout: 3000 });
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect((await api.listRuns({ table_id: 1 })).items[0].left).toBe(4);
+}, 20000);
 
 it('locks removal before the final check and sends one event', async () => {
   const api = await openTable();
