@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { removeRows } from '../lib/remove';
   import { tick } from 'svelte';
   import Evidence from '../lib/Evidence.svelte';
   import Field from '../lib/Field.svelte';
@@ -51,30 +52,7 @@
     }
   }
   async function remove() {
-    const { id, table_id } = row;
-    if (
-      store.busy ||
-      !(await store.confirm(
-        'Remove 1 row?',
-        'This removes “' + name + '” and all its values from “' + store.table?.name + '”.',
-        'Remove 1 row',
-      ))
-    )
-      return;
-    removeError = '';
-    store.busy = 'remove';
-    try {
-      await store.api.rowsRemoved({ table_id, row_ids: JSON.stringify([id]) });
-      delete store.drafts.edits[id];
-      if (store.route.row === id) {
-        if (store.route.deep) void store.open({ screen: 'table', table: table_id }, true);
-        else store.back({ screen: 'table', table: table_id });
-      }
-    } catch (error) {
-      removeError = message(error, "Couldn't remove the row. Check your connection and try again.");
-    } finally {
-      store.busy = '';
-    }
+    removeError = await removeRows(store);
   }
 </script>
 
@@ -85,6 +63,7 @@
 {#if index !== -1}
   <nav class="heading" aria-label="Rows in the current view">
     <button
+      type="button"
       class="pana-button pana-button--secondary pana-icon-button"
       aria-label="Previous row"
       disabled={!!store.busy || index + offset === 0}
@@ -96,6 +75,7 @@
       {(offset + index + 1).toLocaleString()} of {store.page.matching.toLocaleString()}
     </span>
     <button
+      type="button"
       class="pana-button pana-button--secondary pana-icon-button"
       aria-label="Next row"
       disabled={!!store.busy || index + offset + 1 >= store.page.matching}
@@ -131,6 +111,7 @@
               Cancel
             </button>
             <button
+              type="submit"
               class="pana-button pana-button--primary"
               disabled={!!store.busy}
               aria-busy={store.busy === 'save'}
@@ -146,6 +127,7 @@
         </div>
         <span class="pana-list__end">
           <button
+            type="button"
             id="edit-{cell.column_id}"
             class="pana-button pana-button--ghost pana-button--sm"
             aria-label="Edit {cell.name}"
@@ -162,6 +144,8 @@
 </ul>
 <div class="danger">
   <button
+    id="remove-rows"
+    type="button"
     class="pana-button pana-button--destructive"
     aria-busy={store.busy === 'remove'}
     disabled={!!store.busy}

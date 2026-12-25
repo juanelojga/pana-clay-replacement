@@ -49,7 +49,7 @@ Start a run only when the person asks. Test on five first and ask before the res
 - Query `get_row` takes `{id}` from `list_rows` for “What do we know about Atlas?” It returns row with every value, state, source, note, by_hand and date. Cite sources.
 - Event `row_added` takes `{table_id, values}` for “Add Atlas at atlas.example to Hospitals” and returns id. Use `get_table` for column ids and encode values as a JSON string, e.g. `{"1":"Atlas","2":"atlas.example"}`. Ask for any missing name or company domain.
 - Event `cell_edited` takes `{row_id, column_id, value}` for “Change Atlas's domain to atlas.example”. Get the row from `list_rows`. An empty string clears an optional value.
-- Event `rows_removed` takes `{table_id, row_ids}` for “Remove Atlas from Hospitals” and returns removed. Only on an explicit request, confirm the names and domains first. Encode up to 500 row ids as a JSON list string.
+- Event `rows_removed` takes `{table_id, row_ids}` for “Remove Atlas from Hospitals” and returns removed. Only on an explicit request, confirm the names and domains first. Explain that removal deletes the saved values and any pending research for these rows. Keep the `revision` returned with each row by `list_rows` or `get_row`. Send up to 500 reviewed rows as a JSON list string of `{id, revision}` pairs. If the selection changed, show the updated rows and obtain fresh approval. A list of numeric ids still works for older clients but skips this check.
 
 ## Columns
 

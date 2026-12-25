@@ -1,6 +1,7 @@
 """Research tables shared by Pana chat and the Leads screen."""
 
 import csv
+import hashlib
 import io
 import json
 import re
@@ -710,6 +711,14 @@ def page_cells(conn: DB, ids: list[int]) -> dict[int, dict[str, Record]]:
     return result
 
 
+def row_revision(parent: sqlite3.Row, row_id: int, cells: dict[str, Record]) -> str:
+    """Keep the exact row a person reviewed without posting its values back to the host."""
+    content = [parent["id"], parent["name"], row_id, cells]
+    return hashlib.sha256(
+        json.dumps(content, sort_keys=True, ensure_ascii=False).encode()
+    ).hexdigest()
+
+
 @trick.handler("list_rows")
 def list_rows() -> Result:
     table_id = trick.param("table_id", int)
@@ -728,7 +737,7 @@ def list_rows() -> Result:
     except (ValueError, Fail):
         raise Fail("Use a valid offset for the next page.") from None
     with work_db(query=True) as conn:
-        total = table(conn, table_id)["rows"]
+        parent = table(conn, table_id)
         cols = {c["id"]: c for c in columns(conn, table_id)}
         count = visible_rows(conn, table_id, cols)
         if anchor is not None:
@@ -741,9 +750,12 @@ def list_rows() -> Result:
             ids = page_ids(conn, cols, offset)
         cells = page_cells(conn, ids)
         reply: Record = {
-            "total": total,
+            "total": parent["rows"],
             "matching": count,
-            "items": [{"id": i, "cells": cells[i]} for i in ids],
+            "items": [
+                {"id": i, "cells": cells[i], "revision": row_revision(parent, i, cells[i])}
+                for i in ids
+            ],
         }
         if anchor is not None:
             reply["offset"] = offset
@@ -770,7 +782,8 @@ def get_row() -> Result:
             }
             for c in columns(conn, table_id)
         ]
-        return {"row": {"id": row_id, "table_id": table_id, "cells": detail}}
+        revision = row_revision(table(conn, table_id), row_id, cells)
+        return {"row": {"id": row_id, "table_id": table_id, "cells": detail, "revision": revision}}
 
 
 @trick.handler("cell_edited")
@@ -803,9 +816,8 @@ def cell_edited() -> Result:
     return None
 
 
-def selected_ids(text: str, limit_message: str) -> list[int]:
+def selected_ids(ids: object, limit_message: str) -> list[int]:
     message = "Choose at least one row."
-    ids = decode(text, message)
     if (
         not isinstance(ids, list)
         or not ids
@@ -820,9 +832,23 @@ def selected_ids(text: str, limit_message: str) -> list[int]:
 @trick.handler("rows_removed")
 def rows_removed() -> Result:
     table_id = trick.payload("table_id", int)
-    ids = selected_ids(trick.payload("row_ids"), "Remove up to 500 rows at a time.")
+    selection = decode(trick.payload("row_ids"), "Choose at least one row.")
+    reviewed = (
+        selection
+        if isinstance(selection, list) and all(isinstance(r, dict) for r in selection)
+        else None
+    )
+    ids = selected_ids(
+        [r.get("id") for r in reviewed] if reviewed else selection,
+        "Remove up to 500 rows at a time.",
+    )
     with work_db(query=False) as conn:
-        table(conn, table_id)
+        parent = table(conn, table_id)
+        if reviewed:
+            cells = page_cells(conn, ids)
+            for r in reviewed:
+                if r.get("revision") != row_revision(parent, r["id"], cells[r["id"]]):
+                    raise Fail("The selection changed. Review the rows and try again.")
         affected = conn.execute(
             """SELECT DISTINCT w.run_id
             FROM work w JOIN runs r ON r.id=w.run_id
@@ -1732,7 +1758,11 @@ def plan_run(conn: DB, col_id: int, scope: str, row_ids: str, redo: bool) -> Run
         raise Fail("Save the column before running more than the 5 test rows.")
     selected = None
     if scope == "selected":
-        selected = set(selected_ids(row_ids, "Select up to 500 rows, or run all."))
+        selected = set(
+            selected_ids(
+                decode(row_ids, "Choose at least one row."), "Select up to 500 rows, or run all."
+            )
+        )
     rule = json.loads(col["only_run_if"] or "{}")
     numeric = bool(rule) and numeric_column(column(conn, rule["column_id"], col["table_id"]))
     plan = RunPlan(col, [], Counter())

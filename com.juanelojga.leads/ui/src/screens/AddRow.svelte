@@ -69,6 +69,7 @@
   {#if problem && !invalid}<p id="value-0" tabindex="-1" role="alert">{problem}</p>{/if}
   <div class="actions">
     <button
+      type="submit"
       class="pana-button pana-button--primary"
       disabled={!!store.busy}
       aria-busy={!!store.busy}

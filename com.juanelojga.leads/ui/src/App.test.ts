@@ -1,4 +1,5 @@
 import '../../../vendor/pana-design-system/design/components/tokenizer/tokenizer.js';
+import '../../../vendor/pana-design-system/design/components/fileinput/fileinput.js';
 import '../../../vendor/pana-design-system/design/components/table/table.js';
 import '../../../vendor/pana-design-system/design/components/textinput/textinput.js';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
@@ -135,6 +136,72 @@ it('confirms a search once before creating anything and keeps the draft on cance
   expect(start).toHaveBeenCalledTimes(1);
 });
 
+it.each(['Back', 'Paste rows'])(
+  'keeps a pending CSV read and the file controls across %s',
+  async (exit) => {
+    const api = setup();
+    render(App, { api });
+    await click('New table');
+    await input('Table name', 'Medical partners');
+    await fireEvent.click(screen.getByLabelText('Import CSV'));
+    let finish!: (bytes: ArrayBuffer) => void;
+    const pending = new Promise<ArrayBuffer>((resolve) => (finish = resolve));
+    const read = vi.fn(() => pending);
+    const file = Object.assign(new File(['csv'], 'partners.csv'), { arrayBuffer: read });
+    await fireEvent.change(screen.getByLabelText(/CSV file/), { target: { files: [file] } });
+    expect(button('Reading…').hasAttribute('disabled')).toBe(true);
+    const rows = new TextEncoder().encode('Domain\npartner.example').buffer;
+    if (exit === 'Back') {
+      popToTables();
+      await screen.findByRole('button', { name: 'New table' });
+      finish(rows);
+      await click('New table');
+    } else {
+      await fireEvent.click(screen.getByLabelText('Paste rows'));
+      await input('Rows with headings', 'Domain\nother.example');
+      await fireEvent.click(screen.getByLabelText('Import CSV'));
+      expect(button('Reading…').hasAttribute('disabled')).toBe(true);
+      finish(rows);
+    }
+    await screen.findByRole('button', { name: 'Remove partners.csv' });
+    await click('Create table and preview');
+    await screen.findByText('partner.example', {}, { timeout: 3000 });
+    expect(read).toHaveBeenCalledTimes(1);
+    await click('Remove partners.csv');
+    expect(screen.queryByText('partner.example')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText(/CSV file/));
+  },
+  12000,
+);
+
+it('ignores a late CSV read after the file is removed and replaced', async () => {
+  const api = setup();
+  render(App, { api });
+  await click('New table');
+  await input('Table name', 'Clinics');
+  await fireEvent.click(screen.getByLabelText('Import CSV'));
+  const picker = screen.getByLabelText(/CSV file/);
+  let finish!: (bytes: ArrayBuffer) => void;
+  const slow = new Promise<ArrayBuffer>((resolve) => (finish = resolve));
+  const file = (name: string, read: Promise<ArrayBuffer>) =>
+    Object.assign(new File(['csv'], name), { arrayBuffer: () => read });
+  await fireEvent.change(picker, { target: { files: [file('old.csv', slow)] } });
+  await fireEvent.click(screen.getByLabelText('Paste rows'));
+  await fireEvent.click(screen.getByLabelText('Import CSV'));
+  await click('Remove old.csv');
+  expect(button('Create table and preview').hasAttribute('disabled')).toBe(false);
+  const contents = (name: string) =>
+    new TextEncoder().encode('Name,Domain\n' + name + ',' + name + '.example').buffer;
+  await fireEvent.change(screen.getByLabelText(/CSV file/), {
+    target: { files: [file('new.csv', Promise.resolve(contents('New')))] },
+  });
+  await screen.findByRole('button', { name: 'Remove new.csv' });
+  finish(contents('Old'));
+  await click('Create table and preview');
+  await screen.findByText('New.example', {}, { timeout: 3000 });
+  expect(screen.queryByText('Old.example')).toBeNull();
+}, 10000);
+
 it('previews pasted rows, retains mapping after an error and imports once', async () => {
   const api = setup();
   render(App, { api });
@@ -167,6 +234,66 @@ async function openTable() {
   await screen.findByRole('heading', { name: 'Hospitals' }, { timeout: 3000 });
   return api;
 }
+
+it('includes the visible cell in the open button name when Name is hidden', async () => {
+  await openTable();
+  await fireEvent.click(screen.getByText('Columns'));
+  await click('Hide Name');
+  await screen.findByRole('button', { name: 'Show Name' }, { timeout: 3000 });
+  const open = button(/Open Atlas.*atlas\.example/);
+  expect(open.textContent?.trim()).toBe('atlas.example');
+  await fireEvent.click(open);
+  await screen.findByRole('heading', { name: 'Atlas' }, { timeout: 3000 });
+}, 12000);
+
+it('reserves form submission for Save while navigating and editing a row', async () => {
+  await openTable();
+  expect(button('Open Atlas').getAttribute('type')).toBe('button');
+  await click('Open Atlas');
+  await click('Edit Domain');
+  expect(button('Save value').getAttribute('type')).toBe('submit');
+  for (const action of ['Cancel', 'Next row', 'Remove row']) {
+    expect(button(action).getAttribute('type')).toBe('button');
+  }
+  await input('Domain', 'draft.example');
+  await click('Cancel');
+  expect(screen.getByText('atlas.example')).toBeTruthy();
+  expect(screen.queryByText('draft.example')).toBeNull();
+});
+
+it('keeps CSV and paste previews tied to their own rows and mappings', async () => {
+  const api = await openTable();
+  await click('Import');
+  await fireEvent.click(await screen.findByLabelText('Paste rows'));
+  await input('Rows with headings', 'Domain,Category\npasted.example,Health');
+  await click('Preview rows');
+  await fireEvent.change(await screen.findByLabelText('Map Category', {}, { timeout: 3000 }), {
+    target: { value: 'skip' },
+  });
+  await fireEvent.click(screen.getByLabelText('Import CSV'));
+  expect(screen.queryByText('pasted.example')).toBeNull();
+  expect(screen.queryByText('Import 1 row')).toBeNull();
+  const file = Object.assign(new File(['csv'], 'vendors.csv'), {
+    arrayBuffer: async () =>
+      new TextEncoder().encode('Domain,Category\nuploaded.example,Research').buffer,
+  });
+  await fireEvent.change(screen.getByLabelText(/CSV file/), { target: { files: [file] } });
+  await click('Preview rows');
+  await screen.findByText('uploaded.example', {}, { timeout: 3000 });
+  expect((screen.getByLabelText('Map Category') as HTMLSelectElement).value).toBe('new');
+  await fireEvent.click(screen.getByLabelText('Paste rows'));
+  expect(screen.getByText('pasted.example')).toBeTruthy();
+  expect((screen.getByLabelText('Map Category') as HTMLSelectElement).value).toBe('skip');
+  await fireEvent.click(screen.getByLabelText('Import CSV'));
+  expect(button('Remove vendors.csv')).toBeTruthy();
+  expect(screen.getByText('uploaded.example')).toBeTruthy();
+  expect((screen.getByLabelText('Map Category') as HTMLSelectElement).value).toBe('new');
+  await fireEvent.click(screen.getByLabelText('Paste rows'));
+  await click('Import 1 row');
+  await screen.findByText('Imported 1 row', {}, { timeout: 3000 });
+  expect((await api.getTable({ id: 1 })).columns).toHaveLength(2);
+  expect((await api.getRow({ id: 3 })).row.cells[1].value).toBe('pasted.example');
+}, 15000);
 
 it('shows selection scope, clears it on search, distinguishes empty from no match', async () => {
   await openTable();
@@ -313,6 +440,24 @@ function popToTables() {
   history.replaceState(state, '');
   window.dispatchEvent(new PopStateEvent('popstate', { state }));
 }
+it('restores the unsent rows after Back without creating a table', async () => {
+  const api = setup();
+  const create = vi.spyOn(api, 'tableCreated');
+  render(App, { api });
+  await click('New table');
+  await fireEvent.click(await screen.findByLabelText('Paste rows'));
+  await input('Table name', 'Suppliers');
+  const rows = 'Domain,Name\noak.example,Oak';
+  await input('Rows with headings', rows);
+  popToTables();
+  await click('New table');
+  expect(((await screen.findByLabelText('Table name')) as HTMLInputElement).value).toBe(
+    'Suppliers',
+  );
+  expect((screen.getByLabelText('Rows with headings') as HTMLTextAreaElement).value).toBe(rows);
+  expect(create).not.toHaveBeenCalled();
+});
+
 it('keeps a preview with its existing table without locking New table', async () => {
   const api = setup();
   render(App, { api });
@@ -411,6 +556,104 @@ it('points duplicate import mappings to the repeated destination', async () => {
   expect(map.getAttribute('aria-describedby')).toBe('map-2-status');
   expect((await api.getTable({ id: 1 })).table.rows).toBe(2);
 }, 10000);
+
+it.each(['Row', 'Table'])(
+  'requires fresh approval if chat changes a row during removal from %s',
+  async (screenName) => {
+    const api = await openTable();
+    const remove = vi.spyOn(api, 'rowsRemoved');
+    if (screenName === 'Row') await click('Open Atlas');
+    else await fireEvent.click(screen.getByRole('checkbox', { name: 'Select Atlas' }));
+    const action = screenName === 'Row' ? 'Remove row' : 'Remove';
+    await click(action);
+    await screen.findByRole('alertdialog');
+    await api.cellEdited({ row_id: 1, column_id: 1, value: 'Atlas Health' });
+    await click('Remove 1 row');
+    await screen.findByText(/changed.*[Rr]eview/, {}, { timeout: 3000 });
+    expect(remove).not.toHaveBeenCalled();
+    expect(screen.getAllByText('Atlas Health').length).toBeGreaterThan(0);
+    await click(action);
+    const confirm = within(await screen.findByRole('alertdialog'));
+    expect(confirm.getByText(/Atlas Health/)).toBeTruthy();
+    expect(confirm.getByText(/atlas\.example/)).toBeTruthy();
+    expect(document.activeElement).toBe(confirm.getByText('Cancel'));
+    await click('Cancel');
+    expect(remove).not.toHaveBeenCalled();
+  },
+  15000,
+);
+
+it('keeps the whole selection if chat edits it after the final browser check', async () => {
+  const api = await openTable();
+  const remove = api.rowsRemoved;
+  vi.spyOn(api, 'rowsRemoved').mockImplementationOnce(async (request) => {
+    // Browsers blur the opener when the pending request disables it.
+    (document.activeElement as HTMLElement).blur();
+    await api.cellEdited({ row_id: 2, column_id: 2, value: 'changed.example' });
+    return remove(request);
+  });
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Select all rows on this page' }));
+  await click('Remove');
+  await click('Remove 2 rows');
+  await screen.findByText(/selection changed/, {}, { timeout: 4000 });
+  await screen.findByText('changed.example', {}, { timeout: 3000 });
+  expect(button('Open Atlas')).toBeTruthy();
+  expect(screen.getByText('2 selected on this page')).toBeTruthy();
+  expect(document.activeElement).toBe(button('Remove'));
+}, 12000);
+
+it('keeps unsaved edits and pending research until removal is approved', async () => {
+  const api = await researchTable();
+  const { id } = await api.columnAdded({
+    table_id: 1,
+    name: 'Fit',
+    type: 'fit_score',
+    settings: '{"ideal_customer":"Hospitals"}',
+    only_run_if: '',
+  });
+  await api.columnSaved({ id });
+  await api.runStarted({
+    column_id: id,
+    scope: 'test',
+    row_ids: '[]',
+    redo: false,
+    expected_rows: 5,
+    expected_cost: 0,
+  });
+  const remove = vi.spyOn(api, 'rowsRemoved');
+  render(App, { api });
+  await click(/^Hospitals/);
+  await click('Open Atlas');
+  await click('Edit Domain');
+  await click('Remove row');
+  const unchanged = await screen.findByRole('alertdialog');
+  expect(unchanged.textContent).not.toMatch(/unsaved edit/);
+  await fireEvent.click(within(unchanged).getByRole('button', { name: 'Cancel' }));
+  await input('Domain', 'pending.example');
+  await click('Remove row');
+  const dialog = await screen.findByRole('alertdialog');
+  expect(dialog.textContent).toMatch(/1 unsaved edit/);
+  expect(dialog.textContent).toMatch(/pending research/);
+  await fireEvent(dialog, new Event('cancel'));
+  expect((screen.getByLabelText('Domain') as HTMLInputElement).value).toBe('pending.example');
+  popToTable();
+  await fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Atlas' }));
+  await click('Remove');
+  const confirm = await screen.findByRole('alertdialog');
+  expect(confirm.textContent).toMatch(/1 unsaved edit/);
+  expect(confirm.textContent).toMatch(/pending research/);
+  await click('Cancel');
+  expect(remove).not.toHaveBeenCalled();
+  expect((await api.listRuns({ table_id: 1 })).items[0].left).toBe(5);
+  await click('Open Atlas');
+  await screen.findByDisplayValue('pending.example', {}, { timeout: 3000 });
+  popToTable();
+  await click('Remove');
+  await click('Remove 1 row');
+  await waitFor(() => expect(screen.queryByText('Atlas')).toBeNull(), { timeout: 3000 });
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect((await api.listRuns({ table_id: 1 })).items[0].left).toBe(4);
+}, 20000);
 
 it('locks removal before the final check and sends one event', async () => {
   const api = await openTable();
@@ -677,13 +920,13 @@ async function researchTable() {
   return api;
 }
 
-async function addScore() {
+async function addScore(ideal = 'Hospitals') {
   const api = await researchTable();
   await api.columnAdded({
     table_id: 1,
     name: 'Hospital fit',
     type: 'fit_score',
-    settings: '{"ideal_customer":"Hospitals"}',
+    settings: JSON.stringify({ ideal_customer: ideal }),
     only_run_if: '',
   });
   await api.columnSaved({ id: 3 });
@@ -834,6 +1077,7 @@ it('tests an AI draft, shows all five answers and sources on Column, then saves'
   await choose('Kind of answer', 'yes_no');
   const start = vi.spyOn(api, 'runStarted');
   await click('Test on 5 rows');
+  await screen.findByText(/public hospitals\?” 0 skipped/, {}, { timeout: 3000 });
   await click('Cancel');
   await waitFor(() => expect(document.activeElement).toBe(button('Test on 5 rows')));
   expect(start).not.toHaveBeenCalled();
@@ -934,9 +1178,11 @@ it('shows current research states on phones as work progresses', async () => {
   const rows = within(await screen.findByRole('list', { name: 'Rows' }, { timeout: 3000 }));
   expect(rows.getByText('Working')).toBeTruthy();
   expect(rows.getAllByText('Queued')).toHaveLength(4);
-  expect(
-    rows.getByRole('button', { name: 'Open Atlas', description: /Public · Working/ }),
-  ).toBeTruthy();
+  const atlas = rows.getByRole('button', { name: 'Open Atlas', description: /Public · Working/ });
+  expect(atlas.textContent?.trim()).toBe('Atlas');
+  expect(atlas.getAttribute('aria-describedby')).toBe(
+    rows.getByText('Working').closest('[id]')?.id,
+  );
   expect(
     rows.getByRole('button', { name: 'Open North', description: /Public · Queued/ }),
   ).toBeTruthy();
@@ -992,7 +1238,7 @@ it('merges chat changes into untouched fields and preserves conflicts for a deci
 }, 18000);
 
 it('confirms the original instructions and catches a changed input while resuming', async () => {
-  const api = await addScore();
+  const api = await addScore('Hospitals.');
   await click('Review run');
   await click('Run 5 rows');
   await click('Stop');
@@ -1009,7 +1255,7 @@ it('confirms the original instructions and catches a changed input while resumin
   await click('Resume');
   const modal = within(await screen.findByRole('alertdialog'));
   expect(modal.getByText('Resume Hospital fit?')).toBeTruthy();
-  expect(modal.getByText(/Original request.*Hospitals/)).toBeTruthy();
+  expect(modal.getByText(/Original request “Hospitals\.” Pana/)).toBeTruthy();
   await api.cellEdited({ row_id: 3, column_id: 1, value: 'Updated' });
   const resume = vi.spyOn(api, 'runResumed');
   await click('Resume 4 rows');

@@ -11,26 +11,62 @@ import type {
 } from './api';
 
 export type Method = 'Find companies' | 'Import CSV' | 'Paste rows' | 'Start empty';
+const importDraft = () => ({
+  text: '',
+  sent: '',
+  importId: 0,
+  preview: null as ImportPreviewReply | null,
+  targets: [] as Column[],
+  mapping: [] as Mapping[],
+  dedupe: '',
+});
 export const newDraft = () => ({
   method: 'Start empty' as Method,
   name: '',
   kind: 'companies' as Kind,
   description: '',
   maximum: '5',
-  fileName: '',
-  text: '',
-  sent: '',
-  importId: 0,
   tableId: 0,
-  preview: null as ImportPreviewReply | null,
-  targets: [] as Column[],
-  mapping: [] as Mapping[],
-  dedupe: '',
+  csv: { ...importDraft(), files: [] as File[], reading: false, error: '' },
+  paste: importDraft(),
   result: null as ImportResult | null,
   checkRun: false,
   startError: '',
   previousRun: 0,
 });
+export const maxImportBytes = 5 * 1024 * 1024;
+
+/** Only a new selection or removal supersedes a read. Back keeps the same draft. */
+export async function selectFiles(csv: ReturnType<typeof newDraft>['csv'], files: File[]) {
+  // FileInput mutates its own list when a chip is removed.
+  csv.files = [...files];
+  const selection = csv.files;
+  csv.reading = false;
+  csv.error = '';
+  csv.text = '';
+  csv.preview = null;
+  csv.importId = 0;
+  if (!selection.length) return;
+  if (selection.length > 1) {
+    csv.error = 'Choose one CSV file. Remove the other files to continue.';
+    return;
+  }
+  const file = selection[0];
+  if (file.size > maxImportBytes) {
+    csv.error = 'This file is too large to import.';
+    return;
+  }
+  csv.reading = true;
+  try {
+    const bytes = await file.arrayBuffer();
+    if (csv.files === selection) csv.text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    if (csv.files === selection) csv.error = 'Could not read this file. Choose a UTF-8 CSV.';
+  } finally {
+    if (csv.files === selection) csv.reading = false;
+  }
+}
+
 export const columnKey = (table: number, column?: number) => table + '-' + (column ?? 'new');
 function columnValues(c?: Column) {
   const rule = c?.only_run_if || undefined;

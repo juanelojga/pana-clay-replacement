@@ -30,6 +30,7 @@
         {#if store.problem}
           <div class="pana-banner__end">
             <button
+              type="button"
               class="pana-button pana-button--secondary pana-button--sm"
               onclick={() => store.refresh()}
             >

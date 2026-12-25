@@ -81,6 +81,7 @@
 <div class="heading">
   <h1 tabindex="-1" id="screen-heading">Tables</h1>
   <button
+    type="button"
     class="pana-button pana-button--primary"
     id="new-table"
     onclick={() => store.open({ screen: 'new' })}
@@ -109,6 +110,7 @@
       {@const run = table.last_run}
       <li class="pana-list__item">
         <button
+          type="button"
           class="record"
           id="table-{table.id}"
           onclick={() => store.open({ screen: 'table', table: table.id })}
@@ -136,6 +138,7 @@
         </button>
         <span class="pana-list__end">
           <button
+            type="button"
             class="pana-button pana-button--ghost pana-icon-button"
             id="actions-{table.id}"
             aria-label="Actions for {table.name}"
@@ -188,6 +191,7 @@
         Cancel
       </button>
       <button
+        type="submit"
         class="pana-button pana-button--primary"
         disabled={!!store.busy}
         aria-busy={!!store.busy}

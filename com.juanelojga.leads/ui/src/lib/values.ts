@@ -1,4 +1,7 @@
-import type { Column, Cell, ColumnType } from './api';
+import type { Column, Cell, ColumnType, LeadRow } from './api';
+
+export const rowName = (row: LeadRow, name: Column) => row.cells[name.id]?.value || 'Row ' + row.id;
+
 export const types: Record<ColumnType, string> = {
   ai: 'AI',
   fit_score: 'Fit score',

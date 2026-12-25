@@ -13,12 +13,14 @@
   const existing = store.route.table ?? 0;
   // svelte-ignore state_referenced_locally
   store.drafts.create[existing] ??= newDraft();
+  // Read back the reactive draft so Back and the form share the same edits.
   // svelte-ignore state_referenced_locally
-  const draft = store.drafts.create[existing];
+  const initial = store.drafts.create[existing];
   const methods: Method[] = existing
     ? ['Import CSV', 'Paste rows']
     : ['Find companies', 'Import CSV', 'Paste rows', 'Start empty'];
-  if (existing && !methods.includes(draft.method)) draft.method = 'Import CSV';
+  if (existing && !methods.includes(initial.method)) initial.method = 'Import CSV';
+  let draft = $state(initial);
   let problem = $state('');
   let invalid = $state('');
   const finding = $derived(draft.method === 'Find companies');
@@ -233,7 +235,9 @@
     />
   {/if}
   {#if importing}
-    <Import {store} {draft} {ensureTable} {done} {fail} />
+    {#key draft.method}
+      <Import {store} bind:draft {ensureTable} {done} {fail} />
+    {/key}
   {:else}
     {#if draft.tableId && !draft.checkRun}
       <p class="secondary">The table already exists. You can retry here or start another table.</p>

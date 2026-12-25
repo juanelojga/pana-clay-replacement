@@ -201,7 +201,11 @@ it('loads tests by row id outside the current search and page without disturbing
     ok: true,
     matching: 5000,
     total: 5000,
-    items: (offset === 'row:101' ? [101, 102, 103, 104] : [5000]).map((id) => ({ id, cells: {} })),
+    items: (offset === 'row:101' ? [101, 102, 103, 104] : [5000]).map((id) => ({
+      id,
+      revision: 'sample',
+      cells: {},
+    })),
   }));
   const store = new Leads(api);
   store.route = { screen: 'table', table: 1 };

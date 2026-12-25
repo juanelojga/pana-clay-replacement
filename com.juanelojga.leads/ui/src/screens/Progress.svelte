@@ -1,6 +1,7 @@
 <script lang="ts">
   import { labelCount, message, type Leads } from '../lib/leads.svelte';
   import type { Run } from '../lib/api';
+  import { quotedRequest } from '../lib/run';
   let { store, run }: { store: Leads; run: Run } = $props();
   const resumable = $derived(run.stalled || run.state === 'stopped');
   const processed = $derived(run.done + run.failed);
@@ -38,9 +39,9 @@
             store.table?.name +
             '” has ' +
             left +
-            ' left. Original request “' +
-            run.description +
-            '”. Pana will research those rows using your allowance. No treg cost.',
+            ' left. Original request ' +
+            quotedRequest(run.description) +
+            ' Pana will research those rows using your allowance. No treg cost.',
           'Resume ' + left,
           false,
         ))

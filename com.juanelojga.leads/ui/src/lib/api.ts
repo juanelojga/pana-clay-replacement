@@ -54,9 +54,9 @@ export type Cell = {
   by_hand: boolean;
   date: string;
 };
-export type LeadRow = { id: number; cells: Record<number, Cell | undefined> };
-export type RowDetail = {
-  id: number;
+type RowRef = { id: number; revision: string };
+export type LeadRow = RowRef & { cells: Record<number, Cell | undefined> };
+export type RowDetail = RowRef & {
   table_id: number;
   cells: (Cell & { column_id: number; name: string; type: Column['type'] })[];
 };
