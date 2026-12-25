@@ -38,7 +38,10 @@ export async function removeRows(store: Leads) {
   if (store.busy || !selected.length) return '';
   const row_ids = reviewedRows(selected);
   const action = 'Remove ' + labelCount(selected.length);
-  const edits = selected.filter(({ id }) => store.drafts.edits[id]).length;
+  const edits = selected.filter(({ id, cells }) => {
+    const edit = store.drafts.edits[id];
+    return edit && edit.value !== (cells[edit.column]?.value ?? '');
+  }).length;
   const approved = await store.confirm(
     action + '?',
     'This removes ' +

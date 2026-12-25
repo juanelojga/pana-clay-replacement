@@ -625,6 +625,10 @@ it('keeps unsaved edits and pending research until removal is approved', async (
   await click(/^Hospitals/);
   await click('Open Atlas');
   await click('Edit Domain');
+  await click('Remove row');
+  const unchanged = await screen.findByRole('alertdialog');
+  expect(unchanged.textContent).not.toMatch(/unsaved edit/);
+  await fireEvent.click(within(unchanged).getByRole('button', { name: 'Cancel' }));
   await input('Domain', 'pending.example');
   await click('Remove row');
   const dialog = await screen.findByRole('alertdialog');

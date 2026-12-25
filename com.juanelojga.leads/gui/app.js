@@ -3856,7 +3856,10 @@ function As(e) {
 async function js(e) {
 	let t = e.route, n = e.table, r = Os(e);
 	if (e.busy || !r.length) return "";
-	let i = As(r), a = "Remove " + us(r.length), o = r.filter(({ id: t }) => e.drafts.edits[t]).length;
+	let i = As(r), a = "Remove " + us(r.length), o = r.filter(({ id: t, cells: n }) => {
+		let r = e.drafts.edits[t];
+		return r && r.value !== (n[r.column]?.value ?? "");
+	}).length;
 	if (!await e.confirm(a + "?", "This removes " + ks(e, r) + " from “" + n.name + "”, including all saved values and any pending research." + (o ? " You will also lose " + us(o, "unsaved edit") + "." : ""), a) || e.route !== t || e.busy) return "";
 	e.busy = "remove";
 	try {
