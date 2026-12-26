@@ -162,6 +162,10 @@ th .cell-link:hover {
   border-radius: var(--pana-radius-element);
   gap: var(--pana-space-2);
 }
+/* The default track matches this panel's background and disappears. */
+.progress .pana-progress-bar__track {
+  background-color: var(--pana-color-background-secondary);
+}
 .danger {
   border-block-start: var(--pana-border-width) solid var(--pana-color-border);
   padding-block-start: var(--pana-space-4);

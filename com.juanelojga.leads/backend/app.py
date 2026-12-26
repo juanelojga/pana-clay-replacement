@@ -6,6 +6,7 @@ import io
 import json
 import re
 import sqlite3
+import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -37,6 +38,7 @@ from work import (
 )
 
 PAGE_SIZE = 100
+ACCENTS = re.compile("[\u0300-\u036f]")
 MAX_ROW_ID = 2**63 - 1
 MAX_DOMAIN_LENGTH = 253
 MAX_NAME_LENGTH = 200
@@ -630,13 +632,20 @@ def matches(actual: str | None, op: str, want: str, numeric: bool = False) -> bo
     return value > want if op == "greater_than" else value < want
 
 
+def fold(text: str) -> str:
+    """Ignore capitalization and accents, so "clinica" finds "Clínica"."""
+    if text.isascii():
+        return text.lower()
+    return ACCENTS.sub("", unicodedata.normalize("NFD", text.casefold()))
+
+
 def visible_rows(conn: DB, table_id: int, cols: dict[int, sqlite3.Row]) -> int:
     # Keep only ids between filters. The cell index serves one lookup per remaining row.
-    search = trick.param("search", default="").strip().casefold()
+    search = fold(trick.param("search", default="").strip())
     filters = decode(trick.param("filters", default="[]") or "[]", FILTER_ERROR)
     if not isinstance(filters, list) or len(filters) > MAX_FILTERS:
         raise Fail(FILTER_ERROR)
-    conn.create_function("fold", 1, str.casefold)
+    conn.create_function("fold", 1, fold)
     conn.create_function("matches", 4, matches)
     conn.execute("CREATE TEMP TABLE matching(id INTEGER PRIMARY KEY)")
     conn.execute(
