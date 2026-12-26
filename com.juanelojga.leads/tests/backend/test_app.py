@@ -365,6 +365,29 @@ class Rows(CompanyTable):
             self.error(self.rows(offset=offset), "Use a valid offset for the next page.")
         self.error(self.rows(table_id=2), "That table no longer exists.")
 
+    def test_search_ignores_accents(self) -> None:
+        self.add("nandu.example", "Clínica Ñandú")
+        self.add("cafe.example", "Cafe\u0301 Norte")
+        self.add("sur.example", "Clinica Sur")
+        for search, want in [
+            ("clinica nandu", [1]),
+            ("CLÍNICA", [1, 3]),
+            ("clinica", [1, 3]),
+            ("café", [2]),
+            ("cafe", [2]),
+            ("clínica sur", [3]),
+        ]:
+            found = [row["id"] for row in self.rows(search=search)["items"]]
+            self.assertEqual(found, want, search)
+
+    def test_sort_places_accented_names_with_their_letter(self) -> None:
+        for i, name in enumerate(["Zeta", "Éter", "Delta", "Pasted Co", "eter", "Fuego"], 1):
+            self.add(f"{i}.example", name)
+        # Names that differ only by an accent keep their row order, like other ties.
+        for direction, want in [("asc", [3, 2, 5, 6, 4, 1]), ("desc", [1, 4, 6, 2, 5, 3])]:
+            found = [row["id"] for row in self.rows(sort=1, direction=direction)["items"]]
+            self.assertEqual(found, want, direction)
+
     def test_number_spelling_works_in_filters_and_sort(self) -> None:
         self.add_column("Seats", "number")
         self.add("a.example", **{"3": "٢"})
