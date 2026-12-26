@@ -664,6 +664,20 @@ class Interruptions(ColumnRuns):
         self.assertEqual(claim["column"]["question"], QUESTION["question"])
         self.assertEqual([item["row_id"] for item in claim["items"]], [1])
 
+    def test_stop_holds_when_every_row_is_already_claimed(self) -> None:
+        self.seed(5)
+        self.start(5)
+        self.assertEqual(len(self.claim()["items"]), 5)
+        self.assertEqual(self.event("run_stopped", id=1), {"ok": True, "left": 5})
+        self.error(self.submit(*(reply(i) for i in range(1, 6))), "That run is stopped.")
+        run = self.run_info()
+        self.assertEqual((run["state"], run["done"], run["left"]), ("stopped", 0, 5))
+        self.assertEqual([self.cell(3, r)["state"] for r in range(1, 6)], ["empty"] * 5)
+        self.assertEqual(self.query("pending_work")["items"], [])
+        self.assertEqual(self.event("run_resumed", id=1)["left"], 5)
+        self.assertEqual(len(self.claim()["items"]), 5)
+        self.assertTrue(self.submit(*(reply(i) for i in range(1, 6)))["finished"])
+
     def test_stop_including_in_flight_reply_and_resume(self) -> None:
         self.seed(5)
         self.start(5)
@@ -674,18 +688,19 @@ class Interruptions(ColumnRuns):
         self.assertEqual(self.cell(3), previous)
         self.assertEqual(self.cell(3, 2)["state"], "empty")
         self.assertEqual(self.cell(3, 4)["state"], "empty")
-        self.assertEqual(self.submit(reply(2, "No"))["saved"], 1)
+        self.error(self.submit(reply(2, "No")), "That run is stopped.")
+        self.assertEqual(self.cell(3, 2)["state"], "empty")
         self.assertEqual(self.run_info()["state"], "stopped")
         self.error(self.claim(), "That run is stopped.")
         with patch("app.notify_owner") as wake:
-            self.assertEqual(self.event("run_resumed", id=1), {"ok": True, "left": 3})
+            self.assertEqual(self.event("run_resumed", id=1), {"ok": True, "left": 4})
             wake.assert_called_once()
         self.assertEqual(
             [self.cell(3, r)["state"] for r in range(1, 6)],
-            ["done", "done", "queued", "queued", "queued"],
+            ["done", "queued", "queued", "queued", "queued"],
         )
-        self.assertEqual([i["row_id"] for i in self.claim()["items"]], [3, 4, 5])
-        self.assertTrue(self.submit(reply(3), reply(4), reply(5))["finished"])
+        self.assertEqual([i["row_id"] for i in self.claim()["items"]], [2, 3, 4, 5])
+        self.assertTrue(self.submit(reply(2), reply(3), reply(4), reply(5))["finished"])
         self.assertEqual(self.cell(3), previous)
         self.error(self.event("run_resumed", id=1), "That run already finished.")
 
@@ -700,10 +715,7 @@ class Interruptions(ColumnRuns):
         self.event("run_stopped", id=2)
         self.assertEqual(self.rows()["items"], before)
         self.assertTrue(self.edit(3, "No")["ok"])
-        self.assertEqual(
-            self.submit(reply(3), run_id=2)["rejected"],
-            [{"work_id": 3, "error": "This cell was changed by hand."}],
-        )
+        self.error(self.submit(reply(3), run_id=2), "That run is stopped.")
         self.assertEqual(self.event("run_resumed", id=2)["left"], 1)
         self.assertEqual(
             self.submit(reply(3), run_id=2)["rejected"],
@@ -728,9 +740,10 @@ class Interruptions(ColumnRuns):
         )
         item = self.claim(run_id=2)["items"][0]
         self.submit(reply(item["work_id"], "No"), run_id=2)
+        self.error(self.submit(reply(1)), "That run is stopped.")
+        self.assertEqual(self.event("run_resumed", id=1)["left"], 1)
         self.assertEqual(self.submit(reply(1))["saved"], 0)
         self.assertEqual(self.cell(3)["value"], "No")
-        self.assertEqual(self.event("run_resumed", id=1)["left"], 1)
         self.assertEqual([i["row_id"] for i in self.claim()["items"]], [2])
 
     def test_resume_stalled_claim(self) -> None:
