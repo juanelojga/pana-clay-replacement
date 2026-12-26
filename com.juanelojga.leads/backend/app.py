@@ -1941,6 +1941,9 @@ def answers_saved() -> Result:
     rejected = []
     with work_db(query=False) as conn:
         run = get_run(conn, run_id)
+        # Pana can claim every row at once. Saving those answers would finish a stopped run.
+        if run["state"] == "stopped":
+            raise Fail("That run is stopped.")
         for raw in answers:
             answer = raw if isinstance(raw, dict) else {}
             key = answer.get("work_id")
