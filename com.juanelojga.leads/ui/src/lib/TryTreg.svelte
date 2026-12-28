@@ -23,11 +23,11 @@
     aria-labelledby="try-treg-label"
     aria-describedby="try-treg-note"
     bind:checked
-    disabled={disabled || !available}
+    disabled={disabled || (!available && !checked)}
   />
   <span class="pana-switch-field__labels">
     <span class="pana-switch-field__label" id="try-treg-label">
-      If Pana finds nothing, try treg
+      If Pana finds nothing, try treg<span aria-hidden="true"> · {checked ? 'On' : 'Off'}</span>
     </span>
     <span
       class="pana-switch-field__description"
@@ -36,7 +36,9 @@
     >
       {error ||
         (!available
-          ? 'Connect treg to use this'
+          ? checked
+            ? 'Connect treg to use this. Turn this off to continue without treg.'
+            : 'Connect treg to use this'
           : status?.mock
             ? 'Offline preview. Lookup costs are simulated.'
             : 'Lookups can cost money, even without a match.')}

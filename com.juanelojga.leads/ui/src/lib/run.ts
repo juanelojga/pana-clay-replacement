@@ -65,6 +65,24 @@ export const costChanged = 'The cost changed. Check the confirmation again.';
 export const runFor = (cost: number) => 'Run for up to ' + money(cost);
 const changed = 'The rows to run changed. Check the confirmation again.';
 
+export function sharingNotice(kind: string, lookup: boolean, mock = false) {
+  const target = mock ? ' The offline treg simulator receives ' : ' treg receives ';
+  if (kind === 'company_search') return target + 'the search description and paging information.';
+  if (kind === 'find_people')
+    return (
+      target +
+      (mock
+        ? 'the company, domain and job titles.'
+        : 'the company domain, job titles and result limit.')
+    );
+  if (!lookup) return target + 'only candidate emails.';
+  return (
+    target +
+    'candidate emails and may receive ' +
+    (mock ? 'the name, role, company and domain.' : 'the person’s name and company domain.')
+  );
+}
+
 /** Table runs and draft tests have the same approval and lost-response rules. */
 export async function launch(store: Leads, input: RunInput, preview: RunPreviewReply) {
   const origin = store.route;
@@ -96,11 +114,7 @@ export async function launch(store: Leads, input: RunInput, preview: RunPreviewR
             '. Pana uses your research allowance for the rest. '
           : 'Pana does the research using saved row values and your allowance. ';
     const sharing = preview.max_cost
-      ? type === 'work_email'
-        ? preview.calls?.lookups
-          ? ' treg receives candidate emails and may receive the name, role, company and domain.'
-          : ' treg receives only candidate emails.'
-        : ' treg receives the company, domain and job titles.'
+      ? sharingNotice(type, !!preview.calls?.lookups, preview.mock)
       : '';
     focus(origin.screen === 'column' ? 'test' : 'review-run');
     if (

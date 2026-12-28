@@ -286,17 +286,9 @@ th .cell-link:hover {
   overflow-wrap: anywhere;
 }
 
-/* The default off track blends into both the thumb and page in both themes. */
-.page .pana-switch {
-  --pana-tint-gray: var(--pana-color-text-secondary);
-}
 .page .pana-link {
   display: inline-block;
   min-height: var(--pana-space-6);
   max-width: 100%;
   overflow-wrap: anywhere;
-}
-.page .pana-number-input .pana-number-input__unit,
-.page .pana-banner--warning .pana-banner__description {
-  color: var(--pana-color-text-primary);
 }

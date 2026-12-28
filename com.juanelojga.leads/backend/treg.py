@@ -54,6 +54,21 @@ class UnavailableError(OSError):
     """A charge might exist but the result is no longer available."""
 
 
+def check_status(status: int, error: object) -> None:
+    if status in {HTTPStatus.PAYMENT_REQUIRED, HTTPStatus.FORBIDDEN} and error in (
+        "insufficient_balance",
+        "funds_required",
+    ):
+        raise BalanceError
+    if status == HTTPStatus.FORBIDDEN and error != "capability_pinned":
+        raise PermissionError
+    if status >= HTTPStatus.INTERNAL_SERVER_ERROR and error != "route_failed":
+        # The request may have settled before a gateway lost the response.
+        raise TimeoutError
+    if status != HTTPStatus.OK:
+        raise RefusedError
+
+
 def request(
     token: str, path: str, body: dict[str, Any] | None = None, headers: dict[str, str] | None = None
 ) -> tuple[dict[str, Any], dict[str, str]]:
@@ -84,14 +99,7 @@ def request(
         result = json.loads(raw)
         if not isinstance(result, dict):
             raise OSError
-        if response.status in {HTTPStatus.PAYMENT_REQUIRED, HTTPStatus.FORBIDDEN} and (
-            result.get("error") in ("insufficient_balance", "funds_required")
-        ):
-            raise BalanceError
-        if response.status == HTTPStatus.FORBIDDEN:
-            raise PermissionError
-        if response.status != HTTPStatus.OK:
-            raise RefusedError
+        check_status(response.status, result.get("error"))
         return result, received
     except (HTTPException, ValueError, RecursionError):
         raise OSError from None
@@ -191,6 +199,11 @@ def call(token: str, job: Call, *, mock: bool) -> Receipt:
     output = result.get("output", {})
     if not isinstance(meta, dict) or not isinstance(output, dict):
         raise OSError
+    if (
+        response.get("x-treg-idempotent-replay", "").lower() == "true"
+        and "x-treg-original-cost-micro" not in response
+    ):
+        raise UnavailableError
     charge: Any = response.get(
         "x-treg-original-cost-micro",
         response.get("x-treg-cost-micro", meta.get("charged_micro")),

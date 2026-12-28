@@ -1,5 +1,6 @@
 """USD crosses the handler boundary. All ledger and reservation arithmetic uses integers."""
 
+import json
 import sqlite3
 from decimal import Decimal
 
@@ -24,13 +25,7 @@ def amounts(conn: DB, month: str, exclude: int = 0) -> tuple[int, int, int | Non
     # a last-row edit releases it during I/O, hold just that call as an unknown
     # charge. The receipt replaces the hold even when the table no longer exists.
     spent = conn.execute(
-        """SELECT coalesce(sum(coalesce(c.real_cost,c.max_cost)),0)
-        FROM treg_calls c WHERE substr(c.sent_at,1,7)=? AND (
-        c.state IN ('answered','unknown') OR (
-            c.state='sent' AND c.outcome IS NULL AND NOT EXISTS (
-                SELECT 1 FROM runs r WHERE r.id=c.run_id AND r.state IN ('running','paused')
-            )
-        ))""",
+        "SELECT coalesce(sum(cost),0) FROM monthly_calls WHERE month=?",
         (month,),
     ).fetchone()[0]
     reserved = conn.execute(
@@ -40,6 +35,23 @@ def amounts(conn: DB, month: str, exclude: int = 0) -> tuple[int, int, int | Non
     ).fetchone()[0]
     budget = settings(conn)["monthly_budget"]
     return spent, reserved, None if budget is None else budget - spent - reserved
+
+
+def history(conn: DB, table_id: int, month: str, visible: list[int]) -> dict[str, float | str]:
+    """Reconcile this table to settings, including holds and charges before the visible page."""
+    spent, earlier, uncertain = conn.execute(
+        """SELECT sum(c.cost),
+                  sum(CASE WHEN c.run_id NOT IN (SELECT value FROM json_each(?)) THEN c.cost END),
+                  sum(CASE WHEN c.uncertain THEN c.cost END)
+           FROM monthly_calls c JOIN runs r ON c.run_id=r.id WHERE r.table_id=? AND c.month=?""",
+        (json.dumps(visible), table_id, month),
+    ).fetchone()
+    return {
+        "month": month,
+        "spent": dollars(spent or 0),
+        "earlier": dollars(earlier or 0),
+        "uncertain": dollars(uncertain or 0),
+    }
 
 
 AMOUNTS = "Enter all four amounts in dollars, greater than zero."
@@ -104,11 +116,30 @@ def confirm_cost(expected: float, maximum: int) -> None:
         raise Fail(COST_CHANGED)
 
 
+def lower_limit(config: sqlite3.Row, price: dict[str, int], lookup: bool) -> str:
+    if price["maximum"] > config["monthly_budget"]:
+        return ""  # The monthly refusal takes precedence.
+    for label, limit, approved in (
+        ("email check", "max_per_check", price["check"]),
+        ("lookup", "max_per_lookup", price["lookup"] if lookup else 0),
+        ("run", "max_per_run", price["maximum"]),
+    ):
+        if config[limit] < approved:
+            return (
+                f"The maximum per {label} is now {money(config[limit])}. "
+                f"Set it to at least {money(approved)} on the treg screen to resume, "
+                "or stop and start a new run with the lower limit."
+            )
+    return ""
+
+
 def approve(conn: DB, month: str, maximum: int, *, exclude: int = 0, spent: int = 0) -> None:
     """Called under the same IMMEDIATE transaction that creates or resumes the run."""
     if not maximum:
         return
     config = settings(conn)
+    if config["cost_warning"]:
+        raise Fail(config["cost_warning"])
     _, _, left = amounts(conn, month, exclude)
     if left is None:
         raise Fail(LIMITS_REQUIRED)

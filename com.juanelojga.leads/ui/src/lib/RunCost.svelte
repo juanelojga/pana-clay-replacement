@@ -5,6 +5,9 @@
   let { run }: { run: Run } = $props();
 </script>
 
+{#if run.cost_warning}
+  <p role="alert">{run.cost_warning}</p>
+{/if}
 <p class="secondary">
   Started by {run.started_by} · <time datetime={run.created_at}>{dateLabel(run.created_at)}</time>
 </p>

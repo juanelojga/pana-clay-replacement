@@ -64,7 +64,30 @@ export async function preview(test) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(args),
     });
+  function stopPreview() {
+    if (child.exitCode === null && child.signalCode === null) {
+      try {
+        process.kill(-child.pid, 'SIGTERM');
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error;
+      }
+    }
+  }
   let browser;
+  let closing;
+  const close = () =>
+    (closing ??= (async () => {
+      try {
+        await browser?.close();
+      } finally {
+        stopPreview();
+        recorder.close();
+        await rm(home, { recursive: true, force: true });
+      }
+    })());
+  const interrupt = () => void close().finally(() => process.exit(1));
+  process.once('SIGINT', interrupt);
+  process.once('SIGTERM', interrupt);
   try {
     await until(() => ready, 'preview');
     assert.equal((await query('treg_status')).mock, true, 'A preview must use the offline fixture');
@@ -84,9 +107,11 @@ export async function preview(test) {
     page.on('pageerror', (error) => failures.push(error.message));
     page.on('console', (entry) => safe(entry.text()));
     let connections = 0;
-    let outage = false;
-    const loseBalanceOnce = () => {
-      outage = true;
+    // Exercise installed consent and balance-offline UI without changing
+    // the local transport, server credentials or any server-side state.
+    let statusOverride;
+    const nextStatus = (fields) => {
+      statusOverride = fields;
     };
     page.on('response', (response) => {
       if (response.status() >= 400 && response.request().resourceType() === 'stylesheet')
@@ -107,12 +132,10 @@ export async function preview(test) {
         const response = await route.fetch();
         safe(await response.text());
         inspected++;
-        if (outage && req.url().startsWith(root + '_api/queries/treg_status')) {
-          outage = false;
-          return route.fulfill({
-            response,
-            json: { ...(await response.json()), problem: 'unreachable' },
-          });
+        if (statusOverride && req.url().startsWith(root + '_api/queries/treg_status')) {
+          const fields = statusOverride;
+          statusOverride = undefined;
+          return route.fulfill({ response, json: { ...(await response.json()), ...fields } });
         }
         return route.fulfill({ response });
       }
@@ -148,7 +171,7 @@ export async function preview(test) {
       );
       assert.deepEqual(failures, []);
     };
-    await test({ page, root, event, query, notifications, check, loseBalanceOnce });
+    await test({ page, root, event, query, notifications, check, nextStatus });
 
     assert.ok(connections >= 2);
     assert.deepEqual(failures, []);
@@ -159,9 +182,8 @@ export async function preview(test) {
         ' GUI API replies inspected. Credentials confined to Connect. Temporary tables removed.',
     );
   } finally {
-    await browser?.close();
-    if (child.exitCode === null) process.kill(-child.pid, 'SIGTERM');
-    recorder.close();
-    await rm(home, { recursive: true, force: true });
+    await close();
+    process.off('SIGINT', interrupt);
+    process.off('SIGTERM', interrupt);
   }
 }

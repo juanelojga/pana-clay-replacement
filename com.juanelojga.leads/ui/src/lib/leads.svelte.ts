@@ -9,6 +9,7 @@ import {
   type LeadTable,
   type LeadRow,
   type ListRowsReply,
+  type ListRunsReply,
   type RowDetail,
   type Run,
   type Summary,
@@ -101,6 +102,7 @@ export class Leads {
   page = $state.raw<ListRowsReply>(emptyPage());
   row = $state.raw<RowDetail | null>(null);
   runs = $state.raw<Run[]>([]);
+  tableSpending = $state.raw<ListRunsReply['spending']>();
   testRows = $state.raw<LeadRow[]>([]);
   testRun = $derived(
     this.runs.find((r) => r.column_id === this.route.column && r.scope === 'test'),
@@ -166,6 +168,7 @@ export class Leads {
       this.table = null;
       this.columns = [];
       this.runs = [];
+      this.tableSpending = undefined;
       this.testRows = [];
       this.page = emptyPage();
       this.#keys.clear();
@@ -293,7 +296,7 @@ export class Leads {
     }
     const filters = v.filters.filter((f) => columns.some((c) => c.id === f.column_id));
     const sort = columns.some((c) => String(c.id) === v.sort) ? v.sort : '';
-    const runs = (await this.api.listRuns({ table_id })).items;
+    const { items: runs, spending } = await this.api.listRuns({ table_id });
     if (generation !== this.#wanted) return;
     if (route.screen === 'column') {
       if (route.column && !columns.some((c) => c.id === route.column))
@@ -323,6 +326,7 @@ export class Leads {
     applyMeta();
     if (detail && this.#changed('row', detail)) this.row = detail;
     if (this.#changed('runs', runs)) this.runs = runs;
+    if (this.#changed('tableSpending', spending)) this.tableSpending = spending;
     if (this.#changed('page', page)) this.page = page;
     if (route.screen === 'table' && v.selected.length) {
       const selected = v.selected.filter((id) => page.items.some((r) => r.id === id));

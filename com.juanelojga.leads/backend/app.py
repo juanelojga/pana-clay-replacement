@@ -36,7 +36,7 @@ from work import (
     claimed_cell,
     expire_claims,
     protect_manual_answer,
-    requeue_stopped,
+    requeue_claims,
     review_revision,
     skip_unlinked_people,
     supersede_stopped,
@@ -264,6 +264,19 @@ MIGRATIONS = [
     DROP TABLE person_fields;
     UPDATE lead_rows AS r SET company_name=v.value FROM cells v
         JOIN columns c ON c.id=v.column_id WHERE r.id=v.row_id AND c.builtin='company';
+    """,
+    # Keep receipts visible across edits and the history's 20-run page boundary.
+    """
+    ALTER TABLE treg_settings ADD COLUMN cost_warning TEXT;
+    CREATE INDEX calls_by_cell ON treg_calls(row_id,column_id);
+    CREATE VIEW monthly_calls AS
+        SELECT c.run_id,substr(c.sent_at,1,7) AS month,
+               coalesce(c.real_cost,c.max_cost) AS cost,c.real_cost IS NULL AS uncertain
+        FROM treg_calls c WHERE c.state IN ('answered','unknown') OR (
+            c.state='sent' AND c.outcome IS NULL AND NOT EXISTS (
+                SELECT 1 FROM runs r WHERE r.id=c.run_id AND r.state IN ('running','paused')
+            )
+        );
     """,
 ]
 
@@ -886,6 +899,19 @@ def page_cells(conn: DB, ids: list[int]) -> dict[int, dict[str, Record]]:
         (json.dumps(ids),),
     ):
         result[work["row_id"]][str(work["column_id"])] = {**EMPTY_CELL, "state": work["state"]}
+    # Keep paid misses visible during checks and across retries, edits and runs.
+    for charge in conn.execute(
+        """SELECT a.row_id,a.column_id,a.cost,c.provider FROM (
+            SELECT row_id,column_id,sum(real_cost) AS cost,max(id) AS last_id FROM treg_calls
+            WHERE state='answered' AND row_id IN (SELECT value FROM json_each(?))
+            GROUP BY row_id,column_id
+        ) a JOIN treg_calls c ON c.id=a.last_id JOIN columns col ON col.id=a.column_id""",
+        (json.dumps(ids),),
+    ):
+        billed = result[charge["row_id"]].setdefault(str(charge["column_id"]), dict(EMPTY_CELL))
+        billed["cost"] = spending.dollars(charge["cost"])
+        if billed["state"] in {"empty", "checking"}:
+            billed["provider"] = charge["provider"]
     return result
 
 
@@ -1210,6 +1236,13 @@ def column_removed() -> Result:
             for c in columns(conn, col["table_id"])
         ):
             raise Fail("Another column's Only run if uses this column. Change that first.")
+        # Keep receipts attributable to a run even after the owner removes the
+        # column. Its answers and pending inputs still disappear with the column.
+        conn.execute(
+            """UPDATE runs SET column_id=NULL,state='finished',finished_at=coalesce(finished_at,?)
+            WHERE column_id=? AND EXISTS(SELECT 1 FROM treg_calls WHERE run_id=runs.id)""",
+            (now(), col["id"]),
+        )
         conn.execute("DELETE FROM columns WHERE id=?", (col["id"],))
         reorder(conn, [c["id"] for c in columns(conn, col["table_id"]) if not c["draft"]])
     return None
@@ -1958,7 +1991,8 @@ def companies_found() -> Result:
             return reply
         data = {"lookup": {"q": request["description"], "limit": 1}, "remaining": reply["left"]}
         conn.execute(
-            "UPDATE work SET step='lookup',data=? WHERE run_id=?", (json.dumps(data), run["id"])
+            "UPDATE work SET step='lookup',attempts=0,data=? WHERE run_id=?",
+            (json.dumps(data), run["id"]),
         )
     dispatch(run["id"], notify=False)
     return reply
@@ -1984,6 +2018,23 @@ def resume_revision(conn: DB, run: sqlite3.Row) -> str:
     return review_revision(conn, waiting, request)
 
 
+def resume_plan(conn: DB, run: sqlite3.Row, left: int | None) -> Record:
+    # Do not infer remaining work from the live column. Settings can change after Stop.
+    steps = conn.execute(
+        """SELECT max(step='pana'), max(step='lookup' OR (
+          json_type(data,'$.lookup') IS NOT NULL AND json_type(data,'$.found') IS NULL
+          AND json_type(data,'$.unclear') IS NULL))
+        FROM work WHERE run_id=? AND state IN ('pending','claimed')""",
+        (run["id"],),
+    ).fetchone()
+    paid = resume_cost(run) > 0
+    return {
+        "research": bool(steps[0]),
+        "lookup": paid and bool(steps[1]),
+        "budget_left": spending.dollars(max(0, left)) if left is not None else None,
+    }
+
+
 @trick.handler("list_runs")
 def list_runs() -> Result:
     table_id = trick.param("table_id", int)
@@ -1996,6 +2047,9 @@ def list_runs() -> Result:
             (table_id,),
         )
         items = []
+        config = spending.settings(conn)
+        month = now()[:7]
+        left = None
         for r in runs:
             item = {
                 k: r[k]
@@ -2021,11 +2075,24 @@ def list_runs() -> Result:
                 stalled=stalled(conn, r),
                 left=remaining(r),
             )
+            if warning := request.get("cost_warning"):
+                item["cost_warning"] = warning
             if "start_revision" in request:
                 item["start_revision"] = request["start_revision"]
             item["resume_cost"] = spending.dollars(resume_cost(r))
-            if original and (item["stalled"] or r["state"] in {"stopped", "paused"}):
-                item["resume_revision"] = resume_revision(conn, r)
+            if item["stalled"] or r["state"] in {"stopped", "paused"}:
+                if left is None and item["resume_cost"]:
+                    _, _, left = spending.amounts(conn, month)
+                plan = resume_plan(conn, r, left)
+                item["resume_plan"] = plan
+                if original:
+                    item["resume_revision"] = resume_revision(conn, r)
+                if item["resume_cost"]:
+                    issue = spending.lower_limit(config, request["price"], plan["lookup"])
+                    if issue:
+                        item["limit_issue"] = issue
+                    if config["cost_warning"]:
+                        item["cost_warning"] = config["cost_warning"]
             if r["scope"] == "test":
                 # The first five qualifying rows can span several pages.
                 item["row_ids"] = [
@@ -2036,7 +2103,8 @@ def list_runs() -> Result:
                     )
                 ]
             items.append(item)
-        return {"items": items}
+        totals = spending.history(conn, table_id, month, [item["id"] for item in items])
+        return {"items": items, "spending": totals}
 
 
 @trick.handler("run_stopped")
@@ -2094,19 +2162,14 @@ def approve_resume(conn: DB, run: sqlite3.Row) -> None:
             (?='stopped' AND state='sent' AND outcome IS NULL))""",
         (run["id"], run["state"]),
     ).fetchone()[0]
-    if run["paused_reason"] == "budget":
-        _, _, left = spending.amounts(conn, now()[:7], run["id"])
-        price = json.loads(run["request"])["price"]
-        if (
-            left is None
-            or left < resume_cost(run) - unknown
-            or config["max_per_run"] < run["max_cost"]
-            or config["max_per_check"] < price["check"]
-            or config["max_per_lookup"] < price["lookup"]
-        ):
-            raise Fail(
-                "This month's budget is still used up. Raise it on the treg screen, then resume."
-            )
+    _, _, left = spending.amounts(conn, now()[:7], run["id"])
+    if run["paused_reason"] == "budget" and (left is None or left < resume_cost(run) - unknown):
+        raise Fail(
+            "This month's budget is still used up. Raise it on the treg screen, then resume."
+        )
+    plan = resume_plan(conn, run, left)
+    if issue := spending.lower_limit(config, json.loads(run["request"])["price"], plan["lookup"]):
+        raise Fail(issue)
     spending.approve(
         conn, now()[:7], run["max_cost"], exclude=run["id"], spent=run["real_cost"] + unknown
     )
@@ -2136,11 +2199,12 @@ def resume(run_id: int, review: Record | None = None) -> int:
             ):
                 raise Fail("The run changed. Check its progress before resuming.")
         ensure_idle(conn, run["table_id"], exclude=run_id)
+        if warning := json.loads(run["request"]).get("cost_warning"):
+            raise Fail(warning + " Stop this run and review the remaining rows separately.")
         if resume_cost(run):
             approve_resume(conn, run)
         if run["column_id"] is not None:
-            if run["state"] == "stopped":
-                requeue_stopped(conn, run_id)
+            requeue_claims(conn, run_id)
             run = recount(conn, run_id)
             if run["state"] == "finished":
                 return 0
@@ -2432,7 +2496,6 @@ def save_people(
     people: list[Record],
     *,
     provider: str = "",
-    cost: int = 0,
 ) -> int:
     company_id = item["row_id"]
     matched: set[int] = set()
@@ -2455,6 +2518,12 @@ def save_people(
         ).fetchall()
         names = {r["name"].casefold(): r["id"] for r in existing}
         profiles = {r["profile"]: r["id"] for r in existing if r["profile"]}
+        # Bind a newly discovered profile to a known name before processing
+        # spelling variants, even when they came first in the same answer.
+        for person in people:
+            known = names.get(person["name"].casefold())
+            if known and person["profile_link"]:
+                profiles.setdefault(person["profile_link"], known)
         maximum = json.loads(run["request"])["column"]["max_people"]
         for person in people:
             if len(matched) >= maximum:
@@ -2476,9 +2545,17 @@ def save_people(
                 if provider:
                     conn.execute("UPDATE cells SET provider=? WHERE row_id=?", (provider, row_id))
                 room -= 1
-                names[key] = row_id
-                if link:
-                    profiles[link] = row_id
+            elif link:
+                conn.execute(
+                    """INSERT INTO cells(row_id,column_id,value,source,provider)
+                    VALUES(?,?,?,?,?) ON CONFLICT(row_id,column_id) DO UPDATE SET
+                    value=excluded.value,source=excluded.source,provider=excluded.provider
+                    WHERE cells.value='' AND cells.by_hand=0""",
+                    (row_id, fields["profile_link"], link, person["source"], provider),
+                )
+            names.setdefault(key, row_id)
+            if link:
+                profiles.setdefault(link, row_id)
             matched.add(row_id)
     conn.execute(
         """INSERT OR REPLACE INTO cells(row_id,column_id,value,state,date,provider,cost)
@@ -2490,7 +2567,7 @@ def save_people(
             "done" if matched else "not_found",
             now(),
             provider,
-            cost,
+            cell_cost(conn, item),
         ),
     )
     return len(matched)
@@ -2527,12 +2604,27 @@ def validated_candidates(raw: object) -> list[Record]:
     return candidates
 
 
+def cell_cost(conn: DB, item: sqlite3.Row) -> int:
+    charge = conn.execute(
+        """SELECT coalesce(sum(real_cost),0) FROM treg_calls
+        WHERE row_id=? AND column_id=? AND state='answered'""",
+        (item["row_id"], item["column_id"]),
+    ).fetchone()
+    return int(charge[0])
+
+
 def store_email(
-    conn: DB, item: sqlite3.Row, candidates: list[Record], status: str, chosen: Record | None
+    conn: DB,
+    item: sqlite3.Row,
+    candidates: list[Record],
+    status: str,
+    chosen: Record | None,
+    *,
+    provider: str = "",
 ) -> None:
     conn.execute(
         """INSERT OR REPLACE INTO cells(row_id,column_id,value,state,
-                 source,email_status,candidates,date) VALUES(?,?,?,?,?,?,?,?)""",
+                 source,email_status,candidates,date,provider,cost) VALUES(?,?,?,?,?,?,?,?,?,?)""",
         (
             item["row_id"],
             item["column_id"],
@@ -2542,6 +2634,8 @@ def store_email(
             status,
             json.dumps(candidates),
             now(),
+            provider,
+            cell_cost(conn, item),
         ),
     )
 
@@ -2561,7 +2655,7 @@ def save_answer(conn: DB, run: sqlite3.Row, work_id: int, answer: Record) -> boo
         candidates = [] if missing else validated_candidates(answer.get("candidates"))
         if paid and (candidates or col.get("try_treg")):
             conn.execute(
-                """UPDATE work SET state='pending',claimed_at=NULL,step=?,
+                """UPDATE work SET state='pending',claimed_at=NULL,attempts=0,step=?,
                 data=json_set(data,'$.candidates',json(?)) WHERE id=?""",
                 ("check" if candidates else "lookup", json.dumps(candidates), work_id),
             )
@@ -2581,7 +2675,7 @@ def save_answer(conn: DB, run: sqlite3.Row, work_id: int, answer: Record) -> boo
     if run["kind"] == "find_people":
         if missing and paid and col["try_treg"]:
             conn.execute(
-                """UPDATE work SET state='pending',claimed_at=NULL,step='lookup'
+                """UPDATE work SET state='pending',claimed_at=NULL,attempts=0,step='lookup'
                 WHERE id=?""",
                 (work_id,),
             )
@@ -2808,6 +2902,7 @@ def treg_status() -> Result:
             "left": spending.dollars(max(0, left)) if left is not None else None,
             "limits": limits,
             "problem": config["problem"],
+            "cost_warning": config["cost_warning"],
         }
 
 
@@ -2820,7 +2915,7 @@ def treg_connected() -> Result:
         stamp = now()
         conn.execute(
             """UPDATE treg_settings SET balance=?,connected_at=?,balance_at=?,
-                        checked_at=?,problem=NULL""",
+                        checked_at=?,problem=NULL,cost_warning=NULL""",
             (balance, stamp, stamp, stamp),
         )
         treg.store_secret(trick, token)

@@ -40,7 +40,7 @@
 {#if cell.provider || (email && cell.email_status)}
   <span class="pana-list__description">
     {(cell.provider || (cell.by_hand ? 'Entered by hand' : 'Pana')) +
-      (email || cell.cost ? ' · ' + money(cell.cost ?? 0) : '')}
+      (email || cell.cost ? ' · ' + money(cell.cost ?? 0) + (cell.cost ? ' total' : '') : '')}
   </span>
 {/if}
 {#if cell.date || cell.by_hand}

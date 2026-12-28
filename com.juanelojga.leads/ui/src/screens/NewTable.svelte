@@ -1,6 +1,6 @@
 <script lang="ts">
   import TryTreg from '../lib/TryTreg.svelte';
-  import { costChanged, priceText, runFor } from '../lib/run';
+  import { sharingNotice, costChanged, priceText, runFor } from '../lib/run';
   import { HandlerError, type TregStatusReply } from '../lib/api';
   import Import from './Import.svelte';
   import { tick } from 'svelte';
@@ -158,7 +158,7 @@
         );
       const details =
         paid && estimate
-          ? priceText(estimate) + ' Only the description is shared with treg.'
+          ? priceText(estimate) + sharingNotice('company_search', true, estimate.mock)
           : 'No treg cost.';
       if (
         finding &&

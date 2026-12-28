@@ -102,7 +102,7 @@ def supersede_stopped(conn: sqlite3.Connection, column_id: int, rows: list[int])
     return {row[0] for row in removed}
 
 
-def requeue_stopped(conn: sqlite3.Connection, run_id: int) -> None:
+def requeue_claims(conn: sqlite3.Connection, run_id: int) -> None:
     # Keep proof of an unexpired claim in case its reply arrives just after Resume.
     conn.execute(
         """UPDATE work SET state='pending'

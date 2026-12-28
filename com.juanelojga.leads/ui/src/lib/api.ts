@@ -31,6 +31,9 @@ export type Run = RunSummary & {
   lookups?: number;
   reserved?: number;
   resume_cost?: number;
+  resume_plan?: { research: boolean; lookup: boolean; budget_left: number | null };
+  limit_issue?: string;
+  cost_warning?: string;
   mock?: boolean;
 };
 export type LeadTable = {
@@ -112,7 +115,10 @@ export type ImportPreviewReply = Result & {
   separator: string;
   suggested: Mapping[];
 };
-export type ListRunsReply = Result & { items: Run[] };
+export type ListRunsReply = Result & {
+  items: Run[];
+  spending?: { month: string; spent: number; earlier: number; uncertain: number };
+};
 
 export type RunScope = 'test' | 'selected' | 'all';
 export type RunInput = { column_id: number; scope: RunScope; row_ids: string; redo: boolean };
@@ -137,6 +143,7 @@ export type Limits = {
   max_per_lookup: number;
 };
 export type TregStatusReply = Result & {
+  cost_warning?: string | null;
   connected: boolean;
   mock: boolean;
   balance: number | null;

@@ -114,6 +114,23 @@ class Contract(unittest.TestCase):
                 (result.outcome, result.provider, result.cost), (expected, "verifier", 2943)
             )
 
+    def test_replay_without_original_price_never_turns_a_possible_charge_into_zero(self) -> None:
+        self.response(
+            200,
+            {"output": {"status": "valid"}},
+            **{"X-Treg-Cost-Micro": "0", "X-Treg-Idempotent-Replay": "true"},
+        )
+        with self.assertRaises(treg.UnavailableError):
+            treg.call(self.key, self.call, mock=False)
+
+    def test_unclassified_server_errors_cannot_release_an_uncertain_charge(self) -> None:
+        self.response(500, {"detail": "temporary"})
+        with self.assertRaises(TimeoutError):
+            treg.call(self.key, self.call, mock=False)
+        self.response(502, {"error": "route_failed"})
+        with self.assertRaises(treg.RefusedError):
+            treg.call(self.key, self.call, mock=False)
+
     def test_billed_empty_result_is_accounted_even_if_http_404(self) -> None:
         self.response(
             404,

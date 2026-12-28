@@ -14,7 +14,7 @@ if (shots) await mkdir(shots, { recursive: true });
 const failures = new Set();
 let audits = 0;
 
-await preview(async ({ page, root, query, event, notifications, check, loseBalanceOnce }) => {
+await preview(async ({ page, root, query, event, notifications, check, nextStatus }) => {
   const button = (name) => page.getByRole('button', { name, exact: typeof name === 'string' });
   const label = (name) => page.getByLabel(name, { exact: true });
   const text = (value) => page.getByText(value, { exact: true }).first().waitFor();
@@ -72,7 +72,7 @@ await preview(async ({ page, root, query, event, notifications, check, loseBalan
     if (shots && save)
       await page.screenshot({
         path: join(shots, name + '.png'),
-        fullPage: true,
+        fullPage: !(await page.locator('dialog[open]').count()),
         animations: 'disabled',
       });
   }
@@ -89,6 +89,17 @@ await preview(async ({ page, root, query, event, notifications, check, loseBalan
     for (const [width, height] of layouts)
       for (const theme of palette) {
         await page.setViewportSize({ width, height });
+        nextStatus({ mock: false });
+        await goto({ treg: 1 }, theme);
+        await type('treg token', 'mock-slow');
+        await enter('Connect');
+        const consent = page.getByRole('alertdialog');
+        await consent.getByText(/treg.to.*balance.*Backstage/).waitFor();
+        await screen('connect-review-' + width + '-' + theme, width === 320 && theme === 'light');
+        await press('Escape');
+        await consent.waitFor({ state: 'hidden' });
+        assert.equal(await label('treg token').inputValue(), 'mock-slow');
+        assert.equal((await query('treg_status')).connected, false);
         await goto({ treg: 1 }, theme);
         await label('treg token').waitFor();
         await screen('disconnected-' + width + '-' + theme);
@@ -333,7 +344,10 @@ await preview(async ({ page, root, query, event, notifications, check, loseBalan
         await button('New table').click();
         await label('Find companies').check();
         await label('Companies to find').fill('Hospital software in Texas');
-        await page.getByRole('switch').check();
+        const switchField = page.getByRole('switch');
+        await page.getByText(/· Off/).first().waitFor();
+        await switchField.check();
+        await page.getByText(/· On/).first().waitFor();
         await state('search', width === 375);
         console.log('Layout checks', width, theme);
       }
@@ -342,7 +356,7 @@ await preview(async ({ page, root, query, event, notifications, check, loseBalan
     await auditViews();
     // Feed the same last-known balance back with a simulated network outage.
     // All pause causes below use real handler and worker state.
-    loseBalanceOnce();
+    nextStatus({ problem: 'unreachable' });
     await page.setViewportSize({ width: 320, height: 710 });
     await goto({ treg: 1 }, 'dark');
     await button('Try again').waitFor();
@@ -390,6 +404,18 @@ await preview(async ({ page, root, query, event, notifications, check, loseBalan
             'pause-' + reason + '-' + width + '-' + theme,
             width === 320 && theme === 'dark',
           );
+          if (reason === 'treg') {
+            await enter('Resume');
+            const review = page.getByRole('alertdialog');
+            const detail = await review.innerText();
+            assert.match(detail, /No new Pana research/);
+            assert.match(detail, /budget is left/);
+            assert.match(detail, /only candidate emails/);
+            await screen('resume-review-' + width + '-' + theme, width === 320 && theme === 'dark');
+            await press('Escape');
+            await review.waitFor({ state: 'hidden' });
+            assert.equal((await latest()).state, 'paused');
+          }
         }
       await event('run_stopped', { id: run_id });
     }

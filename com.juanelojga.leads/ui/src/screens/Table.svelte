@@ -2,7 +2,7 @@
   import { removeRows } from '../lib/remove';
   import { type Leads, labelCount, stateText } from '../lib/leads.svelte';
   import type { LeadRow, Column, Cell } from '../lib/api';
-  import { display, link, rowName } from '../lib/values';
+  import { display, link, rowName, money } from '../lib/values';
   import { pana } from '../lib/design';
   import RunCost from '../lib/RunCost.svelte';
   import Progress from './Progress.svelte';
@@ -155,6 +155,18 @@
           Run history
         </summary>
         {#if v.historyOpen}
+          {@const spending = store.tableSpending}
+          {#if spending?.spent}
+            <p class="secondary">
+              This table · {money(spending.spent)} this month (UTC){store.runs[0]?.mock
+                ? ' · simulated'
+                : ''}
+              {#if spending.earlier}
+                · {money(spending.earlier)} from earlier runs{/if}
+              {#if spending.uncertain}
+                · {money(spending.uncertain)} pending confirmation{/if}
+            </p>
+          {/if}
           <ul
             class="pana-list pana-list--divided pana-list--wrap"
             role="list"

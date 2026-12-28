@@ -22,11 +22,13 @@
     <div class="pana-banner-frame" tabindex="-1" role={store.problem ? 'alert' : 'status'}>
       <div
         class="pana-banner"
-        class:pana-banner--warning={!!store.problem}
+        class:pana-banner--neutral={!!store.problem}
         class:pana-banner--info={!store.problem}
       >
         <div class="pana-banner__content">
-          <div class="pana-banner__description">{store.problem || store.notice}</div>
+          <div class={store.problem ? 'pana-banner__title' : 'pana-banner__description'}>
+            {store.problem || store.notice}
+          </div>
         </div>
         {#if store.problem}
           <div class="pana-banner__end">

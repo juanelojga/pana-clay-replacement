@@ -3,7 +3,7 @@
   import type { Run } from '../lib/api';
   import { money } from '../lib/values';
   import RunCost from '../lib/RunCost.svelte';
-  import { quotedRequest } from '../lib/run';
+  import { sharingNotice, quotedRequest } from '../lib/run';
   let { store, run }: { store: Leads; run: Run } = $props();
   const reasons = {
     balance: 'The treg balance is empty. Add credit in treg, then resume.',
@@ -33,16 +33,43 @@
       run.description,
       run.resume_revision,
       run.resume_cost,
+      run.resume_plan,
+      run.limit_issue,
+      run.cost_warning,
       run.real_cost,
     ]);
   async function change(resume: boolean) {
     if (store.busy) return;
     const id = run.id,
-      expected = runKey(),
       origin = store.route;
+    if (resume && run.resume_cost) {
+      store.busy = 'review';
+      try {
+        await store.refresh();
+        if (
+          store.route !== origin ||
+          store.problem ||
+          !store.runs.some((r) => r.id === id) ||
+          !resumable
+        )
+          return;
+      } finally {
+        store.busy = '';
+      }
+    }
+    const expected = runKey();
     if (resume) {
       const left = labelCount(run.left);
       const cost = run.resume_cost ?? 0;
+      const plan = run.resume_plan;
+      const research =
+        plan?.research === false
+          ? ' No new Pana research.'
+          : ' Pana uses your research allowance for the remaining research.';
+      const available =
+        typeof plan?.budget_left === 'number'
+          ? ' ' + money(plan.budget_left) + " of this month's budget is left after reservations."
+          : '';
       const spending = cost
         ? ' Up to ' +
           money(cost) +
@@ -51,7 +78,9 @@
           ' limit minus ' +
           money(run.real_cost) +
           ' spent.' +
-          (run.mock ? ' Simulated charges.' : '')
+          available +
+          (run.mock ? ' Simulated charges.' : '') +
+          sharingNotice(run.kind, !!plan?.lookup, run.mock)
         : ' No treg cost.';
       if (
         !(await store.confirm(
@@ -63,7 +92,7 @@
             left +
             ' left. Original request ' +
             quotedRequest(run.description) +
-            ' Pana will research those rows using your allowance.' +
+            research +
             spending,
           cost ? 'Resume for up to ' + money(cost) : 'Resume ' + left,
           false,
@@ -115,11 +144,13 @@
       </div>
     </div>
   </div>
-  {#if paused && run.paused_reason}
+  {#if run.limit_issue && !run.cost_warning}
+    <p role="status">{run.limit_issue} {labelCount(run.left)} left.</p>
+  {:else if paused && run.paused_reason && !run.cost_warning}
     <div class="pana-banner-frame" role="status">
-      <div class="pana-banner pana-banner--warning">
+      <div class="pana-banner pana-banner--neutral">
         <div class="pana-banner__content">
-          <div class="pana-banner__description">
+          <div class="pana-banner__title">
             {reasons[run.paused_reason]}
             {labelCount(run.left)} left.
           </div>
@@ -162,7 +193,7 @@
           disabled={!!store.problem ||
             !!store.busy ||
             !!(store.running && store.running.id !== run.id)}
-          aria-busy={store.busy === 'resume'}
+          aria-busy={store.busy === 'resume' || store.busy === 'review'}
           onclick={() => change(true)}
         >
           Resume

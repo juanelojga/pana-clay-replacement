@@ -1360,6 +1360,32 @@ it('counts failed rows as processed in the bar while reporting outcomes separate
 const limits = { monthly_budget: 20, max_per_run: 5, max_per_check: 0.005, max_per_lookup: 0.03 };
 const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
 
+it('confirms installed verification before sending and keeps the masked field on Cancel', async () => {
+  const api = setup();
+  const status = api.tregStatus;
+  vi.spyOn(api, 'tregStatus').mockImplementation(async () => ({
+    ...(await status()),
+    mock: false,
+  }));
+  const connect = vi.spyOn(api, 'tregConnected');
+  render(App, { api });
+  await click('treg');
+  await input('treg token', 'mock-private');
+  await click('Connect');
+  const prompt = await screen.findByRole('alertdialog');
+  expect(prompt.textContent).toMatch(/treg.to.*balance.*Backstage/);
+  expect(prompt.textContent).not.toContain('mock-private');
+  expect(connect).not.toHaveBeenCalled();
+  await click('Cancel');
+  expect(field('treg token').value).toBe('mock-private');
+  expect(field('treg token').type).toBe('password');
+  await click('Connect');
+  await click('Verify and connect');
+  await screen.findByText('Connected');
+  expect(connect).toHaveBeenCalledOnce();
+  expect(screen.queryByLabelText('treg token')).toBeNull();
+});
+
 it('opens treg, retries privately, and disconnects only after one confirmation', async () => {
   const api = setup();
   const connect = vi.spyOn(api, 'tregConnected');
@@ -1400,7 +1426,9 @@ it('opens treg, retries privately, and disconnects only after one confirmation',
   const decision = within(await screen.findByRole('alertdialog'));
   expect(decision.getByText('Disconnect treg?')).toBeTruthy();
   expect(
-    decision.getByText('Paid runs pause and emails found from now on stay Probable.'),
+    decision.getByText(
+      /Paid runs pause and emails found from now on stay Probable.*research.*without treg/,
+    ),
   ).toBeTruthy();
   await fireEvent.click(decision.getByText('Cancel'));
   expect(disconnect).not.toHaveBeenCalled();
@@ -1568,6 +1596,29 @@ it('prices Work email checks and lookups separately and asks again after a price
   expect((await api.tregStatus()).reserved).toBe(0.12);
 }, 15000);
 
+it('can clear an earlier paid choice in a saved draft after disconnect', async () => {
+  const api = setup();
+  await api.tregConnected({ token: 'mock' });
+  render(App, { api });
+  await click('New table');
+  await fireEvent.click(await screen.findByLabelText('Find companies'));
+  await input('Table name', 'Draft');
+  await input('Companies to find', 'Clinics');
+  await fireEvent.click(gapSwitch());
+  expect(gapSwitch().checked).toBe(true);
+  popToTables();
+  await screen.findByRole('button', { name: 'New table' });
+  await api.tregDisconnected();
+  await click('New table');
+  await screen.findByText(/Turn this off/);
+  expect(gapSwitch().disabled).toBe(false);
+  await fireEvent.click(gapSwitch());
+  expect(gapSwitch().disabled).toBe(true);
+  expect(field('Companies to find').value).toBe('Clinics');
+  await click('Find companies');
+  expect((await screen.findByRole('alertdialog')).textContent).toContain('No treg cost.');
+});
+
 it('reviews the company lookup budget again without creating two tables', async () => {
   const api = setup();
   await api.tregConnected({ token: 'mock' });
@@ -1734,7 +1785,13 @@ it.each([
     expect(button('Stop')).toBeTruthy();
     await api.tregConnected({ token: 'mock' });
     await api.tregLimitsSet(limits);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(async () => expect((await api.tregStatus()).left).toBe(19.97));
     await click('Resume');
+    const decision = await screen.findByRole('alertdialog');
+    expect(decision.textContent).toContain('No new Pana research.');
+    expect(decision.textContent).toContain('only candidate emails');
+    expect(decision.textContent).toContain('$19.97');
     await click('Resume for up to $0.03');
     await waitFor(
       async () => expect((await api.listRuns({ table_id: 2 })).items[0].state).toBe('finished'),
@@ -1745,6 +1802,7 @@ it.each([
     expect(screen.getAllByText('Verified')).toHaveLength(2);
     await fireEvent.click(screen.getByText('Run history'));
     expect(screen.getAllByText(/Started by owner/).length).toBeGreaterThan(0);
+    expect(await screen.findByText(/This table.*\$0.004.*this month/)).toBeTruthy();
     await click('Open Sam Sample');
     await screen.findByText(/Mock verifier · \$0.002/, {}, { timeout: 3500 });
   },

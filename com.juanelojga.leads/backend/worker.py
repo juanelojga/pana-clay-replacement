@@ -76,6 +76,9 @@ def prepare(conn: DB, item: sqlite3.Row) -> treg.Call | None:
         pause(conn, run["id"], "token")
         return None
     config = spending.settings(conn)
+    if config["cost_warning"]:
+        pause(conn, run["id"], "treg")
+        return None
     if config["problem"] == "token":
         pause(conn, run["id"], "token")
         return None
@@ -92,7 +95,7 @@ def prepare(conn: DB, item: sqlite3.Row) -> treg.Call | None:
             or left < 0
             or reserved < maximum
             or maximum > config["max_per_" + unit]
-            or run["real_cost"] + maximum > config["max_per_run"]
+            or run["max_cost"] > config["max_per_run"]
         ):
             pause(conn, run["id"], "budget")
             return None
@@ -118,12 +121,7 @@ def prepare(conn: DB, item: sqlite3.Row) -> treg.Call | None:
 def finish_email(
     conn: DB, item: sqlite3.Row, data: Record, status: str, chosen: Record | None, *, provider: str
 ) -> None:
-    app.store_email(conn, item, data["candidates"], status, chosen)
-    conn.execute(
-        """UPDATE cells SET provider=?,cost=(SELECT sum(real_cost) FROM treg_calls
-        WHERE run_id=? AND work_id=?) WHERE row_id=? AND column_id=?""",
-        (provider, item["run_id"], item["id"], item["row_id"], item["column_id"]),
-    )
+    app.store_email(conn, item, data["candidates"], status, chosen, provider=provider)
     conn.execute("UPDATE work SET state='done',result=?,data='{}' WHERE id=?", (status, item["id"]))
 
 
@@ -218,7 +216,7 @@ def people_found(conn: DB, item: sqlite3.Row, receipt: treg.Receipt) -> None:
             )
         except Fail:
             continue
-    count = app.save_people(conn, run, item, people, provider=receipt.provider, cost=receipt.cost)
+    count = app.save_people(conn, run, item, people, provider=receipt.provider)
     conn.execute(
         "UPDATE work SET state='done',result=?,data='{}' WHERE id=?", (str(count), item["id"])
     )
@@ -294,6 +292,25 @@ def summary(conn: DB, run: sqlite3.Row) -> str:
     )
 
 
+def freeze_charges(conn: DB, run_id: int, actual: int, maximum: int) -> str:
+    """An anomalous receipt is a real debit. Prevent any more calls until owner review."""
+    warning = (
+        f"treg charged {spending.money(actual)} for a call capped at {spending.money(maximum)}. "
+        "Check the charge in treg. Reconnect to allow new paid runs."
+    )
+    conn.execute("UPDATE treg_settings SET cost_warning=?", (warning,))
+    conn.execute(
+        "UPDATE runs SET request=json_set(request,'$.cost_warning',?) WHERE id=?",
+        (warning, run_id),
+    )
+    conn.execute(
+        """UPDATE runs SET state='paused',paused_reason='treg',activity=?
+        WHERE state='running' AND max_cost>0 AND json_extract(request,'$.unpaid') IS NULL""",
+        (app.now(),),
+    )
+    return warning
+
+
 def record(conn: DB, item: sqlite3.Row, job: treg.Call, receipt: treg.Receipt) -> str:
     run_id = item["run_id"]
     changed = conn.execute(
@@ -309,6 +326,11 @@ def record(conn: DB, item: sqlite3.Row, job: treg.Call, receipt: treg.Receipt) -
         (receipt.cost, job.kind == "check", job.kind != "check", app.now(), run_id),
     )
     conn.execute("UPDATE treg_settings SET balance=max(0,balance-?)", (receipt.cost,))
+    warning = (
+        freeze_charges(conn, run_id, receipt.cost, job.maximum)
+        if receipt.cost > job.maximum
+        else ""
+    )
     # Keep the charge even if the owner removed the table, row or pending cell during the call.
     current = conn.execute(
         """SELECT w.* FROM work w JOIN runs r ON r.id=w.run_id
@@ -316,12 +338,12 @@ def record(conn: DB, item: sqlite3.Row, job: treg.Call, receipt: treg.Receipt) -
         (item["id"],),
     ).fetchone()
     if current is None:
-        return ""
+        return warning
     running = app.get_run(conn, run_id)["state"] == "running"
     conn.execute("UPDATE work SET attempts=0 WHERE id=?", (item["id"],))
     if job.kind == "company_lookup":
         run = company_found(conn, current, receipt)
-        return summary(conn, run) if running and run["state"] == "finished" else ""
+        return summary(conn, run) if running and run["state"] == "finished" else warning
     if job.kind == "check":
         checked(conn, current, receipt)
     elif job.kind == "people_lookup":
@@ -331,7 +353,7 @@ def record(conn: DB, item: sqlite3.Row, job: treg.Call, receipt: treg.Receipt) -
     run = app.recount(conn, run_id)
     if running and run["state"] == "finished":
         return summary(conn, run)
-    return ""
+    return warning
 
 
 ATTEMPTS = 3

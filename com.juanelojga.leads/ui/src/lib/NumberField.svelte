@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pana } from './design';
   // Amounts need the original text for validation. In particular, never let
   // NumberInput's blur formatter round, clamp, or parse a prefix of a budget.
   let {
@@ -34,6 +35,7 @@
   <div class="pana-field__control">
     <div
       class="pana-text-input pana-number-input"
+      use:pana={['PanaTextInput']}
       class:pana-text-input--error={!!error}
       class:pana-text-input--disabled={disabled}
     >
@@ -48,16 +50,14 @@
         aria-valuenow={numeric}
         data-step={usd ? '0.000001' : '1'}
         aria-invalid={error ? true : undefined}
-        aria-describedby={[usd ? id + '-u' : '', error ? id + '-error' : '']
-          .filter(Boolean)
-          .join(' ') || undefined}
-        {disabled}
+        aria-describedby={error ? id + '-error' : undefined}
+        readonly={disabled}
+        aria-disabled={disabled || undefined}
         {value}
         oninput={update}
         onchange={update}
         onfocusout={keepInput}
       />
-      {#if usd}<span class="pana-number-input__unit" id="{id}-u">USD</span>{/if}
     </div>
     {#if error}<div
         id="{id}-error"

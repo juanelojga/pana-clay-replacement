@@ -119,6 +119,23 @@ class Linked(ResearchTable):
 
 
 class FindPeople(Linked):
+    def test_existing_person_gains_a_profile_which_prevents_a_spelling_duplicate(self) -> None:
+        self.add()
+        self.add_column("People", "find_people", PEOPLE)
+        run = self.start()
+        self.claim(run)
+        self.save(run, {"work_id": 1, "people": [{**PERSON, "profile_link": ""}]})
+        for work_id in (2, 3):
+            run = self.start(redo=True)
+            self.claim(run)
+            variant = {**PERSON, "name": "M. López"}
+            answer = [PERSON, variant] if work_id == 2 else [variant]
+            self.save(run, {"work_id": work_id, "people": answer})
+            self.assertEqual(self.rows(2)["total"], 1)
+            self.assertEqual(self.cell(3)["value"], "1")
+            self.assertEqual(self.cell(7, 2)["value"], PERSON["profile_link"])
+            self.assertEqual(self.cell(4, 2)["value"], PERSON["name"])
+
     def test_test_then_save_linked_people_deduplicated_across_runs(self) -> None:
         self.add()
         self.add("pine.example", "Pine")

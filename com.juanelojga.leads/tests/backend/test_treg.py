@@ -303,6 +303,106 @@ class Pauses(Paid):
         self.claim(run)
         return col, run
 
+    def test_cell_cost_is_cumulative_including_a_miss_before_a_pause(self) -> None:
+        col, run = self.queue()
+        with patch("subprocess.Popen", side_effect=foreground):
+            with patch(
+                "treg.call", side_effect=[treg.Receipt(1200, "A", "invalid", {}), PermissionError()]
+            ):
+                self.save(
+                    run, {"work_id": 2, "candidates": [candidate("invalid"), candidate("valid")]}
+                )
+            self.assertEqual(self.history()["paused_reason"], "token")
+            self.assertEqual(self.cell(col, 2)["cost"], 0.0012)
+            self.assertEqual(self.rows(2)["items"][0]["cells"][str(col)]["cost"], 0.0012)
+            self.connect()
+            self.event("run_resumed", id=run)
+            self.assertEqual(self.cell(col, 2)["cost"], 0.0022)
+            redo = self.start(col, redo=True)
+            work_id = self.claim(redo)["items"][0]["work_id"]
+            self.save(redo, {"work_id": work_id, "candidates": [candidate("valid")]})
+            self.assertEqual(self.cell(col, 2)["cost"], 0.0032)
+            self.assertEqual(self.history()["real_cost"], 0.001)
+            self.assertEqual(self.query("treg_status")["spent"], 0.0032)
+
+    def test_removing_a_column_keeps_its_paid_history_but_removes_its_cells(self) -> None:
+        col, run = self.queue()
+        with patch("subprocess.Popen", side_effect=foreground):
+            self.save(run, {"work_id": 2, "candidates": [candidate("valid")]})
+        self.assertTrue(self.event("column_removed", id=col)["ok"])
+        self.assertNotIn(str(col), self.rows(2)["items"][0]["cells"])
+        self.assertEqual(self.query("treg_status")["spent"], 0.001)
+        self.assertEqual(self.history()["real_cost"], 0.001)
+        self.assertEqual(self.history()["state"], "finished")
+        self.assertIsNone(self.history()["column_id"])
+        self.assertEqual(self.history()["column_name"], "Work email")
+        self.error(self.event("run_resumed", id=run), "That run already finished.")
+
+    def test_receipt_over_unit_limit_keeps_the_real_charge_and_halts_all_paid_work(self) -> None:
+        col, run = self.queue(count=2)
+        with (
+            patch("subprocess.Popen", side_effect=foreground),
+            patch("app.notify_owner") as notice,
+            patch("treg.call", return_value=treg.Receipt(6000, "A", "valid", {})) as call,
+        ):
+            self.save(run, *[{"work_id": i, "candidates": [candidate("valid")]} for i in (3, 4)])
+            call.assert_called_once()
+            self.assertEqual(self.history()["state"], "paused")
+            self.assertEqual(self.history()["real_cost"], 0.006)
+            self.assertEqual(self.cell(col, 3)["cost"], 0.006)
+            status = self.query("treg_status")
+            self.assertIn("$0.006", status["cost_warning"])
+            self.assertIn("$0.005", status["cost_warning"])
+            self.assertIn("Check the charge", notice.call_args.args[0])
+            self.assertIn("Check the charge", self.event("run_resumed", id=run)["error"])
+            self.event("run_stopped", id=run)
+            refused = self.begin(col, 1, 0.015)
+            self.assertIn("Check the charge", refused["error"])
+            self.event("treg_disconnected")
+            self.connect()
+            self.assertFalse(self.query("treg_status").get("cost_warning"))
+            self.assertTrue(self.begin(col, 1, 0.015)["ok"])
+            call.assert_called_once()
+
+    def test_last_call_over_run_limit_is_never_reported_as_an_ordinary_success(self) -> None:
+        _, run = self.queue()
+        with (
+            patch("subprocess.Popen", side_effect=foreground),
+            patch("app.notify_owner") as notice,
+            patch("treg.call", return_value=treg.Receipt(16000, "A", "valid", {})),
+        ):
+            self.save(run, {"work_id": 2, "candidates": [candidate("valid")]})
+            self.assertEqual(self.history()["real_cost"], 0.016)
+            self.assertIn("$0.016", self.history()["cost_warning"])
+            self.assertIn("Check the charge", notice.call_args.args[0])
+            self.assertEqual(self.query("treg_status")["spent"], 0.016)
+
+    def test_resume_requeues_a_partial_pana_batch_after_token_refusal(self) -> None:
+        _, run = self.queue("mock-token", count=2)
+        with patch("subprocess.Popen", side_effect=foreground):
+            self.save(run, {"work_id": 3, "candidates": [candidate("valid")]})
+            self.assertEqual(self.history()["paused_reason"], "token")
+            self.connect()
+            self.event("run_resumed", id=run)
+            self.assertEqual([i["work_id"] for i in self.claim(run)["items"]], [4])
+            self.assertTrue(self.save(run, {"work_id": 4, "not_found": True})["finished"])
+        self.assertEqual(self.history()["checks"], 1)
+
+    def test_research_timeouts_do_not_consume_check_retries(self) -> None:
+        with patch("app.now") as clock:
+            clock.return_value = "2026-05-01T00:00:00.000Z"
+            _, run = self.queue()
+            for minute in (10, 20):
+                clock.return_value = f"2026-05-01T00:{minute}:00.000Z"
+                self.assertEqual(self.claim(run)["items"][0]["work_id"], 2)
+            with (
+                patch("subprocess.Popen", side_effect=foreground),
+                patch("treg.call", side_effect=TimeoutError) as call,
+            ):
+                self.save(run, {"work_id": 2, "candidates": [candidate("valid")]})
+                self.assertEqual(call.call_count, 3)
+                self.assertEqual(self.history()["paused_reason"], "treg")
+
     def test_disconnect_while_checking_keeps_results_and_protects_reservation(self) -> None:
         col, run = self.queue(count=2)
         with patch("subprocess.Popen"):
@@ -405,6 +505,7 @@ class Pauses(Paid):
             self.event("run_stopped", id=run)
             self.assertEqual(self.query("treg_status")["reserved"], 0)
             self.assertEqual(self.query("treg_status")["spent"], 0.005)
+            self.assertEqual(self.query("list_runs", table_id=2)["spending"]["uncertain"], 0.005)
         with patch("app.now", return_value="2027-01-01T00:00:00.000Z"):
             self.assertEqual(self.query("treg_status")["spent"], 0)
 
@@ -433,6 +534,23 @@ class Pauses(Paid):
             notify.assert_called_once()
         self.assertEqual(self.history()["checks"], 1)
         self.assertEqual(self.cell(col, 2)["email_status"], "verified")
+
+    def test_resume_describes_pending_work_and_a_lowered_check_cap(self) -> None:
+        _, run = self.queue(count=2)
+        self.event("treg_limits_set", **{**LIMITS, "max_per_check": 0.001})
+        with patch("subprocess.Popen", side_effect=foreground):
+            self.save(run, {"work_id": 3, "candidates": [candidate("valid")]})
+            info = self.history()
+            self.assertTrue(info["resume_plan"]["research"])
+            self.assertFalse(info["resume_plan"]["lookup"])
+            self.assertEqual(info["resume_plan"]["budget_left"], 19.97)
+            self.assertEqual(info["paused_reason"], "budget")
+            self.assertIn("maximum per email check", info["limit_issue"])
+            self.assertIn("$0.005", info["limit_issue"])
+            self.error(self.event("run_resumed", id=run), info["limit_issue"])
+            self.event("treg_limits_set", **LIMITS)
+            self.assertTrue(self.event("run_resumed", id=run)["ok"])
+        self.assertEqual(self.history()["checks"], 1)
 
     def test_lowered_budget_blocks_next_call_until_raised(self) -> None:
         col, run = self.queue()
@@ -837,6 +955,29 @@ class Replays(Paid):
 
 
 class Accounting(Paid):
+    def test_monthly_history_reconciles_after_twenty_runs_and_a_month_change(self) -> None:
+        col = self.people()
+        self.connect()
+        with patch("app.now") as clock, patch("subprocess.Popen", side_effect=foreground):
+            clock.return_value = "2026-12-31T23:50:00.000Z"
+            for index in range(22):
+                run = self.start(col, redo=True)
+                work = self.claim(run)["items"][0]
+                self.save(run, {"work_id": work["work_id"], "candidates": [candidate("valid")]})
+                if index == 20:
+                    history = self.query("list_runs", table_id=2)
+                    self.assertEqual(len(history["items"]), 20)
+                    month = history["spending"]
+                    self.assertEqual(month["spent"], self.query("treg_status")["spent"])
+                    self.assertEqual(month["earlier"], 0.001)
+                    self.assertEqual(month["month"], "2026-12")
+                    clock.return_value = "2027-01-01T00:01:00.000Z"
+            month = self.query("list_runs", table_id=2)["spending"]
+            self.assertEqual(month["spent"], 0.001)
+            self.assertEqual(month["earlier"], 0)
+            self.assertEqual(month["month"], "2027-01")
+            self.assertEqual(self.cell(col, 2)["cost"], 0.022)
+
     def test_simulated_balance_survives_refresh_and_reconnect(self) -> None:
         col = self.people()
         with patch("app.now", return_value="2026-12-31T23:59:01.000Z"):

@@ -31,10 +31,22 @@
   async function connect(e: SubmitEvent) {
     e.preventDefault();
     if (pending) return;
+    const tokenField = (e.currentTarget as HTMLFormElement).querySelector('input')!;
+    if (
+      !status.mock &&
+      tokenField.value.trim() &&
+      !(await store.confirm(
+        'Connect to treg?',
+        'Pana Leads sends your token to treg.to to verify it and read the team balance. The token is saved in private instance data and can remain in Backstage backups. This step costs nothing.',
+        'Verify and connect',
+        false,
+      ))
+    )
+      return;
+    if (!tokenField.isConnected || store.busy) return;
     store.busy = 'connect';
     connectionError = '';
     // No binding, field name, or persistent draft. Clear even if the request throws.
-    const tokenField = (e.currentTarget as HTMLFormElement).querySelector('input')!;
     const token = tokenField.value;
     tokenField.value = '';
     try {
@@ -108,7 +120,7 @@
       pending ||
       !(await store.confirm(
         'Disconnect treg?',
-        'Paid runs pause and emails found from now on stay Probable.',
+        'Paid runs pause and emails found from now on stay Probable. Runs with only Pana research left continue without treg.',
         'Disconnect',
       ))
     )
@@ -143,6 +155,7 @@
       Offline preview · All results and charges are simulated. Use a test token only.
     </p>{/if}
 </div>
+{#if status.cost_warning}<p role="alert">{status.cost_warning}</p>{/if}
 {#if !connected}
   <form class="stack" onsubmit={connect} autocomplete="off">
     {#if status.problem === 'token'}
@@ -153,7 +166,7 @@
         <p class="secondary">Connect to check work emails and fill gaps in Pana’s research.</p>
       </div>
     {/if}
-    <div class="pana-field">
+    <div class="pana-field" class:pana-field--disabled={pending}>
       <div class="pana-field__labels">
         <label class="pana-field__label" for="treg-token">treg token</label>
       </div>
@@ -161,6 +174,7 @@
         <div
           class="pana-text-input"
           class:pana-text-input--error={!!connectionError}
+          class:pana-text-input--disabled={pending}
           use:pana={['PanaTextInput']}
         >
           <input
@@ -168,7 +182,8 @@
             class="pana-text-input__input"
             type="password"
             autocomplete="off"
-            disabled={pending}
+            readonly={pending}
+            aria-disabled={pending || undefined}
             aria-invalid={connectionError ? true : undefined}
             aria-describedby="token-info"
           />
@@ -201,9 +216,9 @@
 {/if}
 {#if status.problem === 'unreachable'}
   <div class="pana-banner-frame" role="alert">
-    <div class="pana-banner pana-banner--warning">
+    <div class="pana-banner pana-banner--neutral">
       <div class="pana-banner__content">
-        <div class="pana-banner__description">
+        <div class="pana-banner__title">
           Couldn't reach treg. Showing the last known balance. Try again in a minute.
         </div>
       </div>

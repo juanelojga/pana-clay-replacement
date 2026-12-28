@@ -167,13 +167,18 @@ export type Drafts = {
   names: Record<string, string>;
 };
 
-export function columnFields(draft: ColumnDraft) {
-  const choices = draft.choices
+function tokens(lines: string, unfinished = '') {
+  const values = lines
     .split('\n')
-    .map((v) => v.trim())
+    .map((value) => value.trim())
     .filter(Boolean);
-  if (draft.type === 'ai' && draft.typed.trim() && !choices.includes(draft.typed.trim()))
-    choices.push(draft.typed.trim());
+  const typed = unfinished.trim();
+  if (typed && !values.includes(typed)) values.push(typed);
+  return values;
+}
+
+export function columnFields(draft: ColumnDraft) {
+  const choices = tokens(draft.choices, draft.type === 'ai' ? draft.typed : '');
   let settings: Column['settings'] = {};
   if (draft.type === 'ai') {
     settings = {
@@ -185,12 +190,7 @@ export function columnFields(draft: ColumnDraft) {
   else if (draft.type === 'choice') settings = { choices };
   else if (draft.type === 'work_email') settings = { try_treg: draft.tryTreg };
   else if (draft.type === 'find_people') {
-    const titles = draft.titles
-      .split('\n')
-      .map((t) => t.trim())
-      .filter(Boolean);
-    const typed = draft.nextTitle.trim();
-    if (typed && !titles.includes(typed)) titles.push(typed);
+    const titles = tokens(draft.titles, draft.nextTitle);
     settings = { titles, max_people: Number(draft.maximum), try_treg: draft.tryTreg };
   }
   const rule =
