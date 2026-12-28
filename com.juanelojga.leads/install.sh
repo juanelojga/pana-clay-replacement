@@ -10,4 +10,7 @@ if [ "$(basename "${TRICK_APP_SUPPORT:-}")" != "$NAME" ]; then
   TRICK_APP_SUPPORT="$HOME/app_support/$NAME"
 fi
 export TRICK_APP_SUPPORT
+umask 077
+mkdir -p "$TRICK_APP_SUPPORT"
+chmod 700 "$TRICK_APP_SUPPORT"
 python3 "$DIR/backend/app.py" --migrate

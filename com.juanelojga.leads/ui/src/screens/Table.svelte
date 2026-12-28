@@ -2,12 +2,14 @@
   import { removeRows } from '../lib/remove';
   import { type Leads, labelCount, stateText } from '../lib/leads.svelte';
   import type { LeadRow, Column, Cell } from '../lib/api';
-  import { display, rowName } from '../lib/values';
+  import { display, link, rowName } from '../lib/values';
   import { pana } from '../lib/design';
+  import RunCost from '../lib/RunCost.svelte';
   import Progress from './Progress.svelte';
   import Filters from './Filters.svelte';
   import RunSetup from './RunSetup.svelte';
   import Columns from './Columns.svelte';
+  import EmailBadge from '../lib/EmailBadge.svelte';
   import Icon from '../lib/Icon.svelte';
   let { store }: { store: Leads } = $props();
   const table = $derived(store.table!);
@@ -17,9 +19,13 @@
   const name = $derived(store.columns.find((c) => c.builtin === 'name')!);
   const mobileResults = $derived(
     visible.filter(
-      (c) => c.type === 'fit_score' || (c.type === 'ai' && c.id === store.runs[0]?.column_id),
+      (c) =>
+        c.type === 'find_people' ||
+        c.type === 'fit_score' ||
+        (c.type === 'ai' && c.id === store.runs[0]?.column_id),
     ),
   );
+  const email = $derived(store.columns.find((c) => c.type === 'work_email' && !c.draft));
   const domain = $derived(store.columns.find((c) => c.builtin === 'domain'));
   const totalPages = $derived(Math.ceil(page.matching / 100));
   const current = $derived(Math.floor(v.offset / 100) + 1);
@@ -57,7 +63,11 @@
 <svelte:window bind:innerWidth={width} />
 {#snippet value(cell: Cell | undefined, col: Column)}
   {@const text = cellText(cell, col)}
-  {#if cell?.state === 'done'}{text}
+  {#if col.type === 'work_email'}
+    <span class="email-cell">
+      <EmailBadge {cell} />{#if cell?.value}<span>{text}</span>{/if}
+    </span>
+  {:else if cell?.state === 'done'}{text}
   {:else}<span class="secondary">{text}</span>{/if}
 {/snippet}
 {#snippet checkbox(row: LeadRow)}
@@ -78,6 +88,17 @@
         ? page.matching.toLocaleString() + ' of '
         : ''}{labelCount(page.total)}
     </p>
+    {#if table.people_table_id || table.company_table_id}
+      <button
+        id="linked-table"
+        class="cell-link"
+        type="button"
+        onclick={() =>
+          store.open({ screen: 'table', table: table.people_table_id ?? table.company_table_id! })}
+      >
+        {table.people_table_id ? 'View people' : 'View companies'}
+      </button>
+    {/if}
   </div>
   <div class="toolbar">
     <button
@@ -128,6 +149,36 @@
     </button>
     {#if v.runOpen && !store.running}<RunSetup {store} />{/if}
     <Columns {store} />
+    {#if store.runs.length}
+      <details class="panel" bind:open={v.historyOpen}>
+        <summary class="pana-button pana-button--secondary pana-button--sm" id="history">
+          Run history
+        </summary>
+        {#if v.historyOpen}
+          <ul
+            class="pana-list pana-list--divided pana-list--wrap"
+            role="list"
+            aria-label="Run history"
+          >
+            {#each store.runs as run (run.id)}
+              <li class="pana-list__item">
+                <div class="pana-list__content">
+                  <span class="pana-list__title">
+                    {run.column_name || 'Company search'} · #{run.id} · {run.state}
+                  </span>
+                  <span class="pana-list__description">{run.description}</span>
+                  <span class="pana-list__description">
+                    {run.done} of {run.total}
+                    {run.kind === 'company_search' ? 'found' : 'done'}
+                  </span>
+                  <RunCost {run} />
+                </div>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </details>
+    {/if}
   </div>
   {#if v.selected.length}
     <div class="toolbar">
@@ -236,6 +287,30 @@
                         >
                           {@render value(row.cells[col.id], col)}
                         </button>
+                      {:else if col.builtin === 'profile_link' && link(row.cells[col.id]?.value ?? '')}
+                        <a
+                          class="pana-link pana-link--underline"
+                          href={row.cells[col.id]?.value}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label="View profile for {rowName(row, name)}"
+                        >
+                          View profile
+                        </a>
+                      {:else if col.builtin === 'company' && row.company?.row_id && table.company_table_id}
+                        <button
+                          class="cell-link"
+                          id="company-{row.id}"
+                          type="button"
+                          onclick={() =>
+                            store.open({
+                              screen: 'row',
+                              table: table.company_table_id!,
+                              row: row.company!.row_id!,
+                            })}
+                        >
+                          {row.company.name}
+                        </button>
                       {:else}{@render value(row.cells[col.id], col)}{/if}
                     </td>
                   {:else}<td>
@@ -271,12 +346,17 @@
                   class="row-open"
                   id="row-{row.id}"
                   aria-label="Open {rowName(row, name)}"
-                  aria-describedby="row-details-{row.id}"
+                  aria-describedby={'row-details-' +
+                    row.id +
+                    (table.kind === 'people' ? ' row-status-' + row.id : '')}
                   onclick={() => store.open({ screen: 'row', table: table.id, row: row.id })}
                 >
                   <span class="pana-list__title">{rowName(row, name)}</span>
                 </button>
                 <span class="mobile-details" id="row-details-{row.id}">
+                  {#if table.kind === 'people'}<span class="pana-list__description">
+                      {row.company?.name || 'No company'}
+                    </span>{/if}
                   {#if domain}<span class="pana-list__description">
                       {row.cells[domain.id]?.value}
                     </span>{/if}
@@ -287,6 +367,10 @@
                   {/each}
                 </span>
               </span>
+              {#if table.kind === 'people'}<EmailBadge
+                  id="row-status-{row.id}"
+                  cell={email ? row.cells[email.id] : undefined}
+                />{/if}
               <Icon name="arrow-right-01" />
             </span>
           </li>

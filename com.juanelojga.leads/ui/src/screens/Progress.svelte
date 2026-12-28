@@ -1,9 +1,18 @@
 <script lang="ts">
   import { labelCount, message, type Leads } from '../lib/leads.svelte';
   import type { Run } from '../lib/api';
+  import { money } from '../lib/values';
+  import RunCost from '../lib/RunCost.svelte';
   import { quotedRequest } from '../lib/run';
   let { store, run }: { store: Leads; run: Run } = $props();
-  const resumable = $derived(run.stalled || run.state === 'stopped');
+  const reasons = {
+    balance: 'The treg balance is empty. Add credit in treg, then resume.',
+    budget: "This month's budget is used up. Raise it or wait for next month, then resume.",
+    token: 'treg no longer accepts the token. Connect treg again, then resume.',
+    treg: 'treg had a problem. Resume in a few minutes.',
+  };
+  const paused = $derived(run.state === 'paused');
+  const resumable = $derived(paused || run.stalled || run.state === 'stopped');
   const processed = $derived(run.done + run.failed);
   const percent = $derived(Math.round((processed / Math.max(1, run.total)) * 100));
   const title = $derived(run.column_name || 'Company search');
@@ -23,6 +32,8 @@
       run.stalled,
       run.description,
       run.resume_revision,
+      run.resume_cost,
+      run.real_cost,
     ]);
   async function change(resume: boolean) {
     if (store.busy) return;
@@ -31,6 +42,17 @@
       origin = store.route;
     if (resume) {
       const left = labelCount(run.left);
+      const cost = run.resume_cost ?? 0;
+      const spending = cost
+        ? ' Up to ' +
+          money(cost) +
+          ' more. That is the original ' +
+          money(run.max_cost) +
+          ' limit minus ' +
+          money(run.real_cost) +
+          ' spent.' +
+          (run.mock ? ' Simulated charges.' : '')
+        : ' No treg cost.';
       if (
         !(await store.confirm(
           'Resume ' + title + '?',
@@ -41,8 +63,9 @@
             left +
             ' left. Original request ' +
             quotedRequest(run.description) +
-            ' Pana will research those rows using your allowance. No treg cost.',
-          'Resume ' + left,
+            ' Pana will research those rows using your allowance.' +
+            spending,
+          cost ? 'Resume for up to ' + money(cost) : 'Resume ' + left,
           false,
         ))
       )
@@ -92,22 +115,36 @@
       </div>
     </div>
   </div>
+  {#if paused && run.paused_reason}
+    <div class="pana-banner-frame" role="status">
+      <div class="pana-banner pana-banner--warning">
+        <div class="pana-banner__content">
+          <div class="pana-banner__description">
+            {reasons[run.paused_reason]}
+            {labelCount(run.left)} left.
+          </div>
+        </div>
+      </div>
+    </div>
+  {/if}
   <div class="heading">
     <div class="secondary" role="status" aria-live="polite" aria-atomic="true">
       <p>
-        {run.stalled
-          ? 'Interrupted'
-          : run.state === 'stopped'
-            ? 'Stopped'
-            : run.state === 'finished'
-              ? 'Finished'
-              : 'Running'} · {run.done} of {run.total} done{run.failed
+        {paused
+          ? 'Paused'
+          : run.stalled
+            ? 'Interrupted'
+            : run.state === 'stopped'
+              ? 'Stopped'
+              : run.state === 'finished'
+                ? 'Finished'
+                : 'Running'} · {run.done} of {run.total} done{run.failed
           ? ', ' + run.failed + ' failed'
           : ''} · {labelCount(run.left)} left
       </p>
     </div>
     <div class="toolbar">
-      {#if run.state === 'running'}
+      {#if run.state === 'running' || paused}
         <button
           type="button"
           class="pana-button pana-button--secondary pana-button--sm"
@@ -133,5 +170,6 @@
       {/if}
     </div>
   </div>
+  {#if run.max_cost || run.real_cost}<RunCost {run} />{/if}
   {#if problem}<p role="alert">{problem}</p>{/if}
 </section>

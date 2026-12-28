@@ -5,7 +5,12 @@
   "icon": "hugeicons:table",
   "entrypoint": "gui/index.html",
   "app_support_dir": "com.juanelojga.leads",
-  "links": { "table": "a table id, from list_tables", "row": "a row id, from list_rows" },
+  "links": {
+    "table": "a table id, from list_tables",
+    "row": "a row id, from list_rows",
+    "email_status": "Work email filter on a people table",
+    "treg": "open the owner’s treg settings"
+  },
   "events": {
     "table_created": {
       "schema": { "name": "string", "kind": "string" },
@@ -110,7 +115,7 @@
       "notify": "none"
     },
     "run_stopped": { "schema": { "id": "integer" }, "handler": "scripts/run.sh", "notify": "none" },
-    "run_resumed": { "schema": { "id": "integer" }, "handler": "scripts/run.sh", "notify": "self" },
+    "run_resumed": { "schema": { "id": "integer" }, "handler": "scripts/run.sh", "notify": "none" },
     "column_saved": {
       "schema": { "id": "integer" },
       "handler": "scripts/run.sh",
@@ -126,7 +131,7 @@
         "expected_cost": "number"
       },
       "handler": "scripts/run.sh",
-      "notify": "self"
+      "notify": "none"
     },
     "answers_saved": {
       "schema": { "run_id": "integer", "answers": "string" },
@@ -137,7 +142,23 @@
       "schema": { "id": "integer", "name": "string" },
       "handler": "scripts/run.sh",
       "notify": "none"
-    }
+    },
+    "treg_connected": {
+      "schema": { "token": "string" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "treg_limits_set": {
+      "schema": {
+        "monthly_budget": "number",
+        "max_per_run": "number",
+        "max_per_check": "number",
+        "max_per_lookup": "number"
+      },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "treg_disconnected": { "schema": {}, "handler": "scripts/run.sh", "notify": "none" }
   },
   "queries": {
     "overview": { "params": {}, "handler": "scripts/run.sh", "returns": "object" },
@@ -171,6 +192,7 @@
       "params": { "column_id": "string", "scope": "string", "row_ids": "string", "redo": "string" },
       "handler": "scripts/run.sh",
       "returns": "object"
-    }
+    },
+    "treg_status": { "params": {}, "handler": "scripts/run.sh", "returns": "object" }
   }
 }

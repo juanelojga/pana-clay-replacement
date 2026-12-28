@@ -8,12 +8,20 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from queue import Queue
+from threading import Thread
+from time import monotonic
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 RUN = ROOT / "scripts" / "run.sh"
 MANIFEST = json.loads((ROOT / "manifest.json").read_text())
+MOCK = "mock"
+PRIVATE = "mock-private"
+SLOW = "mock-slow"
 TYPES = {"string", "integer", "number", "boolean"}
 
 
@@ -58,6 +66,8 @@ class Handlers(unittest.TestCase):
             check=True,
             timeout=30,
         )
+        if name == "treg_connected":
+            self.assertNotIn(str(values.get("token", "mock-private")), out.stdout + out.stderr)
         reply: dict[str, Any] = json.loads(out.stdout)  # the server's "invalid JSON" check
         return reply
 
@@ -225,11 +235,7 @@ class Handlers(unittest.TestCase):
 
     def test_notify(self) -> None:
         for name, entry in MANIFEST["events"].items():
-            expected = (
-                "self"
-                if name in {"run_started", "company_search_started", "run_resumed"}
-                else "none"
-            )
+            expected = "self" if name == "company_search_started" else "none"
             self.assertEqual(entry["notify"], expected, name)
 
     def test_search_on_host(self) -> None:
@@ -304,7 +310,16 @@ class Handlers(unittest.TestCase):
             "QUERY", "run_preview", column_id=3, scope="test", row_ids="[]", redo="false"
         )
         self.assertEqual(
-            preview, {"ok": True, "rows": 1, "skipped": [], "max_cost": 0, "budget_left": None}
+            preview,
+            {
+                "ok": True,
+                "rows": 1,
+                "skipped": [],
+                "max_cost": 0,
+                "budget_left": None,
+                "calls": {"checks": 0, "lookups": 0},
+                "unpaid": "",
+            },
         )
         self.assertEqual(
             self.run_handler(
@@ -375,6 +390,229 @@ class Handlers(unittest.TestCase):
         last = self.run_handler("QUERY", "list_rows", table_id=2, offset=4900)
         self.assertEqual(last["total"], 5000)
         self.assertEqual(last["items"][-1]["cells"]["4"]["value"], "c4999.example")
+
+    def test_treg_status_replies(self) -> None:
+        reply = self.run_handler("QUERY", "treg_status")
+        self.assertFalse(reply["connected"])
+        self.assertIsNone(reply["limits"])
+        self.assertTrue(reply["mock"])
+
+    def test_treg_connected_replies(self) -> None:
+        for token in ("mock-private", "mock-replacement"):
+            self.assertEqual(
+                self.run_handler("EVENT", "treg_connected", token=token),
+                {"ok": True, "balance": 25},
+            )
+            self.assertEqual((self.data / "treg.token").stat().st_mode & 0o777, 0o600)
+            self.assertEqual(self.data.stat().st_mode & 0o777, 0o700)
+            self.run_script(ROOT / "install.sh")
+            status = self.run_handler("QUERY", "treg_status")
+            self.assertTrue(status["connected"])
+            self.assertNotIn(token, json.dumps(status))
+            self.assertNotIn(token.encode(), (self.data / "data.db").read_bytes())
+        self.run_script(ROOT / "uninstall.sh")
+        self.assertFalse((self.data / "treg.token").exists())
+
+    def test_treg_limits_set_replies(self) -> None:
+        limits = {
+            "monthly_budget": 1.5,
+            "max_per_run": 1.5,
+            "max_per_check": 0.000001,
+            "max_per_lookup": 0.03,
+        }
+        self.assertEqual(self.run_handler("EVENT", "treg_limits_set", **limits), {"ok": True})
+        self.assertEqual(self.run_handler("QUERY", "treg_status")["limits"], limits)
+
+    def test_treg_disconnected_replies(self) -> None:
+        self.run_handler("EVENT", "treg_connected", token=PRIVATE)
+        self.assertEqual(self.run_handler("EVENT", "treg_disconnected"), {"ok": True, "paused": 0})
+        self.assertFalse((self.data / "treg.token").exists())
+
+    def test_two_tables_cannot_reserve_the_same_money(self) -> None:
+        self.run_handler("EVENT", "treg_connected", token=MOCK)
+        self.run_handler(
+            "EVENT",
+            "treg_limits_set",
+            monthly_budget=0.03,
+            max_per_run=0.03,
+            max_per_lookup=0.03,
+            max_per_check=0.005,
+        )
+        ids = []
+        for name in ("Clinics", "Hospitals"):
+            table = self.run_handler("EVENT", "table_created", kind="companies", name=name)["id"]
+            fields = self.run_handler("QUERY", "get_table", id=table)["columns"]
+            self.run_handler(
+                "EVENT",
+                "row_added",
+                table_id=table,
+                values=json.dumps({fields[0]["id"]: name, fields[1]["id"]: "one.example"}),
+            )
+            ids.append(
+                self.run_handler(
+                    "EVENT",
+                    "column_added",
+                    table_id=table,
+                    name="CTO",
+                    type="find_people",
+                    settings='{"titles":["CTO"],"max_people":1,"try_treg":true}',
+                    only_run_if="",
+                )["id"]
+            )
+
+        def begin(column_id: int) -> dict[str, Any]:
+            return self.run_handler(
+                "EVENT",
+                "run_started",
+                column_id=column_id,
+                scope="test",
+                row_ids="[]",
+                redo=False,
+                expected_rows=1,
+                expected_cost=0.03,
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            replies = list(pool.map(begin, ids))
+        self.assertEqual(sum(reply["ok"] for reply in replies), 1)
+        self.assertIn("$0.00 of this month", next(r["error"] for r in replies if not r["ok"]))
+        self.assertEqual(self.run_handler("QUERY", "treg_status")["reserved"], 0.03)
+
+    def test_detached_worker_drains_two_batches_and_posts_only_one_summary(self) -> None:
+        notifications: Queue[tuple[str, dict[str, Any]]] = Queue()
+
+        class Notify(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                self.send_response(204)
+                self.end_headers()
+                notifications.put((self.path, body))
+
+            def log_message(self, format: str, *args: object) -> None:
+                pass
+
+        self.create_table()
+        self.run_handler(
+            "EVENT",
+            "column_added",
+            table_id=1,
+            name="IT",
+            type="find_people",
+            settings='{"titles":["CTO"],"max_people":10}',
+            only_run_if="",
+        )
+        self.run_handler("EVENT", "column_saved", id=3)
+        for index in range(2):
+            self.run_handler(
+                "EVENT",
+                "row_added",
+                table_id=1,
+                values=json.dumps({"1": "Example", "2": f"c{index}.example"}),
+            )
+        self.run_handler(
+            "EVENT",
+            "run_started",
+            column_id=3,
+            scope="test",
+            row_ids="[]",
+            redo=False,
+            expected_rows=2,
+            expected_cost=0,
+        )
+        items = self.run_handler("EVENT", "work_claimed", run_id=1, limit=2)["items"]
+        # Opt into a >30s local proof with the same worker, without slowing every CI run.
+        size = 8 if os.environ.get("LEADS_LONG_PROBE") == "1" else 1
+        people = [
+            {"name": f"Sample {i}", "role": "CTO", "source": "https://example.org"}
+            for i in range(size)
+        ]
+        self.run_handler(
+            "EVENT",
+            "answers_saved",
+            run_id=1,
+            answers=json.dumps([{"work_id": i["work_id"], "people": people} for i in items]),
+        )
+        self.run_handler(
+            "EVENT",
+            "column_added",
+            table_id=2,
+            name="Work email",
+            type="work_email",
+            settings="{}",
+            only_run_if="",
+        )
+        self.run_handler("EVENT", "column_saved", id=8)
+        self.run_handler("EVENT", "treg_connected", token=SLOW)
+        self.run_handler(
+            "EVENT",
+            "treg_limits_set",
+            monthly_budget=1,
+            max_per_run=1,
+            max_per_check=0.005,
+            max_per_lookup=0.03,
+        )
+        self.run_handler(
+            "EVENT",
+            "run_started",
+            column_id=8,
+            scope="all",
+            row_ids="[]",
+            redo=False,
+            expected_rows=size * 2,
+            expected_cost=0.03 * size,
+        )
+        batches = [
+            self.run_handler("EVENT", "work_claimed", run_id=2, limit=size)["items"]
+            for _ in range(2)
+        ]
+        server = HTTPServer(("127.0.0.1", 0), Notify)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        Thread(target=server.serve_forever, daemon=True).start()
+        self.env.update(
+            TRICK_ID=MANIFEST["id"], WEBHOOK_PORT=str(server.server_port), PANA_TRICK_PREVIEW="1"
+        )
+
+        def submit(batch: list[dict[str, Any]]) -> dict[str, Any]:
+            answers = [
+                {
+                    "work_id": i["work_id"],
+                    "candidates": [
+                        {
+                            "email": "valid@c0.example",
+                            "source": "https://example.org",
+                            "published": True,
+                        }
+                    ],
+                }
+                for i in batch
+            ]
+            return self.run_handler("EVENT", "answers_saved", run_id=2, answers=json.dumps(answers))
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            replies = list(pool.map(submit, batches))
+        self.assertTrue(all(r["saved"] == size and not r["finished"] for r in replies))
+        started = monotonic()
+        self.assertEqual(
+            self.run_handler("QUERY", "get_row", id=3)["row"]["cells"][-1]["state"], "checking"
+        )
+        path, body = notifications.get(timeout=45)
+        if size == 8:
+            self.assertGreater(monotonic() - started, 30)
+        self.assertEqual(path, "/tricks/com.juanelojga.leads/_api/notify")
+        self.assertEqual(
+            body,
+            {
+                "msg": f'Pana Leads finished "Work email" on {size * 2} people: '
+                f"{size * 2} Verified, 0 Risky, 0 Not found. It cost ${size * 2 / 1000:.3f}.",
+                "spawn_session": True,
+            },
+        )
+        info = self.run_handler("QUERY", "list_runs", table_id=2)["items"][0]
+        self.assertEqual(
+            (info["done"], info["checks"], info["real_cost"]), (size * 2, size * 2, size * 2 / 1000)
+        )
+        self.assertTrue(notifications.empty())
 
     # pana:tests (npm run trick:add inserts handler tests above this line)
 

@@ -1,24 +1,46 @@
 <script lang="ts">
   import { stateText } from './leads.svelte';
-  import { dateLabel, display, link } from './values';
+  import { dateLabel, display, link, money } from './values';
   import type { Cell, ColumnType } from './api';
+  import EmailBadge from './EmailBadge.svelte';
   let { cell, type }: { cell: Cell; type: ColumnType } = $props();
+  const email = $derived(type === 'work_email');
+  const others = $derived(cell.candidates?.filter((c) => c.email !== cell.value) ?? []);
+  const selected = $derived(cell.candidates?.find((c) => c.email === cell.value));
 </script>
 
-<span class="pana-list__title evidence">
-  {cell.state === 'done' ? display(cell, type) : stateText[cell.state]}
-</span>
+{#snippet source(url: string)}
+  {#if link(url)}<a
+      class="pana-link pana-link--underline"
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {url}
+    </a>{:else}{url}{/if}
+{/snippet}
+{#if email}
+  <div class="toolbar">
+    {#if cell.value}<span class="pana-list__title evidence">{cell.value}</span>{/if}
+    <EmailBadge {cell} />
+  </div>
+{:else}
+  <span class="pana-list__title evidence">
+    {#if type === 'link' && cell.state === 'done'}{@render source(cell.value)}
+    {:else}{cell.state === 'done' ? display(cell, type) : stateText[cell.state]}{/if}
+  </span>
+{/if}
 {#if cell.note}<span class="pana-list__description">{cell.note}</span>{/if}
 {#if cell.source}
   <span class="pana-list__description">
-    {#if link(cell.source)}<a
-        class="pana-link pana-link--underline"
-        href={cell.source}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        {cell.source}
-      </a>{:else}{cell.source}{/if}
+    {#if selected}{selected.published ? 'Published' : 'Inferred'} ·
+    {/if}{@render source(cell.source)}
+  </span>
+{/if}
+{#if cell.provider || (email && cell.email_status)}
+  <span class="pana-list__description">
+    {(cell.provider || (cell.by_hand ? 'Entered by hand' : 'Pana')) +
+      (email || cell.cost ? ' · ' + money(cell.cost ?? 0) : '')}
   </span>
 {/if}
 {#if cell.date || cell.by_hand}
@@ -28,3 +50,32 @@
     </time>
   </span>
 {/if}
+{#if others.length}
+  <div class="alternatives">
+    <span class="pana-list__description">
+      {cell.value ? 'Other candidates' : 'Candidates tried'}
+    </span>
+    <ul
+      class="pana-list pana-list--divided pana-list--wrap"
+      role="list"
+      aria-label="Other candidates"
+    >
+      {#each others as other, i (i)}
+        <li class="pana-list__item">
+          <div class="pana-list__content">
+            <span class="pana-list__title">{other.email}</span>
+            <span class="pana-list__description">
+              {other.published ? 'Published' : 'Inferred'} · {@render source(other.source)}
+            </span>
+          </div>
+        </li>
+      {/each}
+    </ul>
+  </div>
+{/if}
+
+<style>
+  .alternatives {
+    margin-block-start: var(--pana-space-3);
+  }
+</style>

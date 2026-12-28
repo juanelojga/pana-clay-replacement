@@ -1356,3 +1356,420 @@ it('counts failed rows as processed in the bar while reporting outcomes separate
   expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('5');
   expect(screen.getByText('5 / 5')).toBeTruthy();
 }, 14000);
+
+const limits = { monthly_budget: 20, max_per_run: 5, max_per_check: 0.005, max_per_lookup: 0.03 };
+const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+
+it('opens treg, retries privately, and disconnects only after one confirmation', async () => {
+  const api = setup();
+  const connect = vi.spyOn(api, 'tregConnected');
+  const disconnect = vi.spyOn(api, 'tregDisconnected');
+  render(App, { api });
+  await click('treg');
+  expect(screen.getByLabelText('Loading treg')).toBeTruthy();
+  await screen.findByText('treg is not connected.');
+  expect(field('treg token').type).toBe('password');
+  expect(field('Monthly budget').value).toBe('');
+  await input('Monthly budget', '20');
+  for (const [secret, problem] of [
+    ['denied-123', 'treg did not accept that token. Check it in treg and paste it again.'],
+    ['mock-unreachable', "Couldn't reach treg. Try again in a minute."],
+  ]) {
+    await input('treg token', secret);
+    const submit = button('Connect');
+    await Promise.all([fireEvent.click(submit), fireEvent.click(submit)]);
+    await screen.findByText(problem);
+    expect(field('treg token').value).toBe('');
+    expect(field('Monthly budget').value).toBe('20');
+    await waitFor(() => expect(document.activeElement).toBe(field('treg token')));
+    expect(document.body.innerHTML + JSON.stringify(history.state) + location.href).not.toContain(
+      secret,
+    );
+  }
+  await input('treg token', 'mock-private');
+  await click('Connect');
+  await screen.findByText('Connected');
+  expect(screen.getByText('$25.00')).toBeTruthy();
+  expect(screen.getByText(/paid runs cannot start/i)).toBeTruthy();
+  expect(connect).toHaveBeenCalledTimes(3);
+  expect(screen.queryByLabelText('treg token')).toBeNull();
+  expect(document.body.innerHTML + JSON.stringify(history.state) + location.href).not.toContain(
+    'mock-private',
+  );
+  await click('Disconnect');
+  const decision = within(await screen.findByRole('alertdialog'));
+  expect(decision.getByText('Disconnect treg?')).toBeTruthy();
+  expect(
+    decision.getByText('Paid runs pause and emails found from now on stay Probable.'),
+  ).toBeTruthy();
+  await fireEvent.click(decision.getByText('Cancel'));
+  expect(disconnect).not.toHaveBeenCalled();
+  await click('Disconnect');
+  await fireEvent.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Disconnect' }),
+  );
+  await screen.findByLabelText('treg token');
+  expect(disconnect).toHaveBeenCalledTimes(1);
+  expect((await api.tregStatus()).connected).toBe(false);
+});
+
+it('sets all four treg limits offline and keeps an invalid draft at the affected field', async () => {
+  const api = setup();
+  history.replaceState(null, '', '/?treg=1');
+  render(App, { api });
+  await input('Monthly budget', '20');
+  await input('Maximum per run', '5');
+  await input('Maximum per email check', '0.0000011');
+  await input('Maximum per lookup', '0.03');
+  await click('Save limits');
+  await screen.findByText('Use at most six decimal places.');
+  expect(field('Maximum per email check').value).toBe('0.0000011');
+  await waitFor(() => expect(document.activeElement).toBe(field('Maximum per email check')));
+  await input('Maximum per email check', '0.000001');
+  await input('Maximum per lookup', '6');
+  await click('Save limits');
+  await screen.findByText('The maximum per lookup cannot be more than the maximum per run.');
+  await waitFor(() => expect(document.activeElement).toBe(field('Maximum per lookup')));
+  await input('Maximum per lookup', '0.03');
+  await click('Save limits');
+  await waitFor(async () =>
+    expect((await api.tregStatus()).limits).toEqual({ ...limits, max_per_check: 0.000001 }),
+  );
+  await screen.findByText('$20.00');
+});
+
+it('keeps last known treg amounts on outage and offers reconnection on refusal', async () => {
+  const api = setup();
+  await api.tregLimitsSet(limits);
+  await api.tregConnected({ token: 'mock' });
+  const current = await api.tregStatus();
+  vi.spyOn(api, 'tregStatus')
+    .mockResolvedValueOnce({
+      ...current,
+      problem: 'unreachable',
+      spent: 0.007,
+      reserved: 3,
+      left: 16.993,
+    })
+    .mockResolvedValueOnce({ ...current, problem: 'token' });
+  render(App, { api });
+  await click('treg');
+  await screen.findByText(/couldn.t reach treg/i);
+  for (const amount of ['$25.00', '$0.007', '$3.00', '$16.993'])
+    expect(screen.getByText(amount)).toBeTruthy();
+  await click('Try again');
+  await screen.findByText(/no longer accepts the token/);
+  expect(field('treg token').value).toBe('');
+});
+
+const switchName = 'If Pana finds nothing, try treg';
+const gapSwitch = () => screen.getByRole('switch', { name: switchName }) as HTMLInputElement;
+const person = {
+  name: 'Sam Sample',
+  role: 'CTO',
+  profile_link: 'https://atlas.example/sam',
+  source: 'https://atlas.example/team',
+};
+async function peopleTable(count = 1) {
+  const api = setup();
+  await api.tableCreated({ name: 'Clinics', kind: 'companies' });
+  await api.rowAdded({ table_id: 1, values: '{"1":"Atlas","2":"atlas.example"}' });
+  await api.columnAdded({
+    table_id: 1,
+    name: 'Leaders',
+    type: 'find_people',
+    settings: JSON.stringify({ titles: ['CTO'], max_people: count }),
+    only_run_if: '',
+  });
+  await api.columnSaved({ id: 3 });
+  await api.runStarted({
+    column_id: 3,
+    scope: 'all',
+    row_ids: '[]',
+    redo: false,
+    expected_rows: 1,
+    expected_cost: 0,
+  });
+  await host.invoke('work_claimed', { run_id: 1, limit: 5 });
+  const people = Array.from({ length: count }, (_, i) =>
+    i ? { ...person, name: 'Jo Sample ' + i, profile_link: '' } : person,
+  );
+  expect(
+    (
+      await host.invoke('answers_saved', {
+        run_id: 1,
+        answers: JSON.stringify([{ work_id: 1, people }]),
+      })
+    ).ok,
+  ).toBe(true);
+  return api;
+}
+
+it('adds Find people with titles, a condition and a limit, then opens the linked table', async () => {
+  const api = await openTable();
+  await click('Add column');
+  await input('Column name', 'Leaders');
+  await choose('Column type', 'find_people');
+  expect(screen.queryByRole('option', { name: 'Work email' })).toBeNull();
+  expect(gapSwitch().disabled).toBe(true);
+  expect(gapSwitch().checked).toBe(false);
+  expect(screen.getByText('Connect treg to use this')).toBeTruthy();
+  await input('Job titles', 'CTO');
+  await fireEvent.keyDown(field('Job titles'), { key: 'Enter' });
+  await input('Job titles', 'Head of IT');
+  await choose('Only run if', '1');
+  await input('Value', 'Atlas');
+  await input('People per company', '12');
+  await click('Save');
+  await screen.findByText('Ask for 1 to 10 people per company.');
+  expect(field('Job titles').value).toBe('Head of IT');
+  await input('People per company', '2');
+  await click('Save');
+  await click('View people');
+  await screen.findByRole('heading', { name: 'Hospitals people' }, { timeout: 3000 });
+  const column = (await api.getTable({ id: 1 })).columns.at(-1)!;
+  expect(column.settings).toEqual({
+    titles: ['CTO', 'Head of IT'],
+    max_people: 2,
+    try_treg: false,
+  });
+  expect(column.only_run_if).toEqual({ column_id: 1, op: 'is', value: 'Atlas' });
+  await click('Add column');
+  await choose('Column type', 'work_email');
+  expect(screen.queryByRole('option', { name: 'Find people' })).toBeNull();
+  expect(gapSwitch().disabled).toBe(true);
+}, 12000);
+
+it('prices Work email checks and lookups separately and asks again after a price change', async () => {
+  const api = await peopleTable(2);
+  await api.tregConnected({ token: 'mock' });
+  await api.tregLimitsSet(limits);
+  const start = vi.spyOn(api, 'runStarted');
+  render(App, { api });
+  await click(/^Clinics people/);
+  await click('Add column');
+  await input('Column name', 'Work email');
+  await choose('Column type', 'work_email');
+  expect(gapSwitch().checked).toBe(false);
+  await fireEvent.click(gapSwitch());
+  await click('Test on 5 rows');
+  const review = within(await screen.findByRole('alertdialog', {}, { timeout: 3000 }));
+  expect(review.getByText('Run “Work email” on 2 people?')).toBeTruthy();
+  expect(review.getByText(/8 email checks at up to \$0.005 each/)).toBeTruthy();
+  expect(review.getByText(/2 lookups at up to \$0.03 each/)).toBeTruthy();
+  expect(review.getByText(/\$20.00 of this month's budget is left/)).toBeTruthy();
+  await api.tregLimitsSet({ ...limits, max_per_lookup: 0.04 });
+  await click('Run for up to $0.10');
+  await screen.findByText(/The cost changed/, {}, { timeout: 4000 });
+  expect((await api.listRuns({ table_id: 2 })).items).toHaveLength(0);
+  await click('Run for up to $0.12');
+  await screen.findByText(/0 of 2 done/, {}, { timeout: 4000 });
+  expect(start.mock.calls.map(([request]) => request.expected_cost)).toEqual([0.1, 0.12]);
+  expect((await api.tregStatus()).reserved).toBe(0.12);
+}, 15000);
+
+it('reviews the company lookup budget again without creating two tables', async () => {
+  const api = setup();
+  await api.tregConnected({ token: 'mock' });
+  await api.tregLimitsSet(limits);
+  const create = vi.spyOn(api, 'tableCreated');
+  const start = vi.spyOn(api, 'companySearchStarted');
+  render(App, { api });
+  await click('New table');
+  await fireEvent.click(await screen.findByLabelText('Find companies'));
+  await input('Table name', 'Search');
+  await input('Companies to find', 'Hospital software in Texas');
+  expect(gapSwitch().checked).toBe(false);
+  await fireEvent.click(gapSwitch());
+  await click('Find companies');
+  const first = within(await screen.findByRole('alertdialog'));
+  expect(first.getByText(/5 lookups at up to \$0.03 each/)).toBeTruthy();
+  await api.tregLimitsSet({ ...limits, max_per_lookup: 0.05 });
+  await click('Run for up to $0.15');
+  await screen.findByText(/The cost changed/, {}, { timeout: 3000 });
+  await click('Run for up to $0.25');
+  await screen.findByRole('button', { name: 'Stop' }, { timeout: 4000 });
+  expect(start.mock.calls.at(-1)?.[0]).toMatchObject({ try_treg: true, expected_cost: 0.25 });
+  expect(create).toHaveBeenCalledTimes(1);
+}, 12000);
+
+async function addEmail(api: ReturnType<typeof setup>) {
+  const { id } = await api.columnAdded({
+    table_id: 2,
+    type: 'work_email',
+    name: 'Work email',
+    settings: '{}',
+    only_run_if: '',
+  });
+  await api.columnSaved({ id });
+  return id;
+}
+const emailCandidate = (local: string) => ({
+  email: local + '@atlas.example',
+  source: 'https://atlas.example/' + local,
+  published: local === 'valid',
+});
+
+it('opens the missing-email link, filters by a named status, and shows research evidence on the row', async () => {
+  const api = await peopleTable(3);
+  const column_id = await addEmail(api);
+  await api.runStarted({
+    column_id,
+    scope: 'selected',
+    row_ids: '[2,3]',
+    redo: false,
+    expected_rows: 2,
+    expected_cost: 0,
+  });
+  await host.invoke('work_claimed', { run_id: 2, limit: 2 });
+  await host.invoke('answers_saved', {
+    run_id: 2,
+    answers: JSON.stringify([
+      { work_id: 2, candidates: [emailCandidate('valid'), emailCandidate('other')] },
+      { work_id: 3, not_found: true },
+    ]),
+  });
+  history.replaceState(null, '', '/?table=2&email_status=missing');
+  render(App, { api });
+  await screen.findByText(/2 of 3 rows/, {}, { timeout: 3000 });
+  expect(screen.queryByText('Sam Sample')).toBeNull();
+  expect(screen.getByText('Not found')).toBeTruthy();
+  expect(screen.getByText('Never searched')).toBeTruthy();
+  await click('Filters and sort');
+  expect(((await screen.findByLabelText('Condition 1')) as HTMLSelectElement).value).toBe(
+    'email_status_is',
+  );
+  await choose('Value 1', 'verified');
+  await click('Apply filters and sort');
+  await screen.findByText('No matching rows');
+  await click('Clear filters');
+  await click('Open Sam Sample');
+  expect(await screen.findByText('Probable')).toBeTruthy();
+  expect(screen.getByText('valid@atlas.example')).toBeTruthy();
+  expect(screen.getByText('other@atlas.example')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'https://atlas.example/sam' }).getAttribute('href')).toBe(
+    person.profile_link,
+  );
+  expect(screen.getByRole('link', { name: 'https://atlas.example/other' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Edit Company' })).toBeNull();
+  await click('Atlas');
+  await screen.findByRole('heading', { name: 'Atlas' }, { timeout: 3000 });
+  expect(screen.queryByRole('button', { name: 'Edit Leaders' })).toBeNull();
+  await click('Remove row');
+  expect(within(screen.getByRole('alertdialog')).getByText(/people are kept/i)).toBeTruthy();
+  await click('Remove 1 row');
+  await click('View people');
+  await click('Open Sam Sample');
+  await screen.findByText('Atlas');
+  expect(screen.queryByRole('button', { name: 'Atlas' })).toBeNull();
+}, 18000);
+
+it('shows the Probable-only notice and protects hand-entered work emails', async () => {
+  const api = await peopleTable();
+  await addEmail(api);
+  render(App, { api });
+  await click(/^Clinics people/);
+  await click('Run');
+  await click('Review run');
+  const dialog = within(await screen.findByRole('alertdialog'));
+  expect(dialog.getByText(/treg is not connected, so emails will stay Probable/)).toBeTruthy();
+  await click('Cancel');
+  await click('Open Sam Sample');
+  await click('Edit Work email');
+  await input('Work email', 'not-an-email');
+  await click('Save value');
+  await screen.findByText(/Enter an email like/);
+  await input('Work email', 'sample@atlas.example');
+  await click('Save value');
+  await screen.findByText('Probable', {}, { timeout: 3000 });
+  expect(screen.getByText(/Changed by hand/)).toBeTruthy();
+}, 12000);
+
+it.each([
+  ['mock-balance', 'The treg balance is empty. Add credit in treg, then resume.'],
+  ['mock', "This month's budget is used up. Raise it or wait for next month, then resume."],
+  ['mock-token', 'treg no longer accepts the token. Connect treg again, then resume.'],
+  ['mock-error', 'treg had a problem. Resume in a few minutes.'],
+])(
+  'explains a pause with %s and resumes the remaining checks after confirmation',
+  async (token, why) => {
+    const api = await peopleTable(2);
+    const column_id = await addEmail(api);
+    await api.tregConnected({ token });
+    await api.tregLimitsSet(limits);
+    await api.runStarted({
+      column_id,
+      scope: 'all',
+      row_ids: '[]',
+      redo: false,
+      expected_rows: 2,
+      expected_cost: 0.03,
+    });
+    if (token === 'mock')
+      await api.tregLimitsSet({
+        ...limits,
+        monthly_budget: 0.02,
+        max_per_run: 0.02,
+        max_per_lookup: 0.01,
+      });
+    await host.invoke('work_claimed', { run_id: 2, limit: 2 });
+    await host.invoke('answers_saved', {
+      run_id: 2,
+      answers: JSON.stringify(
+        [2, 3].map((work_id) => ({
+          work_id,
+          candidates: [emailCandidate('invalid'), emailCandidate('valid')],
+        })),
+      ),
+    });
+    await waitFor(
+      async () => expect((await api.listRuns({ table_id: 2 })).items[0].state).toBe('paused'),
+      { timeout: 3000 },
+    );
+    history.replaceState(null, '', '/?table=2');
+    render(App, { api });
+    await screen.findByText(why + ' 2 rows left.', {}, { timeout: 3500 });
+    expect(screen.getAllByText('Checking')).toHaveLength(2);
+    expect(button('Run').hasAttribute('disabled')).toBe(true);
+    expect(button('Stop')).toBeTruthy();
+    await api.tregConnected({ token: 'mock' });
+    await api.tregLimitsSet(limits);
+    await click('Resume');
+    await click('Resume for up to $0.03');
+    await waitFor(
+      async () => expect((await api.listRuns({ table_id: 2 })).items[0].state).toBe('finished'),
+      { timeout: 4000 },
+    );
+    document.dispatchEvent(new Event('visibilitychange'));
+    await screen.findByText(/4 checks · 0 lookups · \$0.004/, {}, { timeout: 3500 });
+    expect(screen.getAllByText('Verified')).toHaveLength(2);
+    await fireEvent.click(screen.getByText('Run history'));
+    expect(screen.getAllByText(/Started by owner/).length).toBeGreaterThan(0);
+    await click('Open Sam Sample');
+    await screen.findByText(/Mock verifier · \$0.002/, {}, { timeout: 3500 });
+  },
+  20000,
+);
+
+it('restores the filtered people selection and focus on Back from its linked company table', async () => {
+  const api = await peopleTable(2);
+  render(App, { api });
+  await click(/^Clinics people/);
+  await input('Search rows', 'Sam S');
+  await screen.findByText(/1 of 2 rows/, {}, { timeout: 3000 });
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Select Sam Sample' }));
+  const save = vi.spyOn(history, 'replaceState');
+  button('View companies').focus();
+  await click('View companies');
+  await screen.findByRole('heading', { name: 'Clinics' }, { timeout: 3000 });
+  const state = save.mock.calls[0][0];
+  expect(JSON.stringify(state)).not.toContain('Sam S');
+  history.replaceState(state, '');
+  window.dispatchEvent(new PopStateEvent('popstate', { state }));
+  await screen.findByRole('heading', { name: 'Clinics people' }, { timeout: 3000 });
+  expect((screen.getByLabelText('Search rows') as HTMLInputElement).value).toBe('Sam S');
+  expect(
+    (screen.getByRole('checkbox', { name: 'Select Sam Sample' }) as HTMLInputElement).checked,
+  ).toBe(true);
+  await waitFor(() => expect(document.activeElement).toBe(button('View companies')));
+}, 12000);

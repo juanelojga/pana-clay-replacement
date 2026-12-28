@@ -581,6 +581,7 @@ Backstage installs trick folders at the root of the repo it watches (docs/build-
     const env = {
       ...process.env,
       TRICK_ID: id,
+      PANA_TRICK_PREVIEW: '1',
       TRICK_APP_SUPPORT: data,
       TRICK_CALLER_ROLE: 'owner',
     };

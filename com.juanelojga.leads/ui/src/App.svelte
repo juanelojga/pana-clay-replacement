@@ -6,6 +6,7 @@
   import type { Api } from './lib/api';
   import { Leads } from './lib/leads.svelte';
   import Confirm from './lib/Confirm.svelte';
+  import Treg from './screens/Treg.svelte';
   import Tables from './screens/Tables.svelte';
   import NewTable from './screens/NewTable.svelte';
   import Table from './screens/Table.svelte';
@@ -53,6 +54,8 @@
     {/if}
   {:else if route.screen === 'tables'}
     <Tables {store} />
+  {:else if route.screen === 'treg' && store.treg}
+    <Treg {store} status={store.treg} />
   {:else if route.screen === 'new'}
     <NewTable {store} />
   {:else if route.screen === 'add'}

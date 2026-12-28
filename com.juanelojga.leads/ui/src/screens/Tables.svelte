@@ -80,14 +80,24 @@
 
 <div class="heading">
   <h1 tabindex="-1" id="screen-heading">Tables</h1>
-  <button
-    type="button"
-    class="pana-button pana-button--primary"
-    id="new-table"
-    onclick={() => store.open({ screen: 'new' })}
-  >
-    <Icon name="add-01" />New table
-  </button>
+  <div class="toolbar">
+    <button
+      type="button"
+      class="pana-button pana-button--secondary"
+      id="treg"
+      onclick={() => store.open({ screen: 'treg' })}
+    >
+      treg
+    </button>
+    <button
+      type="button"
+      class="pana-button pana-button--primary"
+      id="new-table"
+      onclick={() => store.open({ screen: 'new' })}
+    >
+      <Icon name="add-01" />New table
+    </button>
+  </div>
 </div>
 {#if !store.tables.length}
   <div class="pana-empty-state" role="status">
@@ -108,34 +118,49 @@
   <ul class="pana-list pana-list--divided pana-list--wrap" role="list" aria-label="Tables">
     {#each store.tables as table (table.id)}
       {@const run = table.last_run}
+      {@const linked = store.tables.find(
+        (t) => t.id === (table.people_table_id ?? table.company_table_id),
+      )}
       <li class="pana-list__item">
-        <button
-          type="button"
-          class="record"
-          id="table-{table.id}"
-          onclick={() => store.open({ screen: 'table', table: table.id })}
-        >
-          <span class="pana-list__start">
-            <span class="pana-avatar pana-avatar--rounded" aria-hidden="true">
-              <span class="pana-avatar__initials">
-                {Array.from(table.name).slice(0, 2).join('').toUpperCase()}
+        <div class="grow">
+          <button
+            type="button"
+            class="record"
+            id="table-{table.id}"
+            onclick={() => store.open({ screen: 'table', table: table.id })}
+          >
+            <span class="pana-list__start">
+              <span class="pana-avatar pana-avatar--rounded" aria-hidden="true">
+                <span class="pana-avatar__initials">
+                  {Array.from(table.name).slice(0, 2).join('').toUpperCase()}
+                </span>
               </span>
             </span>
-          </span>
-          <span class="pana-list__content">
-            <span class="pana-list__title">{table.name}</span>
-            <span class="pana-list__description">
-              {table.kind === 'companies' ? 'Companies' : 'People'} · {labelCount(table.rows)} · {labelCount(
-                table.columns,
-                'column',
-              )}
+            <span class="pana-list__content">
+              <span class="pana-list__title">{table.name}</span>
+              <span class="pana-list__description">
+                {table.kind === 'companies' ? 'Companies' : 'People'} · {labelCount(table.rows)} · {labelCount(
+                  table.columns,
+                  'column',
+                )}
+              </span>
+              {#if run}<span class="pana-list__description">
+                  {run.kind === 'company_search' ? 'Search' : 'Research'}
+                  {run.state} · {run.done} of {run.total}
+                </span>{/if}
             </span>
-            {#if run}<span class="pana-list__description">
-                {run.kind === 'company_search' ? 'Search' : 'Research'}
-                {run.state} · {run.done} of {run.total}
-              </span>{/if}
-          </span>
-        </button>
+          </button>
+          {#if linked}
+            <button
+              type="button"
+              class="cell-link secondary"
+              id="linked-{table.id}"
+              onclick={() => store.open({ screen: 'table', table: linked.id })}
+            >
+              Linked to {linked.name}
+            </button>
+          {/if}
+        </div>
         <span class="pana-list__end">
           <button
             type="button"
@@ -201,3 +226,9 @@
     </div>
   </form>
 </dialog>
+
+<style>
+  .record {
+    width: 100%;
+  }
+</style>

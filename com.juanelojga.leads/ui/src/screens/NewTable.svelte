@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { HandlerError } from '../lib/api';
+  import TryTreg from '../lib/TryTreg.svelte';
+  import { costChanged, priceText, runFor } from '../lib/run';
+  import { HandlerError, type TregStatusReply } from '../lib/api';
   import Import from './Import.svelte';
   import { tick } from 'svelte';
   import { message, type Leads } from '../lib/leads.svelte';
@@ -24,6 +26,18 @@
   let problem = $state('');
   let invalid = $state('');
   const finding = $derived(draft.method === 'Find companies');
+  function quote(status: TregStatusReply | null, count: number) {
+    if (!status?.connected || status.problem === 'token' || !status.limits) return null;
+    const unit = status.limits.max_per_lookup;
+    return {
+      max_cost: (Math.round(unit * 1e6) * count) / 1e6,
+      max_per_lookup: unit,
+      calls: { lookups: count, checks: 0 },
+      budget_left: status.left,
+      mock: status.mock,
+    };
+  }
+  const estimate = $derived(quote(store.treg, Number(draft.maximum)));
   const importing = $derived(draft.method === 'Import CSV' || draft.method === 'Paste rows');
   const kinds = [
     { value: 'companies', label: 'Companies' },
@@ -82,7 +96,10 @@
       }
       draft.previousRun = Math.max(draft.previousRun, ...items.map((run) => run.id));
       draft.checkRun = false;
-      if (draft.startError || items.some((run) => run.state === 'running')) {
+      if (
+        draft.startError ||
+        items.some((run) => run.state === 'running' || run.state === 'paused')
+      ) {
         fail(
           'description',
           draft.startError ||
@@ -127,42 +144,71 @@
         return fail('description', 'Use 1,000 characters or fewer for the description.');
       if (!Number.isInteger(maximum) || maximum < 1 || maximum > 100)
         return fail('maximum', 'Ask for 1 to 100 companies per run.');
+    }
+    let changed = '';
+    while (store.route === origin) {
+      const paid = finding && draft.tryTreg;
+      const cost = paid ? (estimate?.max_cost ?? 0) : 0;
+      if (paid && !estimate)
+        return fail(
+          'try-treg',
+          store.treg?.connected
+            ? 'Set all four spending limits on the treg screen before starting a paid run.'
+            : 'Connect treg before using it to fill gaps.',
+        );
+      const details =
+        paid && estimate
+          ? priceText(estimate) + ' Only the description is shared with treg.'
+          : 'No treg cost.';
       if (
+        finding &&
         !(await store.confirm(
           'Find companies for “' + name + '”?',
-          description +
+          changed +
+            description +
             ' · Up to ' +
             maximum +
-            ' companies. Pana uses your research allowance. No treg cost.',
-          'Find ' + maximum + ' ' + (maximum === 1 ? 'company' : 'companies'),
+            ' companies. Pana uses your research allowance. ' +
+            details,
+          paid ? runFor(cost) : 'Find ' + maximum + ' ' + (maximum === 1 ? 'company' : 'companies'),
           false,
         ))
       )
         return;
-    }
-    store.busy = 'create';
-    try {
-      const id = await ensureTable();
-      if (finding)
-        await store.api.companySearchStarted({
-          table_id: id,
-          description,
-          max_rows: maximum,
-          try_treg: false,
-          expected_cost: 0,
-        });
-      done(id);
-    } catch (err) {
-      if (finding && draft.tableId) {
-        draft.startError = err instanceof HandlerError ? err.message : '';
-        if (await checkSearch()) return;
+      if (store.route !== origin || store.busy) return;
+      store.busy = 'create';
+      try {
+        const id = await ensureTable();
+        if (finding)
+          await store.api.companySearchStarted({
+            table_id: id,
+            description,
+            max_rows: maximum,
+            try_treg: paid,
+            expected_cost: cost,
+          });
+        done(id);
+        return;
+      } catch (err) {
+        if (paid && err instanceof HandlerError && err.message === costChanged) {
+          await store.refresh();
+          if (store.problem) return;
+          changed = 'The cost changed. ';
+          continue;
+        }
+        if (finding && draft.tableId) {
+          draft.startError = err instanceof HandlerError ? err.message : '';
+          if (await checkSearch()) return;
+        }
+        fail(
+          draft.tableId ? 'description' : 'new-name',
+          message(err, "Couldn't save. Check your connection and try again."),
+        );
+      } finally {
+        store.busy = '';
+        await tick();
       }
-      fail(
-        draft.tableId ? 'description' : 'new-name',
-        message(err, "Couldn't save. Check your connection and try again."),
-      );
-    } finally {
-      store.busy = '';
+      return;
     }
   }
 </script>
@@ -233,6 +279,15 @@
       disabled={!!store.busy || draft.checkRun}
       error={invalid === 'maximum' ? problem : ''}
     />
+    <TryTreg
+      status={store.treg}
+      bind:checked={draft.tryTreg}
+      disabled={!!store.busy || draft.checkRun}
+      error={invalid === 'try-treg' ? problem : ''}
+    />
+    {#if draft.tryTreg && estimate && Number.isInteger(Number(draft.maximum)) && Number(draft.maximum) > 0 && Number(draft.maximum) <= 100}
+      <p class="secondary">{priceText(estimate)}</p>
+    {/if}
   {/if}
   {#if importing}
     {#key draft.method}

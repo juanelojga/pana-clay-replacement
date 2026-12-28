@@ -2,7 +2,7 @@
   import type { RunInput, RunPreviewReply } from '../lib/api';
   import { labelCount, message, type Leads } from '../lib/leads.svelte';
   import { isResearch } from '../lib/values';
-  import { launch, skippedText } from '../lib/run';
+  import { launch, skippedText, researchRequest, priceText } from '../lib/run';
   import { focus } from '../lib/design';
   import Field from '../lib/Field.svelte';
   import { tick } from 'svelte';
@@ -94,7 +94,7 @@
         ]}
       />
     </div>
-    <p class="secondary">{column.settings.question || column.settings.ideal_customer}</p>
+    <p class="secondary">{researchRequest(column)}</p>
     <div class="pana-checkbox-input">
       <label class="pana-checkbox-input__row">
         <input
@@ -122,6 +122,8 @@
         {#if preview}
           <strong>{labelCount(preview.rows)} to run</strong>
           <p class="secondary">{skippedText(preview)}</p>
+          {#if preview.max_cost || preview.unpaid}<p>{priceText(preview)}</p>{/if}
+          {#if !preview.rows}<p>No rows need this column right now.</p>{/if}
         {:else if !problem && !store.problem}Counting rows…{/if}
       </div>
       <button
@@ -146,6 +148,6 @@
       </div>
     {/if}
   {:else}
-    <p>Add an AI or fit score column to run research. You can test a draft from Columns.</p>
+    <p>Add a research column to run it here. You can test a draft from Columns.</p>
   {/if}
 </section>

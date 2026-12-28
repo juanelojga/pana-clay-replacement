@@ -1,3 +1,4 @@
+import { money } from './values';
 import { tick } from 'svelte';
 import { HandlerError, type Column, type RunInput, type RunPreviewReply } from './api';
 import { focus } from './design';
@@ -24,6 +25,44 @@ function target(name: string | undefined, col: Column | undefined) {
   return JSON.stringify([name, col.name, col.settings, col.only_run_if, col.draft]);
 }
 
+export function researchRequest(column: Column) {
+  const { settings } = column;
+  if (column.type === 'work_email') return 'Find work emails';
+  if (column.type === 'find_people')
+    return 'Find up to ' + settings.max_people + ' per company for ' + settings.titles?.join(', ');
+  return settings.question || settings.ideal_customer || '';
+}
+
+type Quote = Pick<
+  RunPreviewReply,
+  'max_cost' | 'budget_left' | 'calls' | 'max_per_check' | 'max_per_lookup' | 'unpaid' | 'mock'
+>;
+
+export function priceText(quote: Quote) {
+  const { max_cost, budget_left, calls, max_per_check, max_per_lookup, unpaid, mock } = quote;
+  if (!max_cost) return unpaid || 'No treg cost.';
+  const parts = [];
+  if (calls?.checks && max_per_check)
+    parts.push(
+      labelCount(calls.checks, 'email check') + ' at up to ' + money(max_per_check) + ' each',
+    );
+  if (calls?.lookups && max_per_lookup)
+    parts.push(
+      labelCount(calls.lookups, 'lookup') + ' at up to ' + money(max_per_lookup) + ' each',
+    );
+  return (
+    'Up to ' +
+    money(max_cost) +
+    ': ' +
+    parts.join(' and ') +
+    '. ' +
+    (budget_left !== null ? money(budget_left) + " of this month's budget is left. " : '') +
+    (mock ? 'Simulated charges. ' : '') +
+    'A miss may still cost money.'
+  );
+}
+export const costChanged = 'The cost changed. Check the confirmation again.';
+export const runFor = (cost: number) => 'Run for up to ' + money(cost);
 const changed = 'The rows to run changed. Check the confirmation again.';
 
 /** Table runs and draft tests have the same approval and lost-response rules. */
@@ -31,7 +70,8 @@ export async function launch(store: Leads, input: RunInput, preview: RunPreviewR
   const origin = store.route;
   const currentColumn = () => store.columns.find((c) => c.id === input.column_id);
   const expected = target(store.table?.name, currentColumn());
-  const { name, settings } = currentColumn()!;
+  const column = currentColumn()!;
+  const { name, type } = column;
   const prior = Math.max(0, ...store.runs.map((r) => r.id));
   const scope = {
     test: 'First qualifying test rows',
@@ -41,7 +81,27 @@ export async function launch(store: Leads, input: RunInput, preview: RunPreviewR
   let change = '';
   while (store.route === origin && !store.problem && !store.busy && !store.running) {
     if (!preview.rows) throw new HandlerError('No rows need this column right now.');
-    const rows = labelCount(preview.rows);
+    const rows =
+      type === 'work_email'
+        ? preview.rows + (preview.rows === 1 ? ' person' : ' people')
+        : type === 'find_people'
+          ? preview.rows + (preview.rows === 1 ? ' company' : ' companies')
+          : labelCount(preview.rows);
+    const research =
+      preview.stored === preview.rows
+        ? 'Check the stored candidates. No new Pana research. '
+        : preview.stored
+          ? 'Check stored candidates for ' +
+            labelCount(preview.stored) +
+            '. Pana uses your research allowance for the rest. '
+          : 'Pana does the research using saved row values and your allowance. ';
+    const sharing = preview.max_cost
+      ? type === 'work_email'
+        ? preview.calls?.lookups
+          ? ' treg receives candidate emails and may receive the name, role, company and domain.'
+          : ' treg receives only candidate emails.'
+        : ' treg receives the company, domain and job titles.'
+      : '';
     focus(origin.screen === 'column' ? 'test' : 'review-run');
     if (
       !(await store.confirm(
@@ -50,14 +110,17 @@ export async function launch(store: Leads, input: RunInput, preview: RunPreviewR
           scope +
           ' in “' +
           store.table?.name +
-          '”. Research ' +
-          quotedRequest(settings.question || settings.ideal_customer || '') +
-          ' ' +
+          '”. ' +
+          (type === 'work_email'
+            ? ''
+            : 'Research ' + quotedRequest(researchRequest(column)) + ' ') +
           skippedText(preview) +
           ' ' +
           (input.redo ? 'Replace earlier research. ' : '') +
-          'Pana does the research using saved row values and your allowance. No treg cost.',
-        'Run ' + rows,
+          research +
+          priceText(preview) +
+          sharing,
+        preview.max_cost ? runFor(preview.max_cost) : 'Run ' + rows,
         false,
       ))
     )
@@ -111,7 +174,7 @@ export async function launch(store: Leads, input: RunInput, preview: RunPreviewR
         throw new HandlerError('No run started. Check the rows and try again.');
       }
       if (
-        failure.message !== changed ||
+        ![changed, costChanged].includes(failure.message) ||
         store.running ||
         target(store.table?.name, currentColumn()) !== expected
       )
@@ -119,7 +182,12 @@ export async function launch(store: Leads, input: RunInput, preview: RunPreviewR
       if (input.scope === 'selected')
         input = { ...input, row_ids: JSON.stringify(store.view.selected) };
       const next = await store.api.runPreview(input);
-      change = next.rows === preview.rows ? 'The rows changed. ' : 'The count changed. ';
+      change =
+        next.max_cost !== preview.max_cost
+          ? 'The cost changed. '
+          : next.rows === preview.rows
+            ? 'The rows changed. '
+            : 'The count changed. ';
       preview = next;
     } finally {
       store.busy = '';

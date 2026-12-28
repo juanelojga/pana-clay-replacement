@@ -1,10 +1,18 @@
 <script lang="ts">
   let {
+    titles = false,
     choices = $bindable(),
     typed = $bindable(),
     error,
     disabled,
-  }: { choices: string; typed: string; error: string; disabled: boolean } = $props();
+  }: {
+    titles?: boolean;
+    choices: string;
+    typed: string;
+    error: string;
+    disabled: boolean;
+  } = $props();
+  const id = $derived(titles ? 'titles' : 'choices');
   // Tokenizer owns the token nodes. Retain both committed choices and unfinished typing.
   function tokens(box: HTMLElement, initial: string) {
     const input = box.querySelector('input')!;
@@ -48,32 +56,35 @@
 
 <div class="pana-field">
   <div class="pana-field__labels">
-    <label class="pana-field__label" for="choices">Choices</label>
+    <label class="pana-field__label" for={id}>{titles ? 'Job titles' : 'Choices'}</label>
   </div>
   <div
     class="pana-tokenizer"
     class:pana-tokenizer--error={!!error}
     data-pana-tokenizer
     role="group"
-    aria-label="Answer options"
+    aria-label={titles ? 'Requested roles' : 'Answer options'}
     use:tokens={choices}
     inert={disabled}
   >
     <input
       class="pana-tokenizer__input"
-      id="choices"
+      {id}
       aria-invalid={error ? true : undefined}
-      aria-describedby="choices-status"
+      aria-describedby="{id}-status"
       bind:value={typed}
       {disabled}
     />
   </div>
   <div
-    id="choices-status"
+    id="{id}-status"
     class="pana-field__status"
     class:pana-field__status--error={!!error}
     role={error ? 'alert' : undefined}
   >
-    {error || 'Press Enter after each choice. Add at least two.'}
+    {error ||
+      (titles
+        ? 'Press Enter after each title. Add 1 to 10.'
+        : 'Press Enter after each choice. Add at least two.')}
   </div>
 </div>

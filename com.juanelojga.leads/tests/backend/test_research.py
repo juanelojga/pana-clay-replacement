@@ -246,6 +246,8 @@ class Preview(ColumnRuns):
                     "skipped": [{"reason": "Only run if not met", "count": 3 - count}],
                     "max_cost": 0,
                     "budget_left": None,
+                    "calls": {"checks": 0, "lookups": 0},
+                    "unpaid": "",
                 },
             )
 
@@ -815,7 +817,8 @@ class Duplicate(ColumnRuns):
         self.event("table_created", kind="people", name="Contacts")
         self.event("row_added", table_id=3, values='{"7":"River"}')
         self.event("table_duplicated", id=3, name="Copy")
-        self.assertEqual(self.rows(4)["items"][0]["cells"]["8"]["value"], "River")
+        name = next(c["id"] for c in self.cols(4) if c["builtin"] == "name")
+        self.assertEqual(self.rows(4)["items"][0]["cells"][str(name)]["value"], "River")
         self.error(
             self.event("table_duplicated", id=9, name="Missing"), "That table no longer exists."
         )

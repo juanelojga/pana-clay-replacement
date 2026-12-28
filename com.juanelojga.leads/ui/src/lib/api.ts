@@ -5,8 +5,8 @@ export class HandlerError extends Error {}
 export type Kind = 'companies' | 'people';
 export type RunSummary = {
   id: number;
-  kind: 'company_search' | 'column';
-  state: 'running' | 'stopped' | 'finished';
+  kind: 'company_search' | 'column' | 'find_people' | 'work_email';
+  state: 'running' | 'stopped' | 'paused' | 'finished';
   done: number;
   total: number;
 };
@@ -26,35 +26,62 @@ export type Run = RunSummary & {
   finished_at: string | null;
   max_cost: number;
   real_cost: number;
+  paused_reason?: 'token' | 'balance' | 'budget' | 'treg' | null;
+  checks?: number;
+  lookups?: number;
+  reserved?: number;
+  resume_cost?: number;
+  mock?: boolean;
 };
-export type LeadTable = { id: number; name: string; kind: Kind; rows: number; created_at: string };
+export type LeadTable = {
+  company_table_id?: number | null;
+  people_table_id?: number | null;
+  id: number;
+  name: string;
+  kind: Kind;
+  rows: number;
+  created_at: string;
+};
 export type Summary = LeadTable & {
   columns: number;
   last_run: (RunSummary & { at: string }) | null;
 };
 export type DataType = 'text' | 'number' | 'link' | 'email' | 'date' | 'choice' | 'checkbox';
 export type Answer = 'text' | 'number' | 'yes_no' | 'choice';
-export type ColumnType = DataType | 'ai' | 'fit_score';
+export type ColumnType = DataType | 'ai' | 'fit_score' | 'find_people' | 'work_email';
 export type Column = {
   id: number;
   name: string;
   type: ColumnType;
-  settings: { question?: string; answer?: Answer; choices?: string[]; ideal_customer?: string };
+  settings: {
+    question?: string;
+    answer?: Answer;
+    choices?: string[];
+    ideal_customer?: string;
+    try_treg?: boolean;
+    titles?: string[];
+    max_people?: number;
+  };
   only_run_if: '' | Filter;
-  builtin: 'name' | 'domain' | '';
+  builtin: 'name' | 'domain' | 'role' | 'company' | 'profile_link' | '';
   draft: boolean;
   hidden: boolean;
   position: number;
 };
+export type EmailStatus = 'verified' | 'risky' | 'probable' | 'not_found';
 export type Cell = {
+  provider?: string;
+  cost?: number;
+  email_status?: EmailStatus | null;
+  candidates?: { email: string; source: string; published: boolean }[];
   value: string;
-  state: 'empty' | 'queued' | 'working' | 'done' | 'not_found' | 'failed';
+  state: 'empty' | 'queued' | 'working' | 'checking' | 'done' | 'not_found' | 'failed';
   source: string;
   note: string;
   by_hand: boolean;
   date: string;
 };
-type RowRef = { id: number; revision: string };
+type RowRef = { company?: { row_id: number | null; name: string }; id: number; revision: string };
 export type LeadRow = RowRef & { cells: Record<number, Cell | undefined> };
 export type RowDetail = RowRef & {
   table_id: number;
@@ -95,6 +122,31 @@ export type RunPreviewReply = Result & {
   skipped: Counts;
   max_cost: number;
   budget_left: number | null;
+  calls?: { checks: number; lookups: number };
+  stored?: number;
+  max_per_check?: number;
+  max_per_lookup?: number;
+  mock?: boolean;
+  unpaid?: string;
+};
+
+export type Limits = {
+  monthly_budget: number;
+  max_per_run: number;
+  max_per_check: number;
+  max_per_lookup: number;
+};
+export type TregStatusReply = Result & {
+  connected: boolean;
+  mock: boolean;
+  balance: number | null;
+  balance_at: string | null;
+  month: string;
+  spent: number;
+  reserved: number;
+  left: number | null;
+  limits: Limits | null;
+  problem: 'token' | 'unreachable' | null;
 };
 
 // pana:types (npm run trick:add inserts reply types above this line)
@@ -167,7 +219,7 @@ export function createApi(trick: TrickSdk) {
     runResumed: async ({ id, review }: { id: number; review?: Run }) => {
       // The shipped run_resumed event only takes a numeric id. For a column the
       // existing run_started fields also carry the approval back to the same queue.
-      if (review?.kind === 'column') {
+      if (review?.column_id) {
         const result = await call(
           trick.sendEvent<Result & { run_id: number; rows: number }>('run_started', {
             column_id: review.column_id,
@@ -175,7 +227,7 @@ export function createApi(trick: TrickSdk) {
             row_ids: JSON.stringify({ resume: id, revision: review.resume_revision }),
             redo: false,
             expected_rows: review.left,
-            expected_cost: 0,
+            expected_cost: review.resume_cost ?? 0,
           }),
         );
         return { ok: true, left: result.rows };
@@ -194,6 +246,11 @@ export function createApi(trick: TrickSdk) {
       call(trick.sendEvent<Result & { run_id: number; rows: number }>('run_started', input)),
     tableDuplicated: (input: { id: number; name: string }) =>
       call(trick.sendEvent<Result & { id: number }>('table_duplicated', input)),
+    tregStatus: () => call(trick.query<TregStatusReply>('treg_status')),
+    tregConnected: (input: { token: string }) =>
+      call(trick.sendEvent<Result & { balance: number }>('treg_connected', input)),
+    tregLimitsSet: (input: Limits) => call(trick.sendEvent<Result>('treg_limits_set', input)),
+    tregDisconnected: () => call(trick.sendEvent<Result & { paused: number }>('treg_disconnected')),
     // pana:api (npm run trick:add inserts methods above this line)
   };
 }

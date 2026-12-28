@@ -123,21 +123,39 @@
       {:else}
         <div class="pana-list__content">
           <span class="pana-list__description">{cell.name}</span>
-          <Evidence {cell} type={cell.type} />
+          {#if col?.builtin === 'company' && row.company?.row_id}
+            <button
+              class="cell-link"
+              type="button"
+              id="linked-company"
+              onclick={() =>
+                store.open({
+                  screen: 'row',
+                  table: store.table?.company_table_id ?? undefined,
+                  row: row.company!.row_id!,
+                })}
+            >
+              {row.company.name}
+            </button>
+          {:else}
+            <Evidence {cell} type={cell.type} />
+          {/if}
         </div>
-        <span class="pana-list__end">
-          <button
-            type="button"
-            id="edit-{cell.column_id}"
-            class="pana-button pana-button--ghost pana-button--sm"
-            aria-label="Edit {cell.name}"
-            disabled={!!(edit && row.cells.some((c) => c.column_id === edit.column)) ||
-              !!store.busy}
-            onclick={() => begin(cell)}
-          >
-            Edit
-          </button>
-        </span>
+        {#if col?.builtin !== 'company' && cell.type !== 'find_people'}
+          <span class="pana-list__end">
+            <button
+              type="button"
+              id="edit-{cell.column_id}"
+              class="pana-button pana-button--ghost pana-button--sm"
+              aria-label="Edit {cell.name}"
+              disabled={!!(edit && row.cells.some((c) => c.column_id === edit.column)) ||
+                !!store.busy}
+              onclick={() => begin(cell)}
+            >
+              Edit
+            </button>
+          </span>
+        {/if}
       {/if}
     </li>
   {/each}

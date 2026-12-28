@@ -49,6 +49,7 @@ export async function removeRows(store: Leads) {
       ' from “' +
       table.name +
       '”, including all saved values and any pending research.' +
+      (table.people_table_id ? ' Linked people are kept with the company name.' : '') +
       (edits ? ' You will also lose ' + labelCount(edits, 'unsaved edit') + '.' : ''),
     action,
   );

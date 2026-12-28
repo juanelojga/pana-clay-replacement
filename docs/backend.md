@@ -9,9 +9,10 @@ The [getting-started guide](getting-started.md) covers a trick's GUI. This page 
 | **DOC** | Written in the Trick Builder guide |
 | **CODE** | Read in the server code that runs tricks or in the validator |
 | **HOST** | Checked by running a command on the staging host (Dec 5 2026). Other Pana instances may differ. |
+| **TEST** | Exercised locally with the shipped entry point and a simulated host. |
 | **INF** | Inferred from code or from real installed tricks; not confirmed |
 
-Nothing on this page has been run end to end yet. [Open questions](#open-questions) lists what to test first.
+The [open questions](#open-questions) and the [Pana Leads check](#pana-leads-background-work-and-credentials) distinguish local tests from outstanding checks on a real host.
 
 ## How it fits together
 
@@ -320,6 +321,19 @@ Pana read this in the server code, the live SDK and shipped tricks on Dec 24 202
 - A server restart stops it, detached or not. Save progress as it goes, and resume or mark stale jobs. [CODE; not tested]
 - There is no documented way for a trick to list the people it is shared with. Record `TRICK_CALLER_EMAIL` when a guest first calls; it is empty for the owner. [CODE]
 
+#### Pana Leads background work and credentials
+
+For [#63](https://github.com/juanelojga/pana-clay-replacement/issues/63), staging Pana checked server and Backstage code on 28 December 2026. This was a questions-only check. No trick was installed on staging and no staging event, worker or notification was tried.
+
+- **Process lifetime** [CODE]. Use `subprocess.Popen` with `start_new_session=True` and all three of `stdin`, `stdout` and `stderr` set to `subprocess.DEVNULL`. The handler must still reply with one JSON document and exit successfully within 30 seconds. The child can continue after that deadline. A restart can stop it. Leads saves the pending step and the call identity before each request. Resume can recover from a lost worker.
+- **Posting from the child** [CODE]. Pass `TRICK_ID` and `WEBHOOK_PORT` to the child. It can use the same local [owner notification](#5-how-the-gui-and-the-agent-call-it) endpoint as the handler. No session credential is needed. Post once after committing the last result. Delivery to chat can fail independently. An event with `notify: self` cannot suppress its wake for one reply. Leads uses `none` on column starts and resumes and explicitly wakes the owner only when Pana has research to do.
+- **Local check** [TEST, local only]. Two real handler processes returned before the checks were done. One detached worker drained both batches of eight simulated checks, saved results after 30 seconds and posted one completion message to an HTTP listener on loopback, which replied 204. Reproduce from `com.juanelojga.leads/` with the command below. This exercises the entry point, process handling and request format. The server timeout, delivery into a Pana session and behavior across an actual server restart still need an authorized host test.
+
+```sh
+LEADS_LONG_PROBE=1 PYTHONPATH=backend:tests/backend python3 -m unittest \
+  test_handlers.Handlers.test_detached_worker_drains_two_batches_and_posts_only_one_summary
+```
+
 ## 6. Secrets, scheduling, network, sandbox
 
 | Topic | What is true |
@@ -328,6 +342,19 @@ Pana read this in the server code, the live SDK and shipped tricks on Dec 24 202
 | **Scheduled work** | No manifest field. Product rule: scheduled work runs as a routine in Pana's Routines so the user can pause it; routines call your queries and events with the user offline. Backstage itself adds a tagged crontab line in its `install.sh`. [DOC + INF] |
 | **Network** | Not restricted. [INF] |
 | **Sandbox** | None. Handlers run as the instance user with the full environment. The only limits are the timeout, the payload size, no shell exposure to callers, and the validator. Treat handler code as fully trusted, and treat payloads and params as untrusted input (always use parameterized SQL). [CODE + DOC] |
+
+### What happens to an owner token
+
+Staging Pana checked the Backstage code and installed trick conventions for [#63](https://github.com/juanelojga/pana-clay-replacement/issues/63) on 28 December 2026 [CODE]. Leads uses `$TRICK_APP_SUPPORT/treg.token` at `0600` under a `0700` directory. Verify before replacing it. Keep it out of SQLite, responses, logs, chat and the child environment. These permissions protect against other operating-system users. Code running as the instance user can read the file.
+
+| Action | Live data and backups |
+| --- | --- |
+| Update | Backstage backs up code and data, keeps live data and runs the new install script. Reinstallation preserves the token. |
+| Revert | Backstage replaces data from the selected snapshot when present. This can restore an older token. A snapshot without data leaves the current data in place. There is no new backup immediately before Revert. |
+| Disconnect | Leads deletes its live token and keeps limits and history. Old backups can still contain the token. |
+| Uninstall | Backstage backs up the trick and its data. Leads deletes its live data directory. Earlier archives remain. |
+
+**Backstage archives the file without encrypting it.** There is no supported per-file secret exclusion. The Backstage directory is private to the instance user. Backup retention is up to ten snapshots per trick, subject to an overall 200 MB limit with oldest backups evicted first. Use a revocable team credential only if the owner accepts that backup policy. Revoke obsolete tokens in treg, especially after a revert or uninstall. File modes, replacement, failed replacement, updates and deletion were tested locally. Backstage archive behavior was checked in code only.
 
 ## 7. Minimal example: `com.example.notes` (Python)
 
