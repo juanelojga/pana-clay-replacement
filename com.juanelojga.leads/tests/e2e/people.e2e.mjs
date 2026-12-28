@@ -414,6 +414,21 @@ await preview(async ({ page, root, query, event, notifications, check, nextStatu
             await screen('resume-review-' + width + '-' + theme, width === 320 && theme === 'dark');
             await press('Escape');
             await review.waitFor({ state: 'hidden' });
+            const opener = button('Resume');
+            assert.equal(
+              await opener.evaluate((el) => el === document.activeElement),
+              true,
+              'Escape should restore Resume focus',
+            );
+            await press('Enter');
+            await review.waitFor();
+            await enter('Cancel');
+            await review.waitFor({ state: 'hidden' });
+            assert.equal(
+              await opener.evaluate((el) => el === document.activeElement),
+              true,
+              'Cancel should restore Resume focus',
+            );
             assert.equal((await latest()).state, 'paused');
           }
         }

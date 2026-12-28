@@ -1,6 +1,7 @@
 """Find people and Work email through the public Leads handlers."""
 
 import json
+from itertools import permutations
 from typing import Any
 
 from app import trick
@@ -119,6 +120,31 @@ class Linked(ResearchTable):
 
 
 class FindPeople(Linked):
+    def test_name_and_profile_matches_are_transitive_in_any_order(self) -> None:
+        col = self.add_column("People", "find_people", {**PEOPLE, "max_people": 3})["id"]
+        self.event("column_saved", id=col)
+        cases = list(
+            permutations([PERSON, {**PERSON, "profile_link": ""}, {**PERSON, "name": "M. López"}])
+        )
+        for i in range(len(cases)):
+            self.add(f"team{i}.example", f"Team {i}")
+        run = self.start(col, scope="all")
+        work = self.claim(run)["items"]
+        result = self.save(
+            run,
+            *[
+                {"work_id": row["work_id"], "people": group}
+                for row, group in zip(work, cases, strict=True)
+            ],
+        )
+        self.assertEqual(result["rejected"], [])
+        self.assertEqual(
+            [self.cell(col, row["row_id"])["value"] for row in work], ["1"] * len(cases)
+        )
+        self.assertEqual(self.rows(2)["total"], len(cases))
+        for row in self.rows(2)["items"]:
+            self.assertEqual(row["cells"]["7"]["value"], PERSON["profile_link"])
+
     def test_existing_person_gains_a_profile_which_prevents_a_spelling_duplicate(self) -> None:
         self.add()
         self.add_column("People", "find_people", PEOPLE)

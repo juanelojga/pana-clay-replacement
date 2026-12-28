@@ -1,6 +1,8 @@
 """Rules shared by research columns, manual edits and Pana's answers."""
 
 import math
+from collections import defaultdict
+from collections.abc import Iterator
 from typing import Any
 
 from pana_trick import Fail
@@ -26,6 +28,34 @@ def finite(text: str) -> bool:
         return "_" not in text and math.isfinite(float(text))
     except ValueError:
         return False
+
+
+def grouped_people(people: list[dict[str, Any]]) -> Iterator[list[dict[str, Any]]]:
+    """Combine all matching names and profiles before allocating rows, in answer order."""
+    names: dict[str, list[int]] = defaultdict(list)
+    profiles: dict[str, list[int]] = defaultdict(list)
+    for index, person in enumerate(people):
+        names[person["name"].casefold()].append(index)
+        if person["profile_link"]:
+            profiles[person["profile_link"]].append(index)
+
+    # A third record can connect two spellings through a profile missing in the first.
+    seen: set[int] = set()
+    for start in range(len(people)):
+        if start in seen:
+            continue
+        pending = [start]
+        group = []
+        while pending:
+            index = pending.pop()
+            if index in seen:
+                continue
+            seen.add(index)
+            group.append(index)
+            person = people[index]
+            pending.extend(names.pop(person["name"].casefold(), []))
+            pending.extend(profiles.pop(person["profile_link"], []))
+        yield [people[i] for i in sorted(group)]
 
 
 def contact_settings(

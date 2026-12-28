@@ -28,6 +28,7 @@ from research import (
     RESEARCH_TYPES,
     check_answer,
     finite,
+    grouped_people,
     research_settings,
     string_field,
 )
@@ -2518,25 +2519,26 @@ def save_people(
         ).fetchall()
         names = {r["name"].casefold(): r["id"] for r in existing}
         profiles = {r["profile"]: r["id"] for r in existing if r["profile"]}
-        # Bind a newly discovered profile to a known name before processing
-        # spelling variants, even when they came first in the same answer.
-        for person in people:
-            known = names.get(person["name"].casefold())
-            if known and person["profile_link"]:
-                profiles.setdefault(person["profile_link"], known)
         maximum = json.loads(run["request"])["column"]["max_people"]
-        for person in people:
+        for group in grouped_people(people):
             if len(matched) >= maximum:
                 break
-            key = person["name"].casefold()
-            link = person["profile_link"]
-            row_id = profiles.get(link) or names.get(key)
+            person = group[0]
+            profile = next((p for p in group if p["profile_link"]), person)
+            row_id = next(
+                (profiles[p["profile_link"]] for p in group if p["profile_link"] in profiles), None
+            )
+            if not row_id:
+                row_id = next(
+                    (names[p["name"].casefold()] for p in group if p["name"].casefold() in names),
+                    None,
+                )
             if not row_id:
                 if room <= 0:
                     if provider:
                         break
                     raise Fail("This table is full. A table can hold 5,000 rows.")
-                values = {fields[k]: person[k] for k in ("name", "role", "profile_link")}
+                values = {fields[k]: person[k] for k in ("name", "role")}
                 values[fields["company"]] = company
                 row_id = insert_row(conn, target, None, values, person["source"])
                 conn.execute(
@@ -2545,17 +2547,20 @@ def save_people(
                 if provider:
                     conn.execute("UPDATE cells SET provider=? WHERE row_id=?", (provider, row_id))
                 room -= 1
-            elif link:
+            if profile["profile_link"]:
                 conn.execute(
                     """INSERT INTO cells(row_id,column_id,value,source,provider)
                     VALUES(?,?,?,?,?) ON CONFLICT(row_id,column_id) DO UPDATE SET
                     value=excluded.value,source=excluded.source,provider=excluded.provider
                     WHERE cells.value='' AND cells.by_hand=0""",
-                    (row_id, fields["profile_link"], link, person["source"], provider),
+                    (
+                        row_id,
+                        fields["profile_link"],
+                        profile["profile_link"],
+                        profile["source"],
+                        provider,
+                    ),
                 )
-            names.setdefault(key, row_id)
-            if link:
-                profiles.setdefault(link, row_id)
             matched.add(row_id)
     conn.execute(
         """INSERT OR REPLACE INTO cells(row_id,column_id,value,state,date,provider,cost)

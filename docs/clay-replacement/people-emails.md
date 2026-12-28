@@ -70,7 +70,7 @@ These are repository notes for the issue and PR handoff. No comments, attachment
 
 Chromium exercised Tables, the owner settings, both kinds of Table, Column, Row, filters, history and the company search form at **320, 375 and 1120 CSS pixels**, each in light and dark. Screenshots use fictional names, reserved domains and simulated prices. The password field contains no credential in any capture.
 
-The full offline rehearsal passed 142 axe-core 4.14.1 scans and inspected 374 GUI API replies. The count of replies can vary with background polling. The test and verification commands passed, including a separate run of the backend suite under Python 3.12.
+The full offline rehearsal passed 142 axe-core 4.14.1 scans and inspected 392 GUI API replies. The count of replies can vary with background polling. The test suite covers 77 UI and store cases and 167 backend cases. The Python 3.12 pass included the extended detached-worker check. A temporary upgrade from the release backend (`61ba9de`) through the first local build preserved the sample rows, mock credential and spending limits on repeated migration. SQLite integrity and foreign-key checks passed at schema versions 3, 7 and 8.
 
 | Journey | Examples |
 | --- | --- |
@@ -99,12 +99,13 @@ No SHOULD exceptions were needed in the local preview. Installed host behavior a
 
 **UI verdict — Pending** for installed host checks. The review of `848896e` against `origin/release/next` (`61ba9de`) identified five local MUST failures and one duplication concern. All six received fixes. The following notes pair each finding with its resolution. The remaining host evidence is Pana's own Back behavior and composer clearance, including a physical keyboard, under PANA-1, NAV-1 and SIZE-1. No staging install was authorized.
 
-1. **ACTION-1, TASK-1 · MUST.** In `Progress.svelte`, Resume promised Pana research even for a checks-only run and omitted the recipient and shared data. In `lib/run.ts` the lookup descriptions included fields absent from real HTTP calls. The review now uses the pending steps and saved request, refreshes the available budget and discloses the fields for the simulated or installed route. The browser checked all six layouts and cancelled each review.
+1. **ACTION-1, TASK-1 · MUST.** In `Progress.svelte`, Resume promised Pana research even for a checks-only run and omitted the recipient and shared data. In `lib/run.ts` the lookup descriptions included fields absent from real HTTP calls. The review now uses the pending steps and saved request, refreshes the available budget and discloses the fields for the simulated or installed route. The browser checked all six layouts and cancelled each review with both Escape and Cancel.
 2. **ACTION-1 · MUST.** In `Treg.svelte`, installed Connect sent a token immediately. A single confirmation now describes verification at treg.to, the balance read and potential retention in backups. Cancel leaves the field masked. Disconnect explains that runs awaiting only research continue without treg.
 3. **FORM-1, STATE-1 · MUST.** In `TryTreg.svelte` an earlier paid choice could get stuck after Back and disconnect. Users can now turn a saved choice off while disconnected and continue free. A screen test checks that the draft survives.
 4. **COPY-1, STATE-1 · MUST.** Lowering a per-check or lookup limit made `Progress.svelte` suggest waiting for next month. The worker, run query and Resume now identify when the limit is too low and give a remedy with both amounts. The separate monthly-budget wording stays intact.
 5. **LAYOUT-1 · MUST.** `app.css` changed component colors and two inputs lacked the documented disabled behavior or attachment. Removed those overrides, used the neutral banner, added visible switch state text, and adopted TextInput attachment and read-only disabled semantics. The accessibility checks above include all pause notices.
 6. **Possible duplicated code · judgment.** `lib/drafts.ts` split, trimmed and appended unfinished choices and titles in two places. One function now handles both lists.
+7. **NAV-2, OVERLAY-3 · MUST.** Follow-up review of `8a94a37` showed that disabling Resume during price refresh lost the opener. The button now stays focusable while busy. Independent Chromium reproduction confirmed that Escape and Cancel both return focus to Resume. The browser suite repeats both dismissals across all six layouts.
 
 ## Spec
 
@@ -116,5 +117,6 @@ The independent [#11](https://github.com/juanelojga/pana-clay-replacement/issues
 4. **Identity.** #66 requires “one row, by profile link and by name ignoring capitalization.” Research adding a profile to a known person could duplicate them under another spelling. The existing row gains the missing profile and the matching index includes it for the entire answer.
 5. **Receipts.** #79 says “The cost on a cell is the sum of every call made for it, including misses.” A miss before a pause and costs from earlier runs were hidden. Cells now show cumulative actual charges from the durable ledger. Each run retains its separate total. Deleting a column removes its cells and keeps paid history. The monthly table total includes charges before the most recent 20 runs.
 6. **Review.** “Every paid run shows the most it could cost and the budget left before it starts.” Resume omitted the budget and overstated remaining research. It now shows the balance of the monthly budget after reservations, the original approval, actual spending, remaining ceiling, necessary research and shared data.
+7. **Identity across a full answer.** The follow-up review of `8a94a37` found that a third record could link two apparent matches by both name and profile. Two of six input orders created duplicates. Research now groups all linked matches before writing any row. All six orders produce a single row per company.
 
-**Totals** — Standards had six findings, most importantly approval for external actions. Spec had six findings, most importantly settlement above an approved maximum. The installed host and live settlement checks remain pending.
+**Totals** — Standards had seven findings, most importantly approval for external actions. Spec had seven findings, most importantly settlement above an approved maximum. The installed host and live settlement checks remain pending.

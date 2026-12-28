@@ -4676,7 +4676,7 @@ function Gc(e, t) {
 	var oe = L(ie, 2), se = (e) => {
 		var r = Hc();
 		R(() => {
-			r.disabled = !!n().problem || !!n().busy || !!(n().running && n().running.id !== t.run.id), Y(r, "aria-busy", n().busy === "resume" || n().busy === "review");
+			r.disabled = !!n().problem || !!(n().running && n().running.id !== t.run.id), Y(r, "aria-disabled", !!n().busy || void 0), Y(r, "aria-busy", n().busy === "resume" || n().busy === "review");
 		}), U("click", r, () => m(!0)), G(e, r);
 	};
 	q(oe, (e) => {

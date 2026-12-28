@@ -190,9 +190,8 @@
         <button
           type="button"
           class="pana-button pana-button--secondary pana-button--sm"
-          disabled={!!store.problem ||
-            !!store.busy ||
-            !!(store.running && store.running.id !== run.id)}
+          disabled={!!store.problem || !!(store.running && store.running.id !== run.id)}
+          aria-disabled={!!store.busy || undefined}
           aria-busy={store.busy === 'resume' || store.busy === 'review'}
           onclick={() => change(true)}
         >
