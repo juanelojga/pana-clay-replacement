@@ -1,0 +1,176 @@
+{
+  "id": "com.juanelojga.leads",
+  "name": "Pana Leads",
+  "version": "0.1.6",
+  "icon": "hugeicons:table",
+  "entrypoint": "gui/index.html",
+  "app_support_dir": "com.juanelojga.leads",
+  "links": { "table": "a table id, from list_tables", "row": "a row id, from list_rows" },
+  "events": {
+    "table_created": {
+      "schema": { "name": "string", "kind": "string" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "table_renamed": {
+      "schema": { "id": "integer", "name": "string" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "table_removed": {
+      "schema": { "id": "integer" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "column_added": {
+      "schema": {
+        "table_id": "integer",
+        "name": "string",
+        "type": "string",
+        "settings": "string",
+        "only_run_if": "string"
+      },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "row_added": {
+      "schema": { "table_id": "integer", "values": "string" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "cell_edited": {
+      "schema": { "row_id": "integer", "column_id": "integer", "value": "string" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "rows_removed": {
+      "schema": { "table_id": "integer", "row_ids": "string" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "column_changed": {
+      "schema": {
+        "id": "integer",
+        "name": "string",
+        "settings": "string",
+        "only_run_if": "string"
+      },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "column_moved": {
+      "schema": { "id": "integer", "position": "integer" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "column_hidden": {
+      "schema": { "id": "integer", "hidden": "boolean" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "column_removed": {
+      "schema": { "id": "integer" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "import_started": {
+      "schema": { "table_id": "integer" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "import_chunk_added": {
+      "schema": { "import_id": "integer", "position": "integer", "text": "string" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "import_finished": {
+      "schema": { "import_id": "integer", "mapping": "string", "dedupe_by": "string" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "company_search_started": {
+      "schema": {
+        "table_id": "integer",
+        "description": "string",
+        "max_rows": "integer",
+        "try_treg": "boolean",
+        "expected_cost": "number"
+      },
+      "handler": "scripts/run.sh",
+      "notify": "self"
+    },
+    "work_claimed": {
+      "schema": { "run_id": "integer", "limit": "integer" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "companies_found": {
+      "schema": { "run_id": "integer", "companies": "string", "done": "boolean" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "run_stopped": { "schema": { "id": "integer" }, "handler": "scripts/run.sh", "notify": "none" },
+    "run_resumed": { "schema": { "id": "integer" }, "handler": "scripts/run.sh", "notify": "self" },
+    "column_saved": {
+      "schema": { "id": "integer" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "run_started": {
+      "schema": {
+        "column_id": "integer",
+        "scope": "string",
+        "row_ids": "string",
+        "redo": "boolean",
+        "expected_rows": "integer",
+        "expected_cost": "number"
+      },
+      "handler": "scripts/run.sh",
+      "notify": "self"
+    },
+    "answers_saved": {
+      "schema": { "run_id": "integer", "answers": "string" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "table_duplicated": {
+      "schema": { "id": "integer", "name": "string" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    }
+  },
+  "queries": {
+    "overview": { "params": {}, "handler": "scripts/run.sh", "returns": "object" },
+    "list_tables": { "params": {}, "handler": "scripts/run.sh", "returns": "object" },
+    "get_table": { "params": { "id": "string" }, "handler": "scripts/run.sh", "returns": "object" },
+    "list_rows": {
+      "params": {
+        "table_id": "string",
+        "search": "string",
+        "filters": "string",
+        "sort": "string",
+        "direction": "string",
+        "offset": "string"
+      },
+      "handler": "scripts/run.sh",
+      "returns": "object"
+    },
+    "get_row": { "params": { "id": "string" }, "handler": "scripts/run.sh", "returns": "object" },
+    "import_preview": {
+      "params": { "import_id": "string" },
+      "handler": "scripts/run.sh",
+      "returns": "object"
+    },
+    "pending_work": { "params": {}, "handler": "scripts/run.sh", "returns": "object" },
+    "list_runs": {
+      "params": { "table_id": "string" },
+      "handler": "scripts/run.sh",
+      "returns": "object"
+    },
+    "run_preview": {
+      "params": { "column_id": "string", "scope": "string", "row_ids": "string", "redo": "string" },
+      "handler": "scripts/run.sh",
+      "returns": "object"
+    }
+  }
+}

@@ -1,0 +1,56 @@
+# Bumps the patch version of every trick a merge into release/next changed, so PRs never
+# touch `version`. Backstage installs release/next on Development and main on Production;
+# each install needs a new version to upgrade. main is not bumped: a release PR carries the
+# versions release/next already has.
+#
+# The rulesets allow changes to release/next only through a squash-merged PR, so this opens
+# one and merges it. That needs the repo setting "Allow GitHub Actions to create and approve
+# pull requests". Merges made with GITHUB_TOKEN start no push workflow, so this does not run
+# again on its own bump.
+name: bump
+on:
+  push:
+    branches: [release/next]
+permissions:
+  contents: write
+  pull-requests: write
+# One run at a time: two bumps touch the same lines.
+concurrency:
+  group: bump
+  cancel-in-progress: false
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        # submodules: scripts/trick.mjs reads the design system's RELEASE.json.
+        # fetch-depth 0: compare with the commit before the push.
+        with: { submodules: true, fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - name: Bump every trick changed by the push
+        env:
+          BEFORE: ${{ github.event.before }}
+          BUMP_BRANCH: ci/bump-${{ github.run_id }}-${{ github.run_attempt }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # The branch tip, which may be ahead of this push if an earlier run merged a bump.
+          git fetch origin release/next
+          git checkout -B "$BUMP_BRANCH" origin/release/next
+          npm run trick:bump -- --changed-since "$BEFORE"
+          if git diff --quiet; then exit 0; fi
+          git commit -am 'Bump changed tricks'
+          git push origin "$BUMP_BRANCH"
+          url=$(gh pr create --base release/next --head "$BUMP_BRANCH" \
+            --title 'Bump changed tricks' \
+            --body "Automatic patch bump for the tricks changed since $BEFORE.")
+          # GitHub may need a moment to work out that a new PR can be merged.
+          for _ in 1 2 3 4 5; do
+            if gh pr merge "$url" --squash; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::Could not merge $url. Squash and merge it by hand."
+          exit 1

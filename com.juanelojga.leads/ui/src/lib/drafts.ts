@@ -1,0 +1,184 @@
+import type {
+  Filter,
+  Column,
+  ColumnType,
+  Answer,
+  Kind,
+  RunScope,
+  ImportPreviewReply,
+  Mapping,
+  ImportResult,
+} from './api';
+
+export type Method = 'Find companies' | 'Import CSV' | 'Paste rows' | 'Start empty';
+const importDraft = () => ({
+  text: '',
+  sent: '',
+  importId: 0,
+  preview: null as ImportPreviewReply | null,
+  targets: [] as Column[],
+  mapping: [] as Mapping[],
+  dedupe: '',
+});
+export const newDraft = () => ({
+  method: 'Start empty' as Method,
+  name: '',
+  kind: 'companies' as Kind,
+  description: '',
+  maximum: '5',
+  tableId: 0,
+  csv: { ...importDraft(), files: [] as File[], reading: false, error: '' },
+  paste: importDraft(),
+  result: null as ImportResult | null,
+  checkRun: false,
+  startError: '',
+  previousRun: 0,
+});
+export const maxImportBytes = 5 * 1024 * 1024;
+
+/** Only a new selection or removal supersedes a read. Back keeps the same draft. */
+export async function selectFiles(csv: ReturnType<typeof newDraft>['csv'], files: File[]) {
+  // FileInput mutates its own list when a chip is removed.
+  csv.files = [...files];
+  const selection = csv.files;
+  csv.reading = false;
+  csv.error = '';
+  csv.text = '';
+  csv.preview = null;
+  csv.importId = 0;
+  if (!selection.length) return;
+  if (selection.length > 1) {
+    csv.error = 'Choose one CSV file. Remove the other files to continue.';
+    return;
+  }
+  const file = selection[0];
+  if (file.size > maxImportBytes) {
+    csv.error = 'This file is too large to import.';
+    return;
+  }
+  csv.reading = true;
+  try {
+    const bytes = await file.arrayBuffer();
+    if (csv.files === selection) csv.text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    if (csv.files === selection) csv.error = 'Could not read this file. Choose a UTF-8 CSV.';
+  } finally {
+    if (csv.files === selection) csv.reading = false;
+  }
+}
+
+export const columnKey = (table: number, column?: number) => table + '-' + (column ?? 'new');
+function columnValues(c?: Column) {
+  const rule = c?.only_run_if || undefined;
+  return {
+    name: c?.name ?? '',
+    type: c?.type ?? ('text' as ColumnType),
+    question: c?.settings.question ?? '',
+    answer: c?.settings.answer ?? ('text' as Answer),
+    choices: c?.settings.choices?.join('\n') ?? '',
+    typed: '',
+    ideal: c?.settings.ideal_customer ?? '',
+    condition: rule ? String(rule.column_id) : '',
+    op: rule?.op ?? 'is',
+    value: rule?.value ?? '',
+  };
+}
+type ColumnValues = ReturnType<typeof columnValues>;
+// The answer type and its choices must move together, as must all parts of a condition.
+const groups = {
+  'Column name': ({ name }: ColumnValues) => ({ name }),
+  Question: ({ question }: ColumnValues) => ({ question }),
+  'Ideal customer': ({ ideal }: ColumnValues) => ({ ideal }),
+  Answer: ({ answer, choices, typed }: ColumnValues) => ({ answer, choices, typed }),
+  'Only run if': ({ condition, op, value }: ColumnValues) => ({ condition, op, value }),
+};
+type Group = keyof typeof groups;
+export function columnDraft(c?: Column) {
+  return {
+    ...columnValues(c),
+    base: columnValues(c),
+    conflicts: [] as Group[],
+    redo: false,
+  };
+}
+export type ColumnDraft = ReturnType<typeof columnDraft>;
+
+export function acknowledgeColumn(draft: ColumnDraft) {
+  for (const fields of Object.values(groups)) Object.assign(draft.base, fields(draft));
+  draft.conflicts = [];
+}
+
+function useSaved(draft: ColumnDraft, group: Group) {
+  Object.assign(draft, groups[group](draft.base));
+}
+
+export function refreshColumn(draft: ColumnDraft, column: Column) {
+  const latest = columnValues(column);
+  for (const group of Object.keys(groups) as Group[]) {
+    const fields = groups[group];
+    const before = JSON.stringify(fields(draft.base));
+    const incoming = JSON.stringify(fields(latest));
+    if (incoming === before) continue;
+    const local = JSON.stringify(fields(draft));
+    Object.assign(draft.base, fields(latest));
+    draft.conflicts = draft.conflicts.filter((g) => g !== group);
+    if (local === before) useSaved(draft, group);
+    else if (local !== incoming) draft.conflicts.push(group);
+  }
+}
+
+export function resolveColumn(draft: ColumnDraft, useChat: boolean) {
+  if (useChat) for (const group of draft.conflicts) useSaved(draft, group);
+  draft.conflicts = [];
+}
+
+export function chatValue(draft: ColumnDraft, group: Group, columns: Column[]) {
+  const saved = draft.base;
+  if (group === 'Only run if') {
+    if (!saved.condition) return 'No condition';
+    const name = columns.find((c) => String(c.id) === saved.condition)?.name;
+    return [name, saved.op.replaceAll('_', ' '), saved.value].join(' ');
+  }
+  if (group === 'Answer')
+    return (
+      saved.choices.split('\n').filter(Boolean).join(', ') || saved.answer.replace('_', ' or ')
+    );
+  return Object.values(groups[group](saved)).join(' ');
+}
+
+export type Drafts = {
+  runs: Record<number, { selected: string; scope: RunScope; redo: boolean }>;
+  filters: Record<number, { filters: Filter[]; sort: string; direction: string }>;
+  create: Record<number, ReturnType<typeof newDraft>>;
+  columns: Record<string, ReturnType<typeof columnDraft>>;
+  rows: Record<number, Record<number, string>>;
+  edits: Record<number, { column: number; value: string }>;
+  names: Record<string, string>;
+};
+
+export function columnFields(draft: ColumnDraft) {
+  const choices = draft.choices
+    .split('\n')
+    .map((v) => v.trim())
+    .filter(Boolean);
+  if (draft.type === 'ai' && draft.typed.trim() && !choices.includes(draft.typed.trim()))
+    choices.push(draft.typed.trim());
+  let settings: Column['settings'] = {};
+  if (draft.type === 'ai') {
+    settings = {
+      question: draft.question,
+      answer: draft.answer,
+      choices: draft.answer === 'choice' ? choices : [],
+    };
+  } else if (draft.type === 'fit_score') settings = { ideal_customer: draft.ideal };
+  else if (draft.type === 'choice') settings = { choices };
+  const rule =
+    (draft.type === 'ai' || draft.type === 'fit_score') && draft.condition
+      ? JSON.stringify({
+          column_id: Number(draft.condition),
+          op: draft.op,
+          value: draft.op.endsWith('empty') ? '' : draft.value,
+        })
+      : '';
+  return { name: draft.name, settings: JSON.stringify(settings), only_run_if: rule };
+}
