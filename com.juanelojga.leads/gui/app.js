@@ -3525,6 +3525,7 @@ var ks = () => ({
 	queued: "Queued",
 	working: "Working",
 	checking: "Checking",
+	paused: "Paused",
 	failed: "Failed",
 	not_found: "Not found",
 	empty: "Empty",
@@ -3821,7 +3822,7 @@ var ks = () => ({
 		if (e.screen === "new" || e.screen === "add") return c();
 		let l = this.view;
 		if (e.emailStatus && this.#T) {
-			let t = s.find((e) => e.type === "work_email" && !e.draft);
+			let t = s.find((e) => e.type === "work_email");
 			t && Yo.some((t) => t.value === e.emailStatus) ? l.filters = [{
 				column_id: t.id,
 				op: "email_status_is",
@@ -4397,11 +4398,11 @@ function xc(e, t) {
 	let n = X(t, "checked", 15), r = X(t, "disabled", 3, !1), i = X(t, "error", 3, ""), a = k(() => t.status?.connected && t.status.problem !== "token");
 	var o = bc(), s = P(o);
 	uo(s);
-	var c = L(s, 2), l = P(c), u = I(L(P(l)));
+	var c = L(s, 2), l = P(c), u = I(L(P(l)), !0);
 	O(l);
 	var d = L(l, 2), f = I(d, !0);
 	O(c), O(o), R(() => {
-		s.disabled = r() || !H(a) && !n(), K(u, `· ${n() ? "On" : "Off"}`), Y(d, "role", i() ? "alert" : void 0), K(f, i() || (H(a) ? t.status?.mock ? "Offline preview. Lookup costs are simulated." : "Lookups can cost money, even without a match." : n() ? "Connect treg to use this. Turn this off to continue without treg." : "Connect treg to use this"));
+		s.disabled = r() || !H(a) && !n(), K(u, n() ? " · On" : " · Off"), Y(d, "role", i() ? "alert" : void 0), K(f, i() || (H(a) ? t.status?.mock ? "Offline preview. Lookup costs are simulated." : "Lookups can cost money, even without a match." : n() ? "Connect treg to use this. Turn this off to continue without treg." : "Connect treg to use this"));
 	}), So(s, n), G(e, o), nt();
 }
 // com.juanelojga.leads/ui/src/lib/NumberField.svelte
@@ -6229,9 +6230,9 @@ function fu(e, t) {
 		filters: [],
 		sort: "",
 		direction: "asc"
-	})), o = k(() => n().view), s = k(() => n().columns.filter((e) => !e.draft).map((e) => ({
+	})), o = k(() => n().view), s = k(() => n().columns.filter((e) => !e.draft || e.type === "work_email").map((e) => ({
 		value: String(e.id),
-		label: e.name
+		label: e.name + (e.draft ? " (draft)" : "")
 	}))), c = is([
 		...rs,
 		"contains",
@@ -6689,7 +6690,7 @@ function id(e, t) {
 		uo(r), R((e, n) => {
 			Y(r, "aria-label", `Select ${e ?? ""}`), r.disabled = t.store.changing, po(r, n);
 		}, [() => Xo(n(), H(c)), () => H(a).selected.includes(n().id)]), U("change", r, () => b(n())), G(e, r);
-	}, i = k(() => t.store.table), a = k(() => t.store.view), o = k(() => t.store.page), s = k(() => t.store.columns.filter((e) => !e.hidden && !e.draft)), c = k(() => t.store.columns.find((e) => e.builtin === "name")), l = k(() => H(s).filter((e) => e.type === "find_people" || e.type === "fit_score" || e.type === "ai" && e.id === t.store.runs[0]?.column_id)), u = k(() => t.store.columns.find((e) => e.type === "work_email" && !e.draft)), f = k(() => t.store.columns.find((e) => e.builtin === "domain")), p = k(() => Math.ceil(H(o).matching / 100)), m = k(() => Math.floor(H(a).offset / 100) + 1), h = k(() => !!(H(a).search || H(a).filters.length)), g = M(un(window.innerWidth)), _ = M(""), v = (e, t) => e?.state === "done" ? us(e, t.type) : Ps[e?.state ?? "empty"];
+	}, i = k(() => t.store.table), a = k(() => t.store.view), o = k(() => t.store.page), s = k(() => t.store.columns.filter((e) => !e.hidden && !e.draft)), c = k(() => t.store.columns.find((e) => e.builtin === "name")), l = k(() => H(s).filter((e) => e.type === "find_people" || e.type === "fit_score" || e.type === "ai" && e.id === t.store.runs[0]?.column_id)), u = k(() => t.store.columns.find((e) => e.type === "work_email")), f = k(() => t.store.columns.find((e) => e.builtin === "domain")), p = k(() => Math.ceil(H(o).matching / 100)), m = k(() => Math.floor(H(a).offset / 100) + 1), h = k(() => !!(H(a).search || H(a).filters.length)), g = M(un(window.innerWidth)), _ = M(""), v = (e, t) => e?.state === "done" ? us(e, t.type) : Ps[e?.state ?? "empty"];
 	function y(e, t) {
 		let n = "Open " + Xo(e, H(c));
 		return t.id === H(c).id ? n : n + " · " + v(e.cells[t.id], t);

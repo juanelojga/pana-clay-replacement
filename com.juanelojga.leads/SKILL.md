@@ -13,7 +13,7 @@ Resolve ids first and ask about ambiguous names. Give counts and links to `/tric
 
 ## Wake-ups
 
-For a “Pana Leads finished” message, relay its counts and cost once, then stop. For a “treg charged” warning, relay the amount and approved cap, ask the owner to review the charge in treg, and stop. Start nothing in response. For a research wake-up or after starting an approved run, handle only existing work. Never create, save, resume or repeat a run on a wake-up.
+For a “Pana Leads finished” message, send one reply with only its counts, its cost and a link to the table, then stop. Get the table id from `list_tables` if needed. Never include people's names or email addresses in that reply, even if you already know them from the run. The owner can see them in the table. This applies to test runs too. For a “treg charged” warning, relay the amount and approved cap, ask the owner to review the charge in treg, and stop. Start nothing in response. For a research wake-up or after starting an approved run, handle only existing work. Never create, save, resume or repeat a run on a wake-up.
 
 1. Query `pending_work` for items with run_id, table_id, table_name, kind, column_name and left. Handle the requested run, or waiting runs on a general wake-up. If there are none, stop. The background process handles all checks and lookups.
 2. Event `work_claimed` takes `{run_id, limit: 10}`. Claim 1–10 at a time. Use only returned items. Empty items mean stop even if left is positive. Other claims expire after ten minutes. Never poll or duplicate their work.
@@ -21,7 +21,7 @@ For a “Pana Leads finished” message, relay its counts and cost once, then st
 4. Event `answers_saved` for columns takes `{run_id, answers}`. Send answers as a JSON string of 1–10 objects with the claimed work_id. Use the returned column and the shapes below. Save promptly. Check saved, already_saved, rejected, left and finished. Correct rejected answers by work_id. Claim the next batch after saving this one. Stop if finished or no Pana work remains.
 5. For a company search, the claim includes description, wanted, known_domains and left. Exclude known domains. Event `companies_found` takes `{run_id, companies, done}`. Send companies as a JSON string of up to 20 objects like `{"name":"Atlas","domain":"atlas.example","source":"https://atlas.example/about"}`. Use real domains and URLs. Save in small batches with `done:false`. Check added, duplicates, not_needed, rejected, left and finished. Correct rejected companies. Claim again if needed. When out of matches, send `done:true` even with `"[]"` and stop. The trick may look up the remaining companies if approved. Report the number actually found out of the number requested.
 
-Stop immediately on stopped, paused or finished. Report counts, evidence and a table link. If only background work remains, say checks or lookups are pending. Never call a pending email Verified. After a test, show the five results or fewer with sources and ask before saving a draft or running the rest.
+Stop immediately on stopped, paused or finished. Report counts, evidence and a table link. If only background work remains, say checks or lookups are pending. Never call a pending email Verified. After a test that ends without a “Pana Leads finished” message, show the five results or fewer with sources and ask before saving a draft or running the rest.
 
 ### Column answers
 

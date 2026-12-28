@@ -25,7 +25,8 @@
         (c.type === 'ai' && c.id === store.runs[0]?.column_id),
     ),
   );
-  const email = $derived(store.columns.find((c) => c.type === 'work_email' && !c.draft));
+  // A test run saves addresses while the column is still a draft.
+  const email = $derived(store.columns.find((c) => c.type === 'work_email'));
   const domain = $derived(store.columns.find((c) => c.builtin === 'domain'));
   const totalPages = $derived(Math.ceil(page.matching / 100));
   const current = $derived(Math.floor(v.offset / 100) + 1);

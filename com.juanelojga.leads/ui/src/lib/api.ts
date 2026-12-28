@@ -78,7 +78,7 @@ export type Cell = {
   email_status?: EmailStatus | null;
   candidates?: { email: string; source: string; published: boolean }[];
   value: string;
-  state: 'empty' | 'queued' | 'working' | 'checking' | 'done' | 'not_found' | 'failed';
+  state: 'empty' | 'queued' | 'working' | 'checking' | 'paused' | 'done' | 'not_found' | 'failed';
   source: string;
   note: string;
   by_hand: boolean;

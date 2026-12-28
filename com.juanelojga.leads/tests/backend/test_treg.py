@@ -444,6 +444,55 @@ class Pauses(Paid):
         self.assertIsNone(self.history()["paused_reason"])
         self.assertEqual(self.history()["reserved"], 0)
 
+    def test_pause_shows_stored_answers_and_marks_the_rest_paused(self) -> None:
+        col = self.people(2)
+        first = self.start(col)
+        self.claim(first)
+        # Row 4 has a stored Probable address. Row 3 has never been answered.
+        self.save(first, {"work_id": 4, "candidates": [candidate("valid")]})
+        self.event("run_stopped", id=first)
+        self.connect()
+
+        def matching(op: str, value: str) -> list[int]:
+            rule = json.dumps([{"column_id": col, "op": op, "value": value}])
+            return [r["id"] for r in self.rows(2, filters=rule)["items"]]
+
+        with patch("subprocess.Popen"):
+            run = self.start(col)
+            self.assertEqual(self.cell(col, 3)["state"], "queued")
+            self.assertEqual(self.cell(col, 4)["state"], "checking")
+            self.assertEqual(matching("email_status_is", "probable"), [])
+            self.assertEqual(self.event("treg_disconnected")["paused"], 1)
+        stored = self.cell(col, 4)
+        self.assertEqual(
+            (stored["state"], stored["email_status"], stored["value"]),
+            ("done", "probable", "valid@clinic0.example"),
+        )
+        self.assertEqual(self.cell(col, 3)["state"], "paused")
+        listed = {r["id"]: r["cells"][str(col)]["state"] for r in self.rows(2)["items"]}
+        self.assertEqual(listed, {3: "paused", 4: "done"})
+        # Filters agree with what each row shows. A paused row is neither missing nor checking.
+        self.assertEqual(matching("email_status_is", "probable"), [4])
+        self.assertEqual(matching("email_status_is", "missing"), [])
+        self.assertEqual(matching("state_is", "done"), [4])
+        self.assertEqual(matching("state_is", "paused"), [3])
+        self.assertEqual(matching("state_is", "checking"), [])
+        # The run still owns both cells, so a shown answer cannot be edited underneath it.
+        for row_id in (3, 4):
+            self.error(
+                self.edit(col, "other@clinic0.example", row_id),
+                "Wait for the run to finish this cell, or stop the run.",
+            )
+        copy = self.event("table_duplicated", id=2, name="Copy")["id"]
+        copied = self.query("get_table", id=copy)["columns"][-1]["id"]
+        rows = self.rows(copy)["items"]
+        self.assertEqual(
+            [r["cells"].get(str(copied), {}).get("email_status") for r in rows], [None, "probable"]
+        )
+        self.event("run_stopped", id=run)
+        self.assertEqual(self.cell(col, 4)["email_status"], "probable")
+        self.assertEqual(matching("email_status_is", "missing"), [3])
+
     def test_only_pana_work_continues_unpaid_even_if_reconnected(self) -> None:
         col, run = self.queue()
         self.assertEqual(self.event("treg_disconnected")["paused"], 0)

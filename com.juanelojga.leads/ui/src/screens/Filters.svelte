@@ -14,7 +14,9 @@
   let draft = $state({ filters: [] as Filter[], sort: '', direction: 'asc' });
   const v = $derived(store.view);
   const cols = $derived(
-    store.columns.filter((c) => !c.draft).map((c) => ({ value: String(c.id), label: c.name })),
+    store.columns
+      .filter((c) => !c.draft || c.type === 'work_email')
+      .map((c) => ({ value: String(c.id), label: c.name + (c.draft ? ' (draft)' : '') })),
   );
   const operations = operators([...conditions, 'contains', 'state_is']);
   const forColumn = (id: number) =>
