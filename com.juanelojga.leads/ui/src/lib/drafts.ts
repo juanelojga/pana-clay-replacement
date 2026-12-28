@@ -10,6 +10,8 @@ import type {
   ImportResult,
 } from './api';
 
+import { isResearch } from './values';
+
 export type Method = 'Find companies' | 'Import CSV' | 'Paste rows' | 'Start empty';
 const importDraft = () => ({
   text: '',
@@ -26,6 +28,7 @@ export const newDraft = () => ({
   kind: 'companies' as Kind,
   description: '',
   maximum: '5',
+  tryTreg: false,
   tableId: 0,
   csv: { ...importDraft(), files: [] as File[], reading: false, error: '' },
   paste: importDraft(),
@@ -78,6 +81,10 @@ function columnValues(c?: Column) {
     choices: c?.settings.choices?.join('\n') ?? '',
     typed: '',
     ideal: c?.settings.ideal_customer ?? '',
+    titles: c?.settings.titles?.join('\n') ?? '',
+    nextTitle: '',
+    maximum: String(c?.settings.max_people ?? 1),
+    tryTreg: c?.settings.try_treg ?? false,
     condition: rule ? String(rule.column_id) : '',
     op: rule?.op ?? 'is',
     value: rule?.value ?? '',
@@ -87,6 +94,9 @@ type ColumnValues = ReturnType<typeof columnValues>;
 // The answer type and its choices must move together, as must all parts of a condition.
 const groups = {
   'Column name': ({ name }: ColumnValues) => ({ name }),
+  'Job titles': ({ titles, nextTitle }: ColumnValues) => ({ titles, nextTitle }),
+  'People per company': ({ maximum }: ColumnValues) => ({ maximum }),
+  'Try treg': ({ tryTreg }: ColumnValues) => ({ tryTreg }),
   Question: ({ question }: ColumnValues) => ({ question }),
   'Ideal customer': ({ ideal }: ColumnValues) => ({ ideal }),
   Answer: ({ answer, choices, typed }: ColumnValues) => ({ answer, choices, typed }),
@@ -139,6 +149,7 @@ export function chatValue(draft: ColumnDraft, group: Group, columns: Column[]) {
     const name = columns.find((c) => String(c.id) === saved.condition)?.name;
     return [name, saved.op.replaceAll('_', ' '), saved.value].join(' ');
   }
+  if (group === 'Try treg') return saved.tryTreg ? 'On' : 'Off';
   if (group === 'Answer')
     return (
       saved.choices.split('\n').filter(Boolean).join(', ') || saved.answer.replace('_', ' or ')
@@ -156,13 +167,18 @@ export type Drafts = {
   names: Record<string, string>;
 };
 
-export function columnFields(draft: ColumnDraft) {
-  const choices = draft.choices
+function tokens(lines: string, unfinished = '') {
+  const values = lines
     .split('\n')
-    .map((v) => v.trim())
+    .map((value) => value.trim())
     .filter(Boolean);
-  if (draft.type === 'ai' && draft.typed.trim() && !choices.includes(draft.typed.trim()))
-    choices.push(draft.typed.trim());
+  const typed = unfinished.trim();
+  if (typed && !values.includes(typed)) values.push(typed);
+  return values;
+}
+
+export function columnFields(draft: ColumnDraft) {
+  const choices = tokens(draft.choices, draft.type === 'ai' ? draft.typed : '');
   let settings: Column['settings'] = {};
   if (draft.type === 'ai') {
     settings = {
@@ -172,8 +188,13 @@ export function columnFields(draft: ColumnDraft) {
     };
   } else if (draft.type === 'fit_score') settings = { ideal_customer: draft.ideal };
   else if (draft.type === 'choice') settings = { choices };
+  else if (draft.type === 'work_email') settings = { try_treg: draft.tryTreg };
+  else if (draft.type === 'find_people') {
+    const titles = tokens(draft.titles, draft.nextTitle);
+    settings = { titles, max_people: Number(draft.maximum), try_treg: draft.tryTreg };
+  }
   const rule =
-    (draft.type === 'ai' || draft.type === 'fit_score') && draft.condition
+    isResearch(draft.type) && draft.condition
       ? JSON.stringify({
           column_id: Number(draft.condition),
           op: draft.op,

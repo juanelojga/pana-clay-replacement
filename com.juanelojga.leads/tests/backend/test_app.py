@@ -67,6 +67,8 @@ class Tables(LeadsTest):
                 "rows": 2,
                 "columns": 2,
                 "last_run": None,
+                "company_table_id": None,
+                "people_table_id": None,
             },
         )
         self.assertEqual(self.query("overview"), {"ok": True, "count": 2, "tables": 1})
@@ -85,14 +87,20 @@ class Tables(LeadsTest):
         self.assertEqual(self.event("table_renamed", id=1, name="Clinics"), {"ok": True})
         self.assertEqual(
             [(item["name"], item["columns"]) for item in self.query("list_tables")["items"]],
-            [("Buyers", 1), ("Clinics", 2)],
+            [("Buyers", 4), ("Clinics", 2)],
         )
-        for table_id, names in [(1, ["Name", "Domain"]), (2, ["Name"])]:
+        for table_id, names in [
+            (1, ["Name", "Domain"]),
+            (2, ["Name", "Role", "Company", "Profile link"]),
+        ]:
             detail = self.query("get_table", id=table_id)
             self.assertEqual(detail["table"]["created_by"], "owner")
             self.assertEqual(detail["table"]["rows"], 0)
             self.assertEqual([c["name"] for c in detail["columns"]], names)
-            self.assertEqual([c["builtin"] for c in detail["columns"]], [n.lower() for n in names])
+            self.assertEqual(
+                [c["builtin"] for c in detail["columns"]],
+                [n.lower().replace(" ", "_") for n in names],
+            )
         self.assertEqual(self.event("table_removed", id=1), {"ok": True})
         self.assertEqual(self.query("overview")["tables"], 1)
         self.error(self.query("get_table", id=1), "That table no longer exists.")

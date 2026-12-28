@@ -262,3 +262,33 @@ th .cell-link:hover {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.email-cell {
+  display: grid;
+  gap: var(--pana-space-1);
+  justify-items: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.mobile-row > .pana-badge {
+  flex-shrink: 0;
+}
+
+.tools > .panel {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.tools > .panel[open] {
+  flex-basis: 100%;
+}
+.progress .pana-progress-bar__label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.page .pana-link {
+  display: inline-block;
+  min-height: var(--pana-space-6);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

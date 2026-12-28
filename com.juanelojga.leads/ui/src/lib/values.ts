@@ -1,9 +1,20 @@
 import type { Column, Cell, ColumnType, LeadRow } from './api';
 
+export const emails = {
+  verified: 'Verified',
+  risky: 'Risky',
+  probable: 'Probable',
+  not_found: 'Not found',
+  never: 'Never searched',
+  missing: 'Not found or never searched',
+};
+export const emailFilters = Object.entries(emails).map(([value, label]) => ({ value, label }));
 export const rowName = (row: LeadRow, name: Column) => row.cells[name.id]?.value || 'Row ' + row.id;
 
 export const types: Record<ColumnType, string> = {
   ai: 'AI',
+  find_people: 'Find people',
+  work_email: 'Work email',
   fit_score: 'Fit score',
   text: 'Text',
   number: 'Number',
@@ -15,9 +26,11 @@ export const types: Record<ColumnType, string> = {
 };
 export const options = (values: string[]) => values.map((value) => ({ value, label: value }));
 export const typeOptions = Object.entries(types).map(([value, label]) => ({ value, label }));
-export const isResearch = (type: ColumnType) => type === 'ai' || type === 'fit_score';
+export const isResearch = (type: ColumnType) =>
+  type === 'ai' || type === 'fit_score' || type === 'find_people' || type === 'work_email';
 export const isData = (c: Column) => !isResearch(c.type);
 export function kind(column: Column) {
+  if (column.type === 'work_email') return 'email';
   if (column.type === 'ai') return column.settings.answer === 'number' ? 'number' : 'textarea';
   if (column.type === 'fit_score' || column.builtin === 'domain') return 'text';
   return column.type === 'link' ? 'url' : column.type;
@@ -34,6 +47,8 @@ export function fieldOptions(c: Column) {
   return undefined;
 }
 export function hint(c: Column) {
+  if (c.type === 'work_email')
+    return 'A typed address is Probable. Runs skip it until you clear it.';
   if (isResearch(c.type))
     return 'Runs skip values changed by hand. Clear this value to include it again.';
   if (c.builtin === 'domain') return 'Enter a domain like example.com.';
@@ -48,6 +63,16 @@ export function dateLabel(value: string) {
   return Number.isNaN(date.getTime()) ? value : dates.format(date);
 }
 export function display(c: Cell | undefined, type?: ColumnType) {
+  if (type === 'find_people' && c?.value)
+    return c.value + (c.value === '1' ? ' person' : ' people');
   if (type === 'checkbox' && c?.value) return c.value === 'true' ? 'True' : 'False';
   return c?.value ?? '';
 }
+
+const dollars = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 6,
+});
+export const money = (amount: number) => dollars.format(amount);

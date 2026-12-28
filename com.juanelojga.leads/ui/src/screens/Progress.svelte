@@ -1,9 +1,18 @@
 <script lang="ts">
   import { labelCount, message, type Leads } from '../lib/leads.svelte';
   import type { Run } from '../lib/api';
-  import { quotedRequest } from '../lib/run';
+  import { money } from '../lib/values';
+  import RunCost from '../lib/RunCost.svelte';
+  import { sharingNotice, quotedRequest } from '../lib/run';
   let { store, run }: { store: Leads; run: Run } = $props();
-  const resumable = $derived(run.stalled || run.state === 'stopped');
+  const reasons = {
+    balance: 'The treg balance is empty. Add credit in treg, then resume.',
+    budget: "This month's budget is used up. Raise it or wait for next month, then resume.",
+    token: 'treg no longer accepts the token. Connect treg again, then resume.',
+    treg: 'treg had a problem. Resume in a few minutes.',
+  };
+  const paused = $derived(run.state === 'paused');
+  const resumable = $derived(paused || run.stalled || run.state === 'stopped');
   const processed = $derived(run.done + run.failed);
   const percent = $derived(Math.round((processed / Math.max(1, run.total)) * 100));
   const title = $derived(run.column_name || 'Company search');
@@ -23,14 +32,56 @@
       run.stalled,
       run.description,
       run.resume_revision,
+      run.resume_cost,
+      run.resume_plan,
+      run.limit_issue,
+      run.cost_warning,
+      run.real_cost,
     ]);
   async function change(resume: boolean) {
     if (store.busy) return;
     const id = run.id,
-      expected = runKey(),
       origin = store.route;
+    if (resume && run.resume_cost) {
+      store.busy = 'review';
+      try {
+        await store.refresh();
+        if (
+          store.route !== origin ||
+          store.problem ||
+          !store.runs.some((r) => r.id === id) ||
+          !resumable
+        )
+          return;
+      } finally {
+        store.busy = '';
+      }
+    }
+    const expected = runKey();
     if (resume) {
       const left = labelCount(run.left);
+      const cost = run.resume_cost ?? 0;
+      const plan = run.resume_plan;
+      const research =
+        plan?.research === false
+          ? ' No new Pana research.'
+          : ' Pana uses your research allowance for the remaining research.';
+      const available =
+        typeof plan?.budget_left === 'number'
+          ? ' ' + money(plan.budget_left) + " of this month's budget is left after reservations."
+          : '';
+      const spending = cost
+        ? ' Up to ' +
+          money(cost) +
+          ' more. That is the original ' +
+          money(run.max_cost) +
+          ' limit minus ' +
+          money(run.real_cost) +
+          ' spent.' +
+          available +
+          (run.mock ? ' Simulated charges.' : '') +
+          sharingNotice(run.kind, !!plan?.lookup, run.mock)
+        : ' No treg cost.';
       if (
         !(await store.confirm(
           'Resume ' + title + '?',
@@ -41,8 +92,9 @@
             left +
             ' left. Original request ' +
             quotedRequest(run.description) +
-            ' Pana will research those rows using your allowance. No treg cost.',
-          'Resume ' + left,
+            research +
+            spending,
+          cost ? 'Resume for up to ' + money(cost) : 'Resume ' + left,
           false,
         ))
       )
@@ -92,22 +144,38 @@
       </div>
     </div>
   </div>
+  {#if run.limit_issue && !run.cost_warning}
+    <p role="status">{run.limit_issue} {labelCount(run.left)} left.</p>
+  {:else if paused && run.paused_reason && !run.cost_warning}
+    <div class="pana-banner-frame" role="status">
+      <div class="pana-banner pana-banner--neutral">
+        <div class="pana-banner__content">
+          <div class="pana-banner__title">
+            {reasons[run.paused_reason]}
+            {labelCount(run.left)} left.
+          </div>
+        </div>
+      </div>
+    </div>
+  {/if}
   <div class="heading">
     <div class="secondary" role="status" aria-live="polite" aria-atomic="true">
       <p>
-        {run.stalled
-          ? 'Interrupted'
-          : run.state === 'stopped'
-            ? 'Stopped'
-            : run.state === 'finished'
-              ? 'Finished'
-              : 'Running'} · {run.done} of {run.total} done{run.failed
+        {paused
+          ? 'Paused'
+          : run.stalled
+            ? 'Interrupted'
+            : run.state === 'stopped'
+              ? 'Stopped'
+              : run.state === 'finished'
+                ? 'Finished'
+                : 'Running'} · {run.done} of {run.total} done{run.failed
           ? ', ' + run.failed + ' failed'
           : ''} · {labelCount(run.left)} left
       </p>
     </div>
     <div class="toolbar">
-      {#if run.state === 'running'}
+      {#if run.state === 'running' || paused}
         <button
           type="button"
           class="pana-button pana-button--secondary pana-button--sm"
@@ -122,10 +190,9 @@
         <button
           type="button"
           class="pana-button pana-button--secondary pana-button--sm"
-          disabled={!!store.problem ||
-            !!store.busy ||
-            !!(store.running && store.running.id !== run.id)}
-          aria-busy={store.busy === 'resume'}
+          disabled={!!store.problem || !!(store.running && store.running.id !== run.id)}
+          aria-disabled={!!store.busy || undefined}
+          aria-busy={store.busy === 'resume' || store.busy === 'review'}
           onclick={() => change(true)}
         >
           Resume
@@ -133,5 +200,6 @@
       {/if}
     </div>
   </div>
+  {#if run.max_cost || run.real_cost}<RunCost {run} />{/if}
   {#if problem}<p role="alert">{problem}</p>{/if}
 </section>

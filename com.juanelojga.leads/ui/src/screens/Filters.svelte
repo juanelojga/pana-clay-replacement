@@ -5,7 +5,7 @@
   import { freshView, stateText } from '../lib/leads.svelte';
   import Field from '../lib/Field.svelte';
   import Icon from '../lib/Icon.svelte';
-  import { conditions, operators } from '../lib/values';
+  import { conditions, operators, emailFilters } from '../lib/values';
   import type { Filter } from '../lib/api';
   let { store }: { store: Leads } = $props();
   let sheet: HTMLDialogElement;
@@ -17,6 +17,10 @@
     store.columns.filter((c) => !c.draft).map((c) => ({ value: String(c.id), label: c.name })),
   );
   const operations = operators([...conditions, 'contains', 'state_is']);
+  const forColumn = (id: number) =>
+    store.columns.some((c) => c.id === id && c.type === 'work_email')
+      ? [{ value: 'email_status_is', label: 'Email status is' }, ...operations]
+      : operations;
   const states = Object.entries(stateText).map(([value, label]) => ({ value, label }));
   const title = (id: number | string) => store.columns.find((c) => c.id === +id)?.name ?? '';
   async function open() {
@@ -61,8 +65,12 @@
     {#if v.search}<span>“{v.search}”</span>{/if}
     {#each v.filters as f, i (i)}<span>
         {title(f.column_id)}
-        {f.op.replaceAll('_', ' ')}
-        {f.value}
+        {#if f.op === 'email_status_is'}
+          · {emailFilters.find((item) => item.value === f.value)?.label}
+        {:else}
+          {f.op.replaceAll('_', ' ')}
+          {f.value}
+        {/if}
       </span>{/each}
     {#if v.sort}<span>
         {title(v.sort)} · {v.direction === 'asc' ? 'Ascending' : 'Descending'}
@@ -110,20 +118,32 @@
               label="Column {i + 1}"
               options={cols}
               value={String(filter.column_id)}
-              onchange={(id) => (filter.column_id = Number(id))}
+              onchange={(id) => {
+                filter.column_id = Number(id);
+                if (filter.op === 'email_status_is') {
+                  filter.op = 'is';
+                  filter.value = '';
+                }
+              }}
             />
             <Field
               id="operation-{i}"
               label="Condition {i + 1}"
-              options={operations}
+              options={forColumn(filter.column_id)}
               bind:value={filter.op}
-              onchange={(op) => (filter.value = op === 'state_is' ? 'done' : '')}
+              onchange={(op) =>
+                (filter.value =
+                  op === 'state_is' ? 'done' : op === 'email_status_is' ? 'missing' : '')}
             />
             {#if !['is_empty', 'is_not_empty'].includes(filter.op)}
               <Field
                 id="filter-value-{i}"
                 label="Value {i + 1}"
-                options={filter.op === 'state_is' ? states : undefined}
+                options={filter.op === 'state_is'
+                  ? states
+                  : filter.op === 'email_status_is'
+                    ? emailFilters
+                    : undefined}
                 bind:value={filter.value}
               />
             {/if}

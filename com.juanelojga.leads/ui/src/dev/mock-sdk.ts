@@ -31,6 +31,7 @@ const handlers: { query: Record<string, Handler>; event: Record<string, Handler>
     pending_work: (invoke, input) => invoke('pending_work', input),
     list_runs: (invoke, input) => invoke('list_runs', input),
     run_preview: (invoke, input) => invoke('run_preview', input),
+    treg_status: (invoke, input) => invoke('treg_status', input),
     // pana:mock-query (npm run trick:add inserts query handlers above this line)
   },
   event: {
@@ -57,6 +58,9 @@ const handlers: { query: Record<string, Handler>; event: Record<string, Handler>
     run_started: (invoke, input) => invoke('run_started', input),
     answers_saved: (invoke, input) => invoke('answers_saved', input),
     table_duplicated: (invoke, input) => invoke('table_duplicated', input),
+    treg_connected: (invoke, input) => invoke('treg_connected', input),
+    treg_limits_set: (invoke, input) => invoke('treg_limits_set', input),
+    treg_disconnected: (invoke, input) => invoke('treg_disconnected', input),
     // pana:mock-event (npm run trick:add inserts event handlers above this line)
   },
 };

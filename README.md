@@ -1,10 +1,10 @@
 # Unsaascribe — Replacing Clay with Pana
 
-[Pana Leads](com.juanelojga.leads/SKILL.md) is the first part of Unsaascribe’s Clay replacement. It keeps one searchable company list. Add a company with its name and domain, search either field, or confirm a removal. Pana can also count the companies and manage the list from chat.
+[Pana Leads](com.juanelojga.leads/SKILL.md) builds searchable tables of companies and people. Start with a search, CSV, pasted rows or manual entries. Score companies, find people in specific roles and research their work emails. Pana and the screen use the same tables and handlers.
 
-A domain can appear only once. For example, `WWW.Atlas.Example` and `atlas.example` identify the same company. Enter a hostname such as `atlas.example`, without a protocol or path.
+A domain can appear only once per company table. For example, `WWW.Atlas.Example` and `atlas.example` identify the same company. Enter a hostname such as `atlas.example`, without a protocol or path.
 
-Imports, enrichment, contact verification and outreach are outside this first version. See the [initial investigation](docs/clay-replacement/initial-investigation.md) and [product requirements](docs/clay-replacement/prd.md), agreed from the [original draft](docs/clay-replacement/clay-prd-v2-treg.md).
+Without treg, researched addresses stay **Probable**. A connected owner can check them and opt into paid lookups for missing results. Each paid run needs approval for its maximum. See [People and emails](docs/clay-replacement/people-emails.md), the [connection and pilot notes](docs/clay-replacement/treg-check.md) and the [product requirements](docs/clay-replacement/prd.md). The trick sends no outreach.
 
 ## Setup
 
@@ -19,11 +19,11 @@ npm run setup
 Each command prints a local URL.
 
 ```bash
-npm run trick:dev -- com.juanelojga.leads      # interactive sample data
+npm run trick:dev -- com.juanelojga.leads      # live UI and temporary mock host
 npm run trick:preview -- com.juanelojga.leads  # built UI and real SQLite handlers
 ```
 
-The demo stores sample data in the browser. The preview starts with a separate list in the system temporary directory. Try adding Atlas at `atlas.example` and reloading the preview.
+Both modes use temporary local data and an offline treg fixture. Under **Tables → treg**, use `mock` to connect locally or `mock-slow` to see checks in progress. Never enter a real credential in a local build. To exercise the full research flow with synthetic Pana answers, run the [browser rehearsal](docs/clay-replacement/people-emails.md#repeat-the-local-check).
 
 ## Build and verify
 
@@ -41,7 +41,7 @@ Pana Leads includes the built `gui/` for Backstage. Edit `ui/`, then rebuild and
 
 | Path | What it is |
 | --- | --- |
-| [`com.juanelojga.leads/`](com.juanelojga.leads/) | Company list, Python handlers and tests |
+| [`com.juanelojga.leads/`](com.juanelojga.leads/) | Company and people tables, Python handlers and tests |
 | [`AGENTS.md`](AGENTS.md) | Repository rules for coding assistants; `CLAUDE.md` imports it |
 | [`GLOSSARY.md`](GLOSSARY.md) | The words used to talk about tricks |
 | [`.agents/skills/`](.agents/skills/) | Shared skills, symlinked from `.claude/skills/` |

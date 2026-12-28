@@ -14,7 +14,9 @@ def review_revision(conn: sqlite3.Connection, rows: list[int], request: object) 
     """Identify the actual work, including saved inputs, without sending them to the UI."""
     revision = hashlib.sha256(json.dumps([rows, request], sort_keys=True).encode())
     values = conn.execute(
-        """SELECT v.row_id, c.name, v.value FROM cells v JOIN columns c ON c.id=v.column_id
+        """SELECT v.row_id, c.name, v.value,v.candidates,company.domain
+        FROM cells v JOIN columns c ON c.id=v.column_id JOIN lead_rows r ON r.id=v.row_id
+        LEFT JOIN lead_rows company ON company.id=r.company_row_id
         WHERE v.row_id IN (SELECT value FROM json_each(?)) AND v.value<>''
         ORDER BY v.row_id,v.column_id""",
         (json.dumps(rows),),
@@ -44,7 +46,7 @@ def claim_rows(
 ) -> list[dict[str, Any]]:
     rows = conn.execute(
         """SELECT id AS work_id,row_id FROM work WHERE run_id=? AND state='pending'
-            AND row_id IS NOT NULL ORDER BY id LIMIT ?""",
+            AND row_id IS NOT NULL AND step='pana' ORDER BY id LIMIT ?""",
         (run_id, limit),
     ).fetchall()
     conn.executemany(
@@ -67,12 +69,12 @@ def claimed_cell(
 ) -> sqlite3.Row | None:
     """A previous save wins even when its acknowledgement got lost."""
     item: sqlite3.Row | None = conn.execute(
-        """SELECT w.row_id, w.column_id, w.state, w.claimed_at, c.by_hand
+        """SELECT w.id,w.row_id,w.column_id,w.state,w.step,w.claimed_at,c.by_hand
         FROM work w LEFT JOIN cells c ON c.row_id=w.row_id AND c.column_id=w.column_id
         WHERE w.run_id=? AND w.id=? AND w.column_id IS NOT NULL""",
         (run_id, work_id),
     ).fetchone()
-    if item and item["state"] == "done":
+    if item and (item["state"] == "done" or item["step"] != "pana"):
         return None
     if item and item["state"] == "skipped" and item["by_hand"]:
         raise Fail("This cell was changed by hand.")
@@ -100,7 +102,7 @@ def supersede_stopped(conn: sqlite3.Connection, column_id: int, rows: list[int])
     return {row[0] for row in removed}
 
 
-def requeue_stopped(conn: sqlite3.Connection, run_id: int) -> None:
+def requeue_claims(conn: sqlite3.Connection, run_id: int) -> None:
     # Keep proof of an unexpired claim in case its reply arrives just after Resume.
     conn.execute(
         """UPDATE work SET state='pending'
@@ -119,3 +121,18 @@ def protect_manual_answer(conn: sqlite3.Connection, row_id: int, column_id: int)
         (row_id, column_id, column_id),
     )
     return [r[0] for r in skipped]
+
+
+def skip_unlinked_people(conn: sqlite3.Connection, table_id: int, ids: list[int]) -> set[int]:
+    """A removed company can no longer supply a domain to any pending email work."""
+    skipped = conn.execute(
+        """UPDATE work SET state='skipped',claimed_at=NULL,data='{}'
+        WHERE state IN ('pending','claimed') AND run_id IN (
+            SELECT id FROM runs WHERE kind='work_email' AND state<>'finished')
+        AND row_id IN (
+            SELECT p.id FROM lead_rows p JOIN lead_rows c ON p.company_row_id=c.id
+            WHERE c.table_id=? AND c.id IN (SELECT value FROM json_each(?)))
+        RETURNING run_id""",
+        (table_id, json.dumps(ids)),
+    )
+    return {r[0] for r in skipped}

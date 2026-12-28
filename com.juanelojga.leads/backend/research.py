@@ -1,17 +1,21 @@
 """Rules shared by research columns, manual edits and Pana's answers."""
 
 import math
+from collections import defaultdict
+from collections.abc import Iterator
 from typing import Any
 
 from pana_trick import Fail
 
-RESEARCH_TYPES = {"ai", "fit_score"}
+RESEARCH_TYPES = {"ai", "fit_score", "find_people", "work_email"}
 ANSWER_TYPES = {"text", "number", "yes_no", "choice"}
 FIT_OPTIONS = ("Fit", "Maybe", "No fit")
 MAX_QUESTION = 1000
 MAX_IDEAL = 2000
 MAX_VALUE = 5000
 MIN_OPTIONS = 2
+MAX_PEOPLE = 10
+CONNECT_REQUIRED = "Connect treg before using it to fill gaps."
 
 
 def string_field(obj: dict[str, Any], key: str) -> str:
@@ -26,7 +30,71 @@ def finite(text: str) -> bool:
         return False
 
 
-def research_settings(kind: str, settings: dict[str, Any], table_kind: str) -> dict[str, Any]:
+def grouped_people(people: list[dict[str, Any]]) -> Iterator[list[dict[str, Any]]]:
+    """Combine all matching names and profiles before allocating rows, in answer order."""
+    names: dict[str, list[int]] = defaultdict(list)
+    profiles: dict[str, list[int]] = defaultdict(list)
+    for index, person in enumerate(people):
+        names[person["name"].casefold()].append(index)
+        if person["profile_link"]:
+            profiles[person["profile_link"]].append(index)
+
+    # A third record can connect two spellings through a profile missing in the first.
+    seen: set[int] = set()
+    for start in range(len(people)):
+        if start in seen:
+            continue
+        pending = [start]
+        group = []
+        while pending:
+            index = pending.pop()
+            if index in seen:
+                continue
+            seen.add(index)
+            group.append(index)
+            person = people[index]
+            pending.extend(names.pop(person["name"].casefold(), []))
+            pending.extend(profiles.pop(person["profile_link"], []))
+        yield [people[i] for i in sorted(group)]
+
+
+def contact_settings(
+    kind: str, settings: dict[str, Any], table_kind: str, *, connected: bool
+) -> dict[str, Any]:
+    if kind == "work_email":
+        if table_kind != "people":
+            raise Fail("Work email works on people tables only.")
+        if settings.get("try_treg") and not connected:
+            raise Fail(CONNECT_REQUIRED)
+        return {"try_treg": settings.get("try_treg") is True}
+    if table_kind != "companies":
+        raise Fail("Find people works on company tables only.")
+    titles = settings.get("titles")
+    if (
+        not isinstance(titles, list)
+        or not titles
+        or any(not isinstance(t, str) or not t.strip() for t in titles)
+    ):
+        raise Fail("Add at least one job title.")
+    if len(titles) > MAX_PEOPLE:
+        raise Fail("Use up to 10 job titles.")
+    maximum = settings.get("max_people")
+    if type(maximum) is not int or not 1 <= maximum <= MAX_PEOPLE:
+        raise Fail("Ask for 1 to 10 people per company.")
+    if settings.get("try_treg") and not connected:
+        raise Fail(CONNECT_REQUIRED)
+    return {
+        "titles": [t.strip() for t in titles],
+        "max_people": maximum,
+        "try_treg": settings.get("try_treg") is True,
+    }
+
+
+def research_settings(
+    kind: str, settings: dict[str, Any], table_kind: str, *, connected: bool
+) -> dict[str, Any]:
+    if kind in {"find_people", "work_email"}:
+        return contact_settings(kind, settings, table_kind, connected=connected)
     if kind == "fit_score":
         if table_kind != "companies":
             raise Fail("Fit score works on company tables only.")
@@ -37,6 +105,10 @@ def research_settings(kind: str, settings: dict[str, Any], table_kind: str) -> d
             raise Fail("Use 2,000 characters or fewer for the ideal customer.")
         return {"ideal_customer": ideal}
 
+    return question_settings(settings)
+
+
+def question_settings(settings: dict[str, Any]) -> dict[str, Any]:
     question = string_field(settings, "question")
     if not question:
         raise Fail("Write the question Pana should answer.")

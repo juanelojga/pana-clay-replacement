@@ -1,5 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import TryTreg from '../lib/TryTreg.svelte';
+  import NumberField from '../lib/NumberField.svelte';
   import Choices from '../lib/Choices.svelte';
   import Progress from './Progress.svelte';
   import Evidence from '../lib/Evidence.svelte';
@@ -35,6 +37,15 @@
   store.drafts.columns[key] ??= columnDraft(col);
   // svelte-ignore state_referenced_locally
   const draft = store.drafts.columns[key];
+  const people = $derived(store.table?.kind === 'people');
+  const typesForTable = $derived(
+    typeOptions.filter(({ value }) => {
+      if (value === 'work_email')
+        return people && !store.columns.some((c) => c.type === 'work_email');
+      if (['fit_score', 'find_people'].includes(value)) return !people;
+      return true;
+    }),
+  );
   const research = $derived(isResearch(draft.type));
   const sources = $derived(
     store.columns.filter(
@@ -68,6 +79,9 @@
     else void store.refresh();
   }
   function fieldFor(error: string) {
+    if (error.includes('job title')) return 'titles';
+    if (error.includes('people per company')) return 'max-people';
+    if (error.includes('Connect treg')) return 'try-treg';
     if (error.includes('question')) return 'question';
     if (error.includes('kind of answer')) return 'answer';
     if (error.includes('choice') || error.includes('5,000')) return 'choices';
@@ -252,7 +266,7 @@
       id="type"
       label="Column type"
       bind:value={draft.type}
-      options={typeOptions}
+      options={typesForTable}
       disabled={locked}
       error={errorAt('type')}
       onchange={() => (problem = '')}
@@ -295,6 +309,31 @@
       disabled={locked}
       error={errorAt('ideal')}
     />
+  {:else if draft.type === 'find_people'}
+    <Choices
+      titles
+      bind:choices={draft.titles}
+      bind:typed={draft.nextTitle}
+      error={errorAt('titles')}
+      disabled={locked}
+    />
+    <NumberField
+      id="max-people"
+      label="People per company"
+      value={draft.maximum}
+      onchange={(v) => (draft.maximum = v)}
+      error={errorAt('max-people')}
+      disabled={locked}
+    />
+    <p class="secondary">
+      Choose 1 to 10. People from tests and runs go into the same linked people table.
+    </p>
+  {:else if draft.type === 'work_email'}
+    <p class="secondary">
+      {store.treg?.connected
+        ? 'treg checks up to three candidates per person. Checks can cost money.'
+        : 'treg is not connected, so emails will stay Probable.'}
+    </p>
   {:else if draft.type === 'choice'}
     <Field
       id="choices"
@@ -304,6 +343,14 @@
       kind="textarea"
       disabled={locked}
       error={errorAt('choices')}
+    />
+  {/if}
+  {#if draft.type === 'work_email' || draft.type === 'find_people'}
+    <TryTreg
+      status={store.treg}
+      bind:checked={draft.tryTreg}
+      disabled={locked}
+      error={errorAt('try-treg')}
     />
   {/if}
   {#if research}

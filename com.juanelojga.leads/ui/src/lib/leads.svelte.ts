@@ -1,4 +1,5 @@
 import { SvelteMap, SvelteURLSearchParams } from 'svelte/reactivity';
+import { emailFilters } from './values';
 import { tick } from 'svelte';
 import {
   HandlerError,
@@ -8,25 +9,30 @@ import {
   type LeadTable,
   type LeadRow,
   type ListRowsReply,
+  type ListRunsReply,
   type RowDetail,
   type Run,
   type Summary,
+  type TregStatusReply,
+  type Limits,
 } from './api';
 import { columnKey, refreshColumn, type Drafts } from './drafts';
 
 export type Route = {
-  screen: 'tables' | 'new' | 'table' | 'column' | 'row' | 'add';
+  screen: 'tables' | 'treg' | 'new' | 'table' | 'column' | 'row' | 'add';
   table?: number;
   column?: number;
   row?: number;
   rowOffset?: number;
   deep?: boolean;
+  emailStatus?: string;
 };
 interface Position {
   focus: string;
   top: number;
   gridTop: number;
   gridLeft: number;
+  viewId?: number;
 }
 type Entry = { leads: Route; position?: Position };
 export const freshView = () => ({
@@ -36,6 +42,7 @@ export const freshView = () => ({
   direction: 'asc',
   offset: 0,
   columnsOpen: false,
+  historyOpen: false,
   runOpen: false,
   selected: [] as number[],
 });
@@ -48,6 +55,7 @@ export const labelCount = (n: number, noun = 'row') =>
 export const stateText = {
   queued: 'Queued',
   working: 'Working',
+  checking: 'Checking',
   failed: 'Failed',
   not_found: 'Not found',
   empty: 'Empty',
@@ -86,17 +94,20 @@ export class Leads {
   notice = $state('');
   busy = $state('');
   changing = $state(false);
+  treg = $state.raw<TregStatusReply | null>(null);
+  amounts = $state<Partial<Record<keyof Limits, string>>>({});
   tables = $state.raw<Summary[]>([]);
   table = $state.raw<LeadTable | null>(null);
   columns = $state.raw<Column[]>([]);
   page = $state.raw<ListRowsReply>(emptyPage());
   row = $state.raw<RowDetail | null>(null);
   runs = $state.raw<Run[]>([]);
+  tableSpending = $state.raw<ListRunsReply['spending']>();
   testRows = $state.raw<LeadRow[]>([]);
   testRun = $derived(
     this.runs.find((r) => r.column_id === this.route.column && r.scope === 'test'),
   );
-  running = $derived(this.runs.find((r) => r.state === 'running'));
+  running = $derived(this.runs.find((r) => r.state === 'running' || r.state === 'paused'));
   view = $state(freshView());
   drafts = $state<Drafts>({
     runs: {},
@@ -110,6 +121,8 @@ export class Leads {
   #wanted = 0;
   #load: Promise<void> | null = null;
   #scroll: Position | undefined;
+  // Keep searches and selections in memory. History records only a numeric reference.
+  #views: ReturnType<typeof freshView>[] = [];
   #arrive = true;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #keys = new SvelteMap<string, string>();
@@ -123,14 +136,16 @@ export class Leads {
     this.#keys.set(name, key);
     return true;
   }
-  #save() {
+  #save(destination: Route) {
     const grid = document.getElementById('grid');
-    const position = {
+    const position: Position = {
       top: window.scrollY,
       gridTop: grid?.scrollTop ?? 0,
       gridLeft: grid?.scrollLeft ?? 0,
       focus: document.activeElement?.id ?? '',
     };
+    if (this.route.table && destination.table !== this.route.table)
+      position.viewId = this.#views.push(this.view) - 1;
     history.replaceState({ leads: $state.snapshot(this.route), position }, '');
   }
   attachColumn(id: number) {
@@ -142,17 +157,18 @@ export class Leads {
     history.replaceState({ leads: $state.snapshot(this.route) }, '');
   }
   async open(route: Route, replace = false) {
-    if (!replace) this.#save();
+    if (!replace) this.#save(route);
     history[replace ? 'replaceState' : 'pushState']({ leads: $state.snapshot(route) }, '');
     return this.#go(route);
   }
   #go(route: Route, position?: Position) {
     clearTimeout(this.#timer);
     if (route.table !== this.route.table) {
-      this.view = freshView();
+      this.view = this.#views[position?.viewId ?? -1] ?? freshView();
       this.table = null;
       this.columns = [];
       this.runs = [];
+      this.tableSpending = undefined;
       this.testRows = [];
       this.page = emptyPage();
       this.#keys.clear();
@@ -212,9 +228,10 @@ export class Leads {
       this.busy = '';
     }
   }
-  async #restore() {
+  async #restore(generation: number) {
     if (!this.#arrive) return;
     await tick();
+    if (generation !== this.#wanted) return;
     const pos = this.#scroll;
     this.#arrive = false;
     const grid = document.getElementById('grid');
@@ -271,9 +288,15 @@ export class Leads {
     };
     if (route.screen === 'new' || route.screen === 'add') return applyMeta();
     const v = this.view;
+    if (route.emailStatus && this.#arrive) {
+      const email = columns.find((c) => c.type === 'work_email' && !c.draft);
+      if (email && emailFilters.some((f) => f.value === route.emailStatus)) {
+        v.filters = [{ column_id: email.id, op: 'email_status_is', value: route.emailStatus }];
+      } else this.notice = 'This email filter is unavailable. Showing all rows.';
+    }
     const filters = v.filters.filter((f) => columns.some((c) => c.id === f.column_id));
     const sort = columns.some((c) => String(c.id) === v.sort) ? v.sort : '';
-    const runs = (await this.api.listRuns({ table_id })).items;
+    const { items: runs, spending } = await this.api.listRuns({ table_id });
     if (generation !== this.#wanted) return;
     if (route.screen === 'column') {
       if (route.column && !columns.some((c) => c.id === route.column))
@@ -303,6 +326,7 @@ export class Leads {
     applyMeta();
     if (detail && this.#changed('row', detail)) this.row = detail;
     if (this.#changed('runs', runs)) this.runs = runs;
+    if (this.#changed('tableSpending', spending)) this.tableSpending = spending;
     if (this.#changed('page', page)) this.page = page;
     if (route.screen === 'table' && v.selected.length) {
       const selected = v.selected.filter((id) => page.items.some((r) => r.id === id));
@@ -312,7 +336,16 @@ export class Leads {
   async #read(generation: number, poll: boolean) {
     const route = this.route;
     try {
-      if (route.screen === 'tables') {
+      if (!poll && (route.screen === 'column' || (route.screen === 'new' && !route.table))) {
+        // An unavailable integration must not block free research or CSV imports.
+        const status = await this.api.tregStatus().catch(() => null);
+        if (generation !== this.#wanted) return;
+        this.treg = status;
+      }
+      if (route.screen === 'treg') {
+        const data = await this.api.tregStatus();
+        if (generation === this.#wanted) this.treg = data;
+      } else if (route.screen === 'tables') {
         const data = await this.api.listTables();
         if (generation === this.#wanted && this.#changed('tables', data.items))
           this.tables = data.items;
@@ -341,7 +374,7 @@ export class Leads {
             : "Couldn't load this view. Check your connection.",
       );
     }
-    if (generation === this.#wanted) await this.#restore();
+    if (generation === this.#wanted) await this.#restore(generation);
   }
   refresh = (poll = false): Promise<void> => {
     this.#wanted++;
@@ -361,6 +394,10 @@ export class Leads {
     }
   }
   changeView(update: Partial<ReturnType<typeof freshView>>, delay = 0) {
+    if (this.route.emailStatus && update.filters) {
+      delete this.route.emailStatus;
+      history.replaceState({ leads: $state.snapshot(this.route) }, '');
+    }
     this.changing = true;
     Object.assign(this.view, { offset: 0, selected: [] }, update);
     clearTimeout(this.#timer);
@@ -378,11 +415,20 @@ export class Leads {
     if (entry?.leads) void this.#go(entry.leads, entry.position);
     else {
       history.replaceState({ leads: home }, '');
-      if (row || table) {
+      if (params.get('treg') === '1') void this.open({ screen: 'treg' });
+      else if (row || table) {
         const id = Number(row || table);
         if (Number.isSafeInteger(id) && id > 0)
           void this.open(
-            row ? { screen: 'row', row: id, deep: true } : { screen: 'table', table: id },
+            row
+              ? { screen: 'row', row: id, deep: true }
+              : {
+                  screen: 'table',
+                  table: id,
+                  ...(params.has('email_status')
+                    ? { emailStatus: params.get('email_status')! }
+                    : {}),
+                },
           );
         else {
           this.notice = 'This link is no longer available.';
@@ -408,7 +454,7 @@ export class Leads {
       if (
         !document.hidden &&
         !this.#load &&
-        this.running &&
+        this.running?.state === 'running' &&
         ['table', 'column', 'row'].includes(this.route.screen)
       )
         void this.refresh(true);
