@@ -1369,21 +1369,21 @@ it('confirms installed verification before sending and keeps the masked field on
   }));
   const connect = vi.spyOn(api, 'tregConnected');
   render(App, { api });
-  await click('treg');
-  await input('treg token', 'mock-private');
+  await click('Treg');
+  await input('Token', 'mock-private');
   await click('Connect');
   const prompt = await screen.findByRole('alertdialog');
   expect(prompt.textContent).toMatch(/treg.to.*balance.*Backstage/);
   expect(prompt.textContent).not.toContain('mock-private');
   expect(connect).not.toHaveBeenCalled();
   await click('Cancel');
-  expect(field('treg token').value).toBe('mock-private');
-  expect(field('treg token').type).toBe('password');
+  expect(field('Token').value).toBe('mock-private');
+  expect(field('Token').type).toBe('password');
   await click('Connect');
   await click('Verify and connect');
   await screen.findByText('Connected');
   expect(connect).toHaveBeenCalledOnce();
-  expect(screen.queryByLabelText('treg token')).toBeNull();
+  expect(screen.queryByLabelText('Token')).toBeNull();
 });
 
 it('opens treg, retries privately, and disconnects only after one confirmation', async () => {
@@ -1391,34 +1391,34 @@ it('opens treg, retries privately, and disconnects only after one confirmation',
   const connect = vi.spyOn(api, 'tregConnected');
   const disconnect = vi.spyOn(api, 'tregDisconnected');
   render(App, { api });
-  await click('treg');
+  await click('Treg');
   expect(screen.getByLabelText('Loading treg')).toBeTruthy();
-  await screen.findByText('treg is not connected.');
-  expect(field('treg token').type).toBe('password');
+  await screen.findByText('Not connected');
+  expect(field('Token').type).toBe('password');
   expect(field('Monthly budget').value).toBe('');
   await input('Monthly budget', '20');
   for (const [secret, problem] of [
     ['denied-123', 'treg did not accept that token. Check it in treg and paste it again.'],
     ['mock-unreachable', "Couldn't reach treg. Try again in a minute."],
   ]) {
-    await input('treg token', secret);
+    await input('Token', secret);
     const submit = button('Connect');
     await Promise.all([fireEvent.click(submit), fireEvent.click(submit)]);
     await screen.findByText(problem);
-    expect(field('treg token').value).toBe('');
+    expect(field('Token').value).toBe('');
     expect(field('Monthly budget').value).toBe('20');
-    await waitFor(() => expect(document.activeElement).toBe(field('treg token')));
+    await waitFor(() => expect(document.activeElement).toBe(field('Token')));
     expect(document.body.innerHTML + JSON.stringify(history.state) + location.href).not.toContain(
       secret,
     );
   }
-  await input('treg token', 'mock-private');
+  await input('Token', 'mock-private');
   await click('Connect');
   await screen.findByText('Connected');
   expect(screen.getByText('$25.00')).toBeTruthy();
   expect(screen.getByText(/paid runs cannot start/i)).toBeTruthy();
   expect(connect).toHaveBeenCalledTimes(3);
-  expect(screen.queryByLabelText('treg token')).toBeNull();
+  expect(screen.queryByLabelText('Token')).toBeNull();
   expect(document.body.innerHTML + JSON.stringify(history.state) + location.href).not.toContain(
     'mock-private',
   );
@@ -1436,7 +1436,7 @@ it('opens treg, retries privately, and disconnects only after one confirmation',
   await fireEvent.click(
     within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Disconnect' }),
   );
-  await screen.findByLabelText('treg token');
+  await screen.findByLabelText('Token');
   expect(disconnect).toHaveBeenCalledTimes(1);
   expect((await api.tregStatus()).connected).toBe(false);
 });
@@ -1481,13 +1481,13 @@ it('keeps last known treg amounts on outage and offers reconnection on refusal',
     })
     .mockResolvedValueOnce({ ...current, problem: 'token' });
   render(App, { api });
-  await click('treg');
+  await click('Treg');
   await screen.findByText(/couldn.t reach treg/i);
   for (const amount of ['$25.00', '$0.007', '$3.00', '$16.993'])
     expect(screen.getByText(amount)).toBeTruthy();
   await click('Try again');
   await screen.findByText(/no longer accepts the token/);
-  expect(field('treg token').value).toBe('');
+  expect(field('Token').value).toBe('');
 });
 
 const switchName = 'If Pana finds nothing, try treg';
