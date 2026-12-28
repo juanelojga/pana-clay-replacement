@@ -91,24 +91,24 @@ await preview(async ({ page, root, query, event, notifications, check, nextStatu
         await page.setViewportSize({ width, height });
         nextStatus({ mock: false });
         await goto({ treg: 1 }, theme);
-        await type('treg token', 'mock-slow');
+        await type('Token', 'mock-slow');
         await enter('Connect');
         const consent = page.getByRole('alertdialog');
         await consent.getByText(/treg.to.*balance.*Backstage/).waitFor();
         await screen('connect-review-' + width + '-' + theme, width === 320 && theme === 'light');
         await press('Escape');
         await consent.waitFor({ state: 'hidden' });
-        assert.equal(await label('treg token').inputValue(), 'mock-slow');
+        assert.equal(await label('Token').inputValue(), 'mock-slow');
         assert.equal((await query('treg_status')).connected, false);
         await goto({ treg: 1 }, theme);
-        await label('treg token').waitFor();
+        await label('Token').waitFor();
         await screen('disconnected-' + width + '-' + theme);
-        await type('treg token', 'refused-demo-key');
+        await type('Token', 'refused-demo-key');
         await enter('Connect');
         await text('treg did not accept that token. Check it in treg and paste it again.');
-        assert.equal(await label('treg token').inputValue(), '');
+        assert.equal(await label('Token').inputValue(), '');
         await screen('wrong-token-' + width + '-' + theme);
-        await type('treg token', 'mock-slow');
+        await type('Token', 'mock-slow');
         await enter('Connect');
         await text('Connected');
         await text('Paid runs cannot start until you set all four limits.');
@@ -133,7 +133,7 @@ await preview(async ({ page, root, query, event, notifications, check, nextStatu
         }
         await tabTo(dialog.getByRole('button', { name: 'Disconnect' }));
         await press('Enter');
-        await label('treg token').waitFor();
+        await label('Token').waitFor();
         await button('Connect').waitFor();
         assert.equal((await query('treg_status')).connected, false);
       }
@@ -232,12 +232,12 @@ await preview(async ({ page, root, query, event, notifications, check, nextStatu
   await button('View people').waitFor();
   await page.goBack();
   await enter('Treg');
-  await type('treg token', 'refused-demo-key');
+  await type('Token', 'refused-demo-key');
   await enter('Connect');
   await text('treg did not accept that token. Check it in treg and paste it again.');
-  assert.equal(await label('treg token').inputValue(), '');
+  assert.equal(await label('Token').inputValue(), '');
   await screen('refused', true);
-  await type('treg token', 'mock-slow');
+  await type('Token', 'mock-slow');
   await enter('Connect');
   await text('Connected');
   await text('Paid runs cannot start until you set all four limits.');
@@ -441,7 +441,7 @@ await preview(async ({ page, root, query, event, notifications, check, nextStatu
   await event('treg_disconnected');
   await page.setViewportSize({ width: 320, height: 710 });
   await goto({ treg: 1 });
-  await label('treg token').waitFor();
+  await label('Token').waitFor();
   await screen('disconnected-320-light', true);
   await event('table_removed', { id: people });
   await event('table_removed', { id: companies });

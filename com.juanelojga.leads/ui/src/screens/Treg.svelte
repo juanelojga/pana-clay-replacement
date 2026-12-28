@@ -162,13 +162,13 @@
       <p role="alert">treg no longer accepts the token. Connect treg again, then resume.</p>
     {:else}
       <div>
-        <h2>treg is not connected.</h2>
+        <h2>Not connected</h2>
         <p class="secondary">Connect to check work emails and fill gaps in Pana’s research.</p>
       </div>
     {/if}
     <div class="pana-field" class:pana-field--disabled={pending}>
       <div class="pana-field__labels">
-        <label class="pana-field__label" for="treg-token">treg token</label>
+        <label class="pana-field__label" for="treg-token">Token</label>
       </div>
       <div class="pana-field__control">
         <div
