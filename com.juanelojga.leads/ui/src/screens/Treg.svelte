@@ -148,7 +148,7 @@
 
 <div>
   <div class="heading">
-    <h1 id="screen-heading" tabindex="-1">treg</h1>
+    <h1 id="screen-heading" tabindex="-1">Treg</h1>
     {#if connected}<span class="pana-badge pana-badge--success">Connected</span>{/if}
   </div>
   {#if status.mock}<p class="secondary">

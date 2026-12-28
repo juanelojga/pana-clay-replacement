@@ -87,7 +87,7 @@
       id="treg"
       onclick={() => store.open({ screen: 'treg' })}
     >
-      treg
+      <Icon name="link-01" />Treg
     </button>
     <button
       type="button"

@@ -231,7 +231,7 @@ await preview(async ({ page, root, query, event, notifications, check, nextStatu
   await page.goBack();
   await button('View people').waitFor();
   await page.goBack();
-  await enter('treg');
+  await enter('Treg');
   await type('treg token', 'refused-demo-key');
   await enter('Connect');
   await text('treg did not accept that token. Check it in treg and paste it again.');
@@ -296,9 +296,9 @@ await preview(async ({ page, root, query, event, notifications, check, nextStatu
         const state = (name, save = true) => screen(name + '-' + width + '-' + theme, save);
         await page.setViewportSize({ width, height });
         await goto({}, theme);
-        await button('treg').waitFor();
+        await button('Treg').waitFor();
         await state('tables');
-        await enter('treg');
+        await enter('Treg');
         await text('$0.097');
         await state('treg');
         await enter('Disconnect');

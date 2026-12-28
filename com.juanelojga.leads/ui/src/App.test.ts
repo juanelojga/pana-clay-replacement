@@ -1369,7 +1369,7 @@ it('confirms installed verification before sending and keeps the masked field on
   }));
   const connect = vi.spyOn(api, 'tregConnected');
   render(App, { api });
-  await click('treg');
+  await click('Treg');
   await input('treg token', 'mock-private');
   await click('Connect');
   const prompt = await screen.findByRole('alertdialog');
@@ -1391,7 +1391,7 @@ it('opens treg, retries privately, and disconnects only after one confirmation',
   const connect = vi.spyOn(api, 'tregConnected');
   const disconnect = vi.spyOn(api, 'tregDisconnected');
   render(App, { api });
-  await click('treg');
+  await click('Treg');
   expect(screen.getByLabelText('Loading treg')).toBeTruthy();
   await screen.findByText('treg is not connected.');
   expect(field('treg token').type).toBe('password');
@@ -1481,7 +1481,7 @@ it('keeps last known treg amounts on outage and offers reconnection on refusal',
     })
     .mockResolvedValueOnce({ ...current, problem: 'token' });
   render(App, { api });
-  await click('treg');
+  await click('Treg');
   await screen.findByText(/couldn.t reach treg/i);
   for (const amount of ['$25.00', '$0.007', '$3.00', '$16.993'])
     expect(screen.getByText(amount)).toBeTruthy();
