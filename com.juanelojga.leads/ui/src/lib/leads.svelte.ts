@@ -56,6 +56,7 @@ export const stateText = {
   queued: 'Queued',
   working: 'Working',
   checking: 'Checking',
+  paused: 'Paused',
   failed: 'Failed',
   not_found: 'Not found',
   empty: 'Empty',
@@ -289,7 +290,8 @@ export class Leads {
     if (route.screen === 'new' || route.screen === 'add') return applyMeta();
     const v = this.view;
     if (route.emailStatus && this.#arrive) {
-      const email = columns.find((c) => c.type === 'work_email' && !c.draft);
+      // A test run saves addresses while the column is still a draft.
+      const email = columns.find((c) => c.type === 'work_email');
       if (email && emailFilters.some((f) => f.value === route.emailStatus)) {
         v.filters = [{ column_id: email.id, op: 'email_status_is', value: route.emailStatus }];
       } else this.notice = 'This email filter is unavailable. Showing all rows.';

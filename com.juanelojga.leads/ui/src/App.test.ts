@@ -1541,6 +1541,9 @@ it('adds Find people with titles, a condition and a limit, then opens the linked
   expect(screen.queryByRole('option', { name: 'Work email' })).toBeNull();
   expect(gapSwitch().disabled).toBe(true);
   expect(gapSwitch().checked).toBe(false);
+  expect(document.getElementById('try-treg-label')?.textContent?.trim()).toBe(
+    switchName + ' · Off',
+  );
   expect(screen.getByText('Connect treg to use this')).toBeTruthy();
   await input('Job titles', 'CTO');
   await fireEvent.keyDown(field('Job titles'), { key: 'Enter' });
@@ -1715,6 +1718,61 @@ it('opens the missing-email link, filters by a named status, and shows research 
   expect(screen.queryByRole('button', { name: 'Atlas' })).toBeNull();
 }, 18000);
 
+it('shows draft test results on phone rows and keeps the missing-email filter in step', async () => {
+  const api = await peopleTable(3);
+  const { id: column_id } = await api.columnAdded({
+    table_id: 2,
+    type: 'work_email',
+    name: 'Work email',
+    settings: '{}',
+    only_run_if: '',
+  });
+  await api.runStarted({
+    column_id,
+    scope: 'test',
+    row_ids: '[]',
+    redo: false,
+    expected_rows: 3,
+    expected_cost: 0,
+  });
+  await host.invoke('work_claimed', { run_id: 2, limit: 2 });
+  await host.invoke('answers_saved', {
+    run_id: 2,
+    answers: JSON.stringify([
+      { work_id: 2, candidates: [emailCandidate('valid')] },
+      { work_id: 3, not_found: true },
+    ]),
+  });
+  await api.runStopped({ id: 2 });
+  expect((await api.getTable({ id: 2 })).columns.at(-1)!.draft).toBe(true);
+  vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(320);
+  history.replaceState(null, '', '/?table=2');
+  render(App, { api });
+  const list = async () =>
+    within(await screen.findByRole('list', { name: 'Rows' }, { timeout: 3000 }));
+  const all = await list();
+  expect(all.getByText('Probable')).toBeTruthy();
+  expect(all.getByText('Not found')).toBeTruthy();
+  expect(all.getAllByText('Never searched')).toHaveLength(1);
+  cleanup();
+  history.replaceState(null, '', '/?table=2&email_status=missing');
+  render(App, { api });
+  await screen.findByText(/2 of 3 rows/, {}, { timeout: 3000 });
+  const missing = await list();
+  expect(missing.queryByText('Probable')).toBeNull();
+  expect(missing.getByText('Not found')).toBeTruthy();
+  expect(missing.getByText('Never searched')).toBeTruthy();
+  // Opening the sheet keeps the filter, even though the column is still a draft.
+  await click('Filters and sort');
+  expect(((await screen.findByLabelText('Condition 1')) as HTMLSelectElement).value).toBe(
+    'email_status_is',
+  );
+  await choose('Value 1', 'probable');
+  await click('Apply filters and sort');
+  await screen.findByText(/1 of 3 rows/, {}, { timeout: 3000 });
+  expect((await list()).getByText('Probable')).toBeTruthy();
+}, 18000);
+
 it('shows the Probable-only notice and protects hand-entered work emails', async () => {
   const api = await peopleTable();
   await addEmail(api);
@@ -1780,7 +1838,9 @@ it.each([
     history.replaceState(null, '', '/?table=2');
     render(App, { api });
     await screen.findByText(why + ' 2 rows left.', {}, { timeout: 3500 });
-    expect(screen.getAllByText('Checking')).toHaveLength(2);
+    const grid = within(screen.getByRole('region', { name: 'Rows in Clinics people' }));
+    expect(grid.getAllByText('Paused')).toHaveLength(2);
+    expect(grid.queryByText('Checking')).toBeNull();
     expect(button('Run').hasAttribute('disabled')).toBe(true);
     expect(button('Stop')).toBeTruthy();
     await api.tregConnected({ token: 'mock' });

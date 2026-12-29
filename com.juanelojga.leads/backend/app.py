@@ -279,6 +279,23 @@ MIGRATIONS = [
             )
         );
     """,
+    # in_flight protects every unfinished cell. cell_progress is what a person sees: a paused
+    # run makes no progress, so its earlier answers show again.
+    """
+    DROP VIEW in_flight;
+    CREATE VIEW in_flight AS
+        SELECT w.row_id,w.column_id,
+               CASE WHEN r.state='paused' THEN 'paused'
+                    WHEN w.step<>'pana' THEN 'checking'
+                    WHEN w.state='pending' THEN 'queued' ELSE 'working' END AS state
+        FROM work w JOIN runs r ON w.run_id=r.id WHERE r.state IN ('running','paused')
+            AND w.row_id IS NOT NULL AND w.state IN ('pending','claimed');
+    CREATE VIEW cell_progress AS
+        SELECT p.row_id,p.column_id,p.state FROM in_flight p
+        WHERE p.state<>'paused' OR NOT EXISTS (
+            SELECT 1 FROM cells c WHERE c.row_id=p.row_id AND c.column_id=p.column_id
+        );
+    """,
 ]
 
 
@@ -833,7 +850,7 @@ def visible_rows(conn: DB, table_id: int, cols: dict[int, sqlite3.Row]) -> int:
             statuses = ["never", "not_found"] if want == "missing" else [want]
             conn.execute(
                 """DELETE FROM matching WHERE
-                EXISTS(SELECT 1 FROM in_flight WHERE row_id=matching.id AND column_id=?)
+                EXISTS(SELECT 1 FROM cell_progress WHERE row_id=matching.id AND column_id=?)
                 OR coalesce((SELECT email_status FROM cells
                     WHERE row_id=matching.id AND column_id=?),'never')
                     NOT IN (SELECT value FROM json_each(?))""",
@@ -842,7 +859,7 @@ def visible_rows(conn: DB, table_id: int, cols: dict[int, sqlite3.Row]) -> int:
         elif item["op"] == "state_is":
             conn.execute(
                 """DELETE FROM matching WHERE coalesce(
-                (SELECT state FROM in_flight WHERE row_id=matching.id AND column_id=?),
+                (SELECT state FROM cell_progress WHERE row_id=matching.id AND column_id=?),
                 (SELECT state FROM cells WHERE row_id=matching.id AND column_id=?),'empty')<>?""",
                 (col_id, col_id, want),
             )
@@ -896,7 +913,7 @@ def page_cells(conn: DB, ids: list[int]) -> dict[int, dict[str, Record]]:
         data["cost"] = spending.dollars(data["cost"])
         result[data.pop("row_id")][str(data.pop("column_id"))] = data
     for work in conn.execute(
-        "SELECT * FROM in_flight WHERE row_id IN (SELECT value FROM json_each(?))",
+        "SELECT * FROM cell_progress WHERE row_id IN (SELECT value FROM json_each(?))",
         (json.dumps(ids),),
     ):
         result[work["row_id"]][str(work["column_id"])] = {**EMPTY_CELL, "state": work["state"]}
@@ -911,7 +928,7 @@ def page_cells(conn: DB, ids: list[int]) -> dict[int, dict[str, Record]]:
     ):
         billed = result[charge["row_id"]].setdefault(str(charge["column_id"]), dict(EMPTY_CELL))
         billed["cost"] = spending.dollars(charge["cost"])
-        if billed["state"] in {"empty", "checking"}:
+        if billed["state"] in {"empty", "checking", "paused"}:
             billed["provider"] = charge["provider"]
     return result
 
@@ -2819,7 +2836,7 @@ def copy_rows(conn: DB, source: int, target: int) -> None:
                v.email_status,v.candidates,v.provider,v.cost
         FROM copies r JOIN cells v ON v.row_id=r.original
         JOIN columns c ON c.id=v.column_id JOIN columns n ON n.table_id=? AND n.name=c.name
-        WHERE c.type<>'find_people' AND NOT EXISTS (SELECT 1 FROM in_flight w
+        WHERE c.type<>'find_people' AND NOT EXISTS (SELECT 1 FROM cell_progress w
                      WHERE w.row_id=v.row_id AND w.column_id=v.column_id)""",
         (target,),
     )

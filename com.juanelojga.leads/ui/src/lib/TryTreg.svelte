@@ -27,7 +27,7 @@
   />
   <span class="pana-switch-field__labels">
     <span class="pana-switch-field__label" id="try-treg-label">
-      If Pana finds nothing, try treg<span aria-hidden="true"> · {checked ? 'On' : 'Off'}</span>
+      If Pana finds nothing, try treg<span aria-hidden="true">{checked ? ' · On' : ' · Off'}</span>
     </span>
     <span
       class="pana-switch-field__description"
