@@ -31,7 +31,8 @@ These bars are fixed before the pilot and do not move after it.
 
 | Who | What they can do |
 | --- | --- |
-| **Owner**: the person whose Pana holds the trick | Everything in every table. Only the owner manages access, treg settings and removals from Do not contact. |
+| **Owner**: the person whose Pana holds the trick | Everything in every table. Only the owner and guests with full access manage access, treg settings and removals from Do not contact. |
+| **Guest with full access**, listed by the owner | The same as the owner in the trick, including paid runs and treg settings. Tables and runs are still recorded as the owner's, and the owner's Pana does the research. |
 | **Editor** of a table | Change rows and columns, start any run, approve people, export, add to Do not contact. |
 | **Viewer** of a table | Read and export. |
 | **Person** in a table | Never sees the trick. Can ask not to be contacted, or to be deleted. |

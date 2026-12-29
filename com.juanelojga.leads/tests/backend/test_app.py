@@ -3,6 +3,7 @@
 import json
 import tempfile
 import unittest
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -42,6 +43,41 @@ class Tables(LeadsTest):
             trick.call("list_tables", app_support=self.data, env=guest),
             "Only the owner can use Pana Leads for now.",
         )
+
+    def test_full_access_fails_closed(self) -> None:
+        listed = {"TRICK_CALLER_ROLE": "guest", "TRICK_CALLER_EMAIL": "ana@example.com"}
+        file = Path(self.data) / "full_access.json"
+        refusal = "Only the owner can use Pana Leads for now."
+
+        def ask(env: dict[str, str]) -> dict[str, Any]:
+            return trick.call("list_tables", app_support=self.data, env=env)
+
+        self.error(ask(listed), refusal)
+        for content in [
+            b"",
+            b"not json",
+            b"\xff",
+            b'"ana@example.com"',
+            b'{"ana@example.com": true}',
+            b'["bob@example.com", null, 3]',
+            b"[]",
+        ]:
+            with self.subTest(content=content):
+                file.write_bytes(content)
+                self.error(ask(listed), refusal)
+
+        file.write_text('[null, "", "ana@example.com"]')
+        self.assertEqual(ask(listed), {"ok": True, "items": []})
+        for change in [
+            {"TRICK_CALLER_EMAIL": ""},
+            {"TRICK_CALLER_EMAIL": "ana@example.com.evil.example"},
+            {"TRICK_CALLER_ROLE": ""},
+        ]:
+            with self.subTest(change=change):
+                self.error(ask({**listed, **change}), refusal)
+
+        file.write_text("[]")  # removing someone applies on their next call
+        self.error(ask(listed), refusal)
 
     def test_migration_retries_as_a_unit(self) -> None:
         old = Trick(trick.migrations[:1], env={"TRICK_APP_SUPPORT": self.data})

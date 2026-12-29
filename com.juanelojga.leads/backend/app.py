@@ -305,6 +305,19 @@ Handler = Callable[[], Result]
 class Leads(Trick):
     """Gate every entry point before reading its parameters or opening the database."""
 
+    def full_access(self) -> bool:
+        """Guests the owner lists by email in full_access.json. Pana sets the caller's email."""
+        email = self.env.get("TRICK_CALLER_EMAIL", "").strip().casefold()
+        if self.env.get("TRICK_CALLER_ROLE") != "guest" or not email:
+            return False
+        try:
+            allowed = json.loads((self.data_dir / "full_access.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            return False
+        return isinstance(allowed, list) and any(
+            isinstance(entry, str) and entry.strip().casefold() == email for entry in allowed
+        )
+
     def handler(self, name: str) -> Callable[[Handler], Handler]:
         register = super().handler(name)
         if name == "overview":
@@ -312,7 +325,7 @@ class Leads(Trick):
 
         def owner_only(fn: Handler) -> Handler:
             def checked() -> Result:
-                if self.env.get("TRICK_CALLER_ROLE") != "owner":
+                if self.env.get("TRICK_CALLER_ROLE") != "owner" and not self.full_access():
                     raise Fail("Only the owner can use Pana Leads for now.")
                 return fn()
 
