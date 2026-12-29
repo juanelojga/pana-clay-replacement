@@ -308,6 +308,68 @@ class Deletion(Paid):
         self.assertEqual(export["exported"], 1)
         self.assertNotIn("one@work", json.dumps(export))
 
+    def test_explicit_aliases_survive_research_as_private_deletion_matches(self) -> None:
+        col = self.people()
+        for i, heading in enumerate(["Email alias", "Other contact field"]):
+            alias = self.add_column(heading, "email", table_id=2)["id"]
+            self.assertTrue(self.edit(alias, f"alias{i}@site.example", 2)["ok"])
+        run = self.start(col)
+        (item,) = self.claim(run)["items"]
+        self.save(run, {"work_id": item["work_id"], "candidates": [candidate("primary")]})
+        self.assertEqual(self.cell(col, 2)["value"], "primary@clinic0.example")
+        self.assertEqual(on_person(self, "person_deleted", row_id=2)["removed"], 1)
+        file = self.event("import_started", table_id=2)["import_id"]
+        self.event(
+            "import_chunk_added",
+            import_id=file,
+            position=0,
+            text="Name,Email\nA,alias0@site.example\nB,Alias1@site.example\nC,primary@clinic0.example\n",
+        )
+        mapping = self.query("import_preview", import_id=file)["suggested"]
+        result = self.event(
+            "import_finished", import_id=file, mapping=json.dumps(mapping), dedupe_by=""
+        )
+        self.assertEqual(result["imported"], 0)
+        self.assertEqual(len(self.query("list_do_not_contact")["items"]), 3)
+        self.assertEqual(self.query("export_table", table_id=2, scope="all", offset=0)["rows"], [])
+
+    def test_a_shared_candidate_blocks_mapped_work_addresses_after_a_rename(self) -> None:
+        col = self.people()
+        run = self.start(col)
+        (item,) = self.claim(run)["items"]
+        self.save(
+            run,
+            {
+                "work_id": item["work_id"],
+                "candidates": [candidate("primary"), candidate("alternative")],
+            },
+        )
+        others = []
+        for i, heading in enumerate(["Work email", "Business email", "Contact field"]):
+            table = self.event("table_created", name=f"Other {i}", kind="people")["id"]
+            file = self.event("import_started", table_id=table)["import_id"]
+            self.event(
+                "import_chunk_added",
+                import_id=file,
+                position=0,
+                text=f"Name,{heading}\nOther,alternative@clinic0.example\n",
+            )
+            mapping = self.query("import_preview", import_id=file)["suggested"]
+            mapping[1]["new"]["type"] = "text" if i == 1 else "email"
+            self.event("import_finished", import_id=file, mapping=json.dumps(mapping), dedupe_by="")
+            if i:
+                self.assertTrue(self.change(self.cols(table)[-1]["id"], "Manager email", {})["ok"])
+            others.append((table, self.rows(table)["items"][0]["id"]))
+        review = self.query("get_row", id=2)["row"]["deletion"]
+        self.assertEqual((review["rows"], review["shared_rows"], review["blocked_rows"]), (1, 3, 3))
+        self.assertEqual(on_person(self, "person_deleted", row_id=2)["removed"], 1)
+        for table, row in others:
+            kept = self.query("get_row", id=row)["row"]
+            self.assertTrue(kept["blocked"])
+            self.assertNotIn("alternative@", json.dumps(kept))
+            exported = self.query("export_table", table_id=table, scope="all", offset=0)
+            self.assertEqual((exported["rows"], exported["left_out"]), ([], 1))
+
     def test_queued_suggestion_does_not_replace_the_only_mapped_address(self) -> None:
         col = self.people()
         original = self.add_column("Contact field", "email", table_id=2)["id"]

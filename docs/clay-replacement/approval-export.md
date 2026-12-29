@@ -10,9 +10,9 @@
 4. Use **Remove row** for this table only. **Delete person** shows how many rows match across tables. It also explains when pending Find people work for a company must stop to prevent a late answer from recreating the person. Known addresses, including candidates, are blocked from future imports. With no known address, reimport is possible. Removing the corresponding Deleted person entry lifts that protection.
 5. Choose **Export** and a scope. A full export includes hidden saved columns. Approved people includes only approved rows. Neither includes Do not contact matches. The result counts exclusions for Do not contact separately from the scope. Use the completed download or share the prepared file on a capable device. No message is sent.
 
-**Matching copies.** Leads first compares the researched Work email. If empty, it looks for an imported work address, then a recognized personal address, then an explicitly mapped Email field with a custom or localized heading. The earliest column created breaks ties. Recognized email headings work even when imported as text. Renaming, moving or copying a column keeps its original meaning. Fields such as Team email and Manager email do not identify a person. Map other shared mailboxes as ordinary text with descriptive headings.
+**Matching copies.** Leads first compares the researched Work email. If empty, it looks for an imported work address, then a recognized personal address, then an explicitly mapped Email field with a custom or localized heading. The earliest column created breaks ties. Recognized email headings work even when imported as text. Renaming, moving or copying a column keeps its original meaning. Fields such as Team email and Manager email do not identify a person. An Email field with a custom heading remains an alias even after research finds a work address. If the same custom value is secondary to two distinct primary addresses, Leads treats it as a shared mailbox. Map shared mailboxes as ordinary text with descriptive headings to avoid ambiguity.
 
-**Shared addresses.** Check how many rows will be deleted and how many others will have an address cleared. A reference to the deleted person in a Manager email field is cleared without withdrawing the colleague's approval. A shared Work email or suggested address, including a queued suggestion, leaves the other person's row in place but excludes it from people and email research and both exports. Any approval is reset. Changes to the affected references or pending work require a new confirmation.
+**Shared addresses.** Check how many rows will be deleted and how many others will have an address cleared. A reference to the deleted person in a Manager email field is cleared without withdrawing the colleague's approval. A shared personal address, including an imported Work email or a queued suggestion, leaves the other person's row in place but excludes it from people and email research and both exports. Any approval is reset. Changes to the affected references or pending work require a new confirmation.
 
 **Access decision.** The owner and guests explicitly listed in `full_access.json` may read and remove restrictions. This resolves the owner-only wording in #111 and #113 per Juan's decision and [PRD §2](prd.md#2-who-uses-it). The handler checks the caller. There are no new table roles in this step.
 
@@ -51,7 +51,9 @@ The [runner case](../../com.juanelojga.leads/tests/backend/test_handlers.py) use
 
 An additional handler check filled a temporary people table with 5,000 numbered rows and a Business email column. The full export returned ten pages in order. Blocking every fifth address excluded 1,000 rows, leaving eight full pages. Removing one restriction restored exactly one row for a total of 4,001. After copying this table, deleting a person removed precisely two records across 10,000 rows. Each table excluded the same 999 restricted rows and exported 4,000 people.
 
-The selection probe separately approved 500 Verified rows in one 47,504-byte payload, checked all actor records, then cleared all 500 approvals with a single list change.
+A separate import check permuted Work email, Team email, Manager email and a mapped Email field with a custom heading. In all 24 orders, deletion removed the two matching copies, cleared the manager references, preserved the shared mailbox and excluded both personal addresses on reimport.
+
+The selection probe approved 500 Verified rows in one 47,504-byte payload, checked all actor records, then cleared all 500 approvals with a single list change.
 
 ## Repeat the local checks
 
@@ -73,7 +75,7 @@ The upgrade check installed the backend from `4e3eedd` in a temporary data folde
 
 ## Preview evidence
 
-All records are synthetic. The [people and email rehearsal](people-emails.md) also passed with 142 axe-core scans. The approval rehearsal checked the built GUI against the real local handlers in 40 accessibility scans. The full suite passed 105 UI tests and 232 backend tests with the extended background-worker check. Chromium ran with reduced motion and axe-core 4.14.1.
+All records are synthetic. The [people and email rehearsal](people-emails.md) also passed with 142 axe-core scans. The approval rehearsal checked the built GUI against the real local handlers in 40 accessibility scans. The full suite passed 105 UI tests and 234 backend tests with the extended background-worker check. Chromium ran with reduced motion and axe-core 4.14.1.
 
 | Width | Row | Do not contact | Queue |
 | --- | --- | --- | --- |
@@ -149,4 +151,11 @@ The follow-up review confirmed the first seven cases and found three more under 
 
 Review of `770e801` confirmed these three corrections and found one more case under #114, “Preserve unrelated people.” A shared Team email imported before a distinct Work email could delete both people. The handler now prioritizes work addresses and excludes shared mailboxes from deletion matches and private hashes. The regression also covers an ambiguously named Email column before Work email. When a custom mapping is the only known address, a queued suggestion preserves both addresses for future import checks.
 
-Across three reviews, Standards found eleven MUST violations, one possible duplication and one outstanding installed-phone check. The highest impact was a change in deletion scope after confirmation. Spec found eleven issues, including deletion of unrelated people and export of blocked addresses.
+The recheck of `f5b32e7` confirmed the Team email fix and identified two additional #114 cases.
+
+- **“Add a hash entry for each of their addresses.”** Research could displace an earlier Email alias from the set of private matches. The regression reimports two custom aliases and a researched address and verifies all three stay out of the full CSV.
+- **“Preserve unrelated people.”** A shared suggestion could be cleared from another person's imported Work email while the person remained eligible for export. Imported and researched personal addresses now use the same rule. The person stays in the table and is blocked. Tests include a renamed column, an address imported as text and an explicitly mapped Email field.
+
+The final recheck passed all 23 focused deletion and screening tests. Both independent reviews confirmed the corrections. The installed-phone check remains open under #125.
+
+**Review totals.** Standards found eleven MUST violations and one possible duplication, all addressed, with one separate evidence gap. The highest impact was a change in deletion scope after confirmation. Spec found thirteen issues, all addressed locally, including deletion of unrelated people and export of blocked addresses.

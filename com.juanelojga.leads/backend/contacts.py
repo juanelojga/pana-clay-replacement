@@ -138,51 +138,54 @@ def queued_addresses(raw: str) -> set[str]:
     return found
 
 
-def addresses(conn: sqlite3.Connection, ids: list[int]) -> set[str]:
-    selected = json.dumps(ids)
-    # Suggestions never replace an existing address, even while a check is queued.
-    suggestions = set[str]()
-    personal = {row: set[str]() for row in ids}
-    mapped = {row: set[str]() for row in ids}
-    for row, value, candidates, kind, name, identity in conn.execute(
-        """SELECT v.row_id,v.value,v.candidates,c.type,c.name,c.address_field
-           FROM cells v JOIN columns c ON c.id=v.column_id
-           WHERE v.row_id IN (SELECT value FROM json_each(?))
-           AND c.type IN ('work_email','email','text')""",
+def matching_people(conn: sqlite3.Connection, row_id: int) -> tuple[list[int], set[str]]:
+    """Match copies by one identity, then collect every address and suggestion.
+
+    A custom Email mapping can be an alias even after a better work address
+    is found. A secondary custom value shared by distinct identities is a
+    shared mailbox, so it cannot become a deletion restriction for either.
+    """
+    conn.create_function("email_key", 1, lambda value: value.strip().lower())
+    conn.create_function("address_field", 3, address_field)
+    matches = conn.execute(
+        """WITH fields AS MATERIALIZED (
+            SELECT v.row_id,v.column_id,email_key(v.value) AS email,
+                   address_field(c.type,c.name,c.address_field) AS role
+            FROM cells v JOIN columns c ON c.id=v.column_id
+            JOIN lead_tables t ON t.id=c.table_id
+            WHERE t.kind='people' AND instr(v.value,'@')>1
+        ), identities AS (
+            SELECT row_id,email,role,first_value(email) OVER (
+                PARTITION BY row_id ORDER BY role DESC,column_id
+            ) AS primary_email FROM fields WHERE role>0
+        ), shared AS (
+            SELECT email FROM identities WHERE role=? AND email<>primary_email
+            GROUP BY email HAVING count(DISTINCT primary_email)>1
+        )
+        SELECT row_id,email FROM identities
+        WHERE primary_email=(SELECT primary_email FROM identities WHERE row_id=? LIMIT 1)
+        AND (role<>? OR email=primary_email OR email NOT IN (SELECT email FROM shared))""",
+        (AddressField.MAPPED, row_id, AddressField.MAPPED),
+    )
+    ids = {row_id}
+    emails = set[str]()
+    for row, email in matches:
+        ids.add(row)
+        emails.add(email)
+    rows = sorted(ids)
+    selected = json.dumps(rows)
+    for (raw,) in conn.execute(
+        """SELECT candidates FROM cells WHERE candidates<>'[]'
+           AND row_id IN (SELECT value FROM json_each(?))""",
         (selected,),
     ):
-        if "@" in value and (role := address_field(kind, name, identity)):
-            target = mapped if role == AddressField.MAPPED else personal
-            target[row].add(value.strip().lower())
-        suggestions.update(c["email"].strip().lower() for c in json.loads(candidates))
+        emails.update(c["email"].strip().lower() for c in json.loads(raw))
     for (raw,) in conn.execute(
         "SELECT data FROM work WHERE row_id IN (SELECT value FROM json_each(?)) AND data<>'{}'",
         (selected,),
     ):
-        suggestions.update(queued_addresses(raw))
-    return suggestions | {email for row in ids for email in (personal[row] or mapped[row])}
-
-
-def matching_people(conn: sqlite3.Connection, row_id: int) -> list[int]:
-    # Use the Work email when available. Additional email fields are never a
-    # reason to delete another person whose Work email is different.
-    conn.create_function("email_key", 1, str.lower)
-    conn.create_function("address_field", 3, address_field)
-    ids = conn.execute(
-        """WITH identities AS (
-            SELECT v.row_id,email_key(trim(v.value)) AS email,
-                   row_number() OVER (PARTITION BY v.row_id
-                      ORDER BY address_field(c.type,c.name,c.address_field) DESC,c.id) AS priority
-            FROM cells v JOIN columns c ON c.id=v.column_id
-            JOIN lead_tables t ON t.id=c.table_id
-            WHERE t.kind='people' AND address_field(c.type,c.name,c.address_field)
-               AND instr(v.value,'@')>1
-        ) SELECT ? UNION SELECT row_id FROM identities WHERE priority=1 AND email=(
-            SELECT email FROM identities WHERE row_id=? AND priority=1
-        )""",
-        (row_id, row_id),
-    )
-    return [item[0] for item in ids]
+        emails.update(queued_addresses(raw))
+    return rows, emails
 
 
 def pending_for_deletion(conn: sqlite3.Connection, ids: list[int]) -> list[tuple[int, str]]:
@@ -227,14 +230,15 @@ def shared_addresses(
     deleted = set(ids)
     changes = []
     cells = conn.execute(
-        """SELECT v.row_id,v.column_id,v.value,v.candidates,c.type,r.approval FROM cells v
+        """SELECT v.row_id,v.column_id,v.value,v.candidates,c.type,c.name,c.address_field,
+                  r.approval FROM cells v
            JOIN columns c ON c.id=v.column_id JOIN lead_tables t ON t.id=c.table_id
            JOIN lead_rows r ON r.id=v.row_id
            WHERE t.kind='people' AND (c.type='work_email'
                OR (c.type IN ('email','text') AND instr(v.value,'@')>1))
            ORDER BY v.row_id,v.column_id"""
     )
-    for row, column, value, raw, kind, approval in cells:
+    for row, column, value, raw, kind, name, role, approval in cells:
         if row in deleted:
             continue
         current = value.strip().lower()
@@ -250,7 +254,7 @@ def shared_addresses(
                     shared,
                     current in shared,
                     json.dumps(kept),
-                    kind == "work_email",
+                    address_field(kind, name, role) != AddressField.OTHER,
                     approval,
                 )
             )
@@ -307,7 +311,7 @@ class Deletion:
 
 
 def deletion_scope(conn: sqlite3.Connection, row_id: int, folder: Path) -> Deletion:
-    ids = matching_people(conn, row_id)
+    ids, emails = matching_people(conn, row_id)
     discarded = {
         r[0]
         for r in conn.execute(
@@ -325,7 +329,6 @@ def deletion_scope(conn: sqlite3.Connection, row_id: int, folder: Path) -> Delet
             (row_id,),
         )
     ]
-    emails = addresses(conn, ids)
     redactions = shared_addresses(conn, folder, ids, emails, discarded)
     blocked = {change.row for change in redactions if change.block}
     blocked_jobs = (
@@ -413,8 +416,8 @@ def remember_deletion(
     ]
     conn.executemany("DELETE FROM do_not_contact WHERE id=?", plain)
     for change in scope.redactions:
-        # A reference like Manager email is cleared for privacy. Only a shared
-        # work address or suggestion excludes the surviving person from outreach.
+        # A reference like Manager email is cleared for privacy. A shared personal
+        # address or suggestion excludes the surviving person from outreach.
         if change.block:
             discard_addresses(conn, key, change.row, change.addresses)
         if change.column is None:
