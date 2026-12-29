@@ -99,10 +99,17 @@ export async function deletePerson(store: Leads, row: RowDetail, name: string) {
   if (store.busy || store.decision) return '';
   const origin = store.route;
   const known = row.has_address;
+  const scope = row.deletion;
+  if (!scope) return 'Refresh to check which rows will be deleted.';
   const company = row.company?.name;
   const approved = await store.confirm(
     'Delete ' + name + (company ? ' at ' + company : '') + '?',
-    'This removes the person from every table, including any copies with the same email. ' +
+    'This removes the person from every table, including copies with the same email. ' +
+      labelCount(scope.rows) +
+      ' will be deleted. ' +
+      (scope.company_lookups
+        ? 'This also stops pending Find people work for the affected companies, including other roles. Calls already sent may still be charged. '
+        : '') +
       (known
         ? 'Known addresses will be blocked from reimport.'
         : 'No email is known. A later import could add this person again.') +
@@ -115,11 +122,11 @@ export async function deletePerson(store: Leads, row: RowDetail, name: string) {
   try {
     const latest = await store.api.getRow({ id: row.id });
     if (store.route !== origin) return '';
-    if (latest.row.revision !== row.revision) {
+    if (latest.row.deletion?.revision !== scope.revision) {
       await store.refresh();
       return 'This person changed. Review the row and try again.';
     }
-    const result = await store.api.personDeleted({ row_id: row.id, revision: row.revision });
+    const result = await store.api.personDeleted({ row_id: row.id, revision: scope.revision });
     delete store.drafts.edits[row.id];
     store.view.selected = [];
     if (store.route === origin) {

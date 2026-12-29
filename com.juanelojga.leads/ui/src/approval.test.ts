@@ -228,6 +228,25 @@ it('names the person, explains the no-email limit and rejects a stale deletion',
   expect(remove).toHaveBeenCalledTimes(1);
 }, 15000);
 
+it('warns that deletion withdraws pending Find people work for other roles', async () => {
+  const api = await peopleTable();
+  const request = { column_id: 3, scope: 'all', row_ids: '[]', redo: true } as const;
+  const plan = await api.runPreview(request);
+  await api.runStarted({
+    ...request,
+    row_ids: plan.reviewed_rows,
+    expected_rows: plan.rows,
+    expected_cost: plan.max_cost,
+  });
+  history.replaceState(null, '', '/?row=2');
+  render(App, { api });
+  await click('Delete person');
+  const dialog = screen.getByRole('alertdialog');
+  expect(dialog.textContent).toMatch(/Find people.*other roles.*charged/i);
+  await click('Cancel');
+  expect((await api.listRuns({ table_id: 1 })).items[0].state).toBe('running');
+}, 10000);
+
 const limits = { monthly_budget: 20, max_per_run: 5, max_per_lookup: 0.03, max_per_check: 0.005 };
 it('retries a one-company preview and a failed preflight without losing selection or reserving twice', async () => {
   const api = await peopleTable();

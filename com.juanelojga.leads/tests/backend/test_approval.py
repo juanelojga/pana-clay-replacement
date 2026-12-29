@@ -13,7 +13,10 @@ from test_treg import Paid, candidate, foreground
 
 def on_person(test: Linked, action: str, row_id: int, **params: object) -> dict[str, Any]:
     detail = test.query("get_row", id=row_id)
-    revision = detail.get("row", {}).get("revision", "")
+    target = detail.get("row", {})
+    if action == "person_deleted":
+        target = target.get("deletion", {})
+    revision = target.get("revision", "")
     return test.event(action, row_id=row_id, revision=revision, **params)
 
 
@@ -255,6 +258,110 @@ class Deletion(Linked):
         self.assertEqual(self.cell(shared, 4)["value"], "shared@other.example")
         self.assertEqual(len(self.query("list_do_not_contact")["items"]), 1)
 
+    def test_delete_scope_survives_a_renamed_manager_column(self) -> None:
+        self.people(2)
+        shared = self.add_column("Manager email", "email", table_id=2)["id"]
+        for row in (3, 4):
+            self.edit(shared, "shared@other.example", row)
+        old = self.query("get_row", id=3)["row"]
+        self.assertFalse(old["has_address"])
+        self.assertTrue(self.change(shared, "Email", {})["ok"])
+        changed = self.query("get_row", id=3)["row"]
+        self.assertFalse(changed["has_address"])
+        self.assertEqual(changed["deletion"]["rows"], 1)
+        self.error(
+            self.event("person_deleted", row_id=3, revision=old["deletion"]["revision"]),
+            "This person changed. Review the row and try again.",
+        )
+        self.assertEqual(
+            on_person(self, "person_deleted", row_id=3),
+            {"ok": True, "removed": 1, "blocked": False},
+        )
+        self.assertEqual(self.cell(shared, 4)["value"], "shared@other.example")
+
+    def test_deletion_rechecks_copies_and_addresses_on_a_different_row(self) -> None:
+        col = self.people()
+        self.edit(col, "one@example.org", 2)
+        before = self.query("get_row", id=2)["row"]
+        self.event("table_duplicated", id=2, name="Another table")
+        after = self.query("get_row", id=2)["row"]
+        self.assertEqual(after["deletion"]["rows"], 2)
+        alt = self.add_column("Secondary", "email", table_id=3)["id"]
+        self.edit(alt, "alternate@other.example", 3)
+        for target in [before, after]:
+            self.error(
+                self.event("person_deleted", row_id=2, revision=target["deletion"]["revision"]),
+                "This person changed. Review the row and try again.",
+            )
+        self.assertEqual(self.rows(3)["total"], 1)
+        self.assertEqual(on_person(self, "person_deleted", row_id=2)["removed"], 2)
+        self.assertEqual(len(self.query("list_do_not_contact")["items"]), 2)
+
+    def test_explicitly_mapped_address_survives_renaming_and_copy(self) -> None:
+        def upload(table: int, heading: str, i: int) -> dict[str, Any]:
+            file = self.event("import_started", table_id=table)["import_id"]
+            self.event(
+                "import_chunk_added",
+                import_id=file,
+                position=0,
+                text=f"Name,{heading}\nSample,Person{i}@site.example\n",
+            )
+            mapping = self.query("import_preview", import_id=file)["suggested"]
+            if "new" in mapping[1]:
+                mapping[1]["new"]["type"] = "email"
+            return self.event(
+                "import_finished", import_id=file, mapping=json.dumps(mapping), dedupe_by=""
+            )
+
+        for i, heading in enumerate(["Correo electrónico", "Work address", "Contact field"]):
+            table = self.event("table_created", kind="people", name="Import " + str(i))["id"]
+
+            self.assertEqual(upload(table, heading, i)["imported"], 1)
+            row = self.rows(table)["items"][0]["id"]
+            self.assertTrue(self.query("get_row", id=row)["row"]["has_address"])
+            self.change(self.cols(table)[-1]["id"], "Manager email", {})
+            copy = self.event("table_duplicated", id=table, name="Copy " + str(i))["id"]
+            self.assertEqual(
+                on_person(self, "person_deleted", row_id=row),
+                {"ok": True, "removed": 2, "blocked": True},
+            )
+            self.assertEqual(self.rows(copy)["total"], 0)
+            self.assertEqual(upload(table, heading, i)["imported"], 0)
+
+    def test_discarded_candidate_becomes_a_permanent_private_match_on_delete(self) -> None:
+        col = self.people(2)
+        run = self.start(col)
+        first, second = self.claim(run)["items"]
+        self.event(
+            "do_not_contact_added", entries='["lost@site.example","other.example"]', reason=""
+        )
+        raw = self.query("list_do_not_contact")["items"]
+        reply = self.save(
+            run,
+            {
+                "work_id": first["work_id"],
+                "candidates": [
+                    candidate("lost", "site.example"),
+                    candidate("hidden", "other.example"),
+                ],
+            },
+            {"work_id": second["work_id"], "not_found": True},
+        )
+        self.assertTrue(reply["finished"])
+        target = self.query("get_row", id=3)["row"]
+        self.assertTrue(target["has_address"])
+        self.assertNotIn("lost@", json.dumps(target))
+        self.assertTrue(on_person(self, "person_deleted", row_id=3)["blocked"])
+        entries = self.query("list_do_not_contact")["items"]
+        self.assertEqual(
+            [e["value"] for e in entries if e["kind"] == "hash"], ["Deleted person"] * 2
+        )
+        self.assertNotIn("lost@", json.dumps(entries))
+        for entry in raw:
+            self.event("do_not_contact_removed", id=entry["id"])
+        for address in ("lost@site.example", "hidden@other.example"):
+            self.error(self.edit(col, address, 4), "That address belongs to a deleted person.")
+
     def test_do_not_contact_applies_to_business_email_even_as_text(self) -> None:
         self.event("do_not_contact_added", entries='["stop.example"]', reason="")
         for table_id, kind in [(2, "email"), (3, "text")]:
@@ -293,8 +400,15 @@ class Deletion(Linked):
 
     def test_earlier_find_people_claim_cannot_restore_deleted_person(self) -> None:
         self.people(2)
+        old = self.query("get_row", id=3)["row"]
         run = self.start(3, redo=True)
         first, second = self.claim(run)["items"]
+        current = self.query("get_row", id=3)["row"]
+        self.assertEqual(current["deletion"]["company_lookups"], 1)
+        self.error(
+            self.event("person_deleted", row_id=3, revision=old["deletion"]["revision"]),
+            "This person changed. Review the row and try again.",
+        )
         self.assertTrue(on_person(self, "person_deleted", row_id=3)["ok"])
         result = self.save(
             run,
@@ -769,12 +883,14 @@ class Approvals(Paid):
     def test_single_writes_recheck_revision_under_the_write_lock(self) -> None:
         col = self.people()
         self.edit(col, "old@company.example", 2)
-        stale = self.query("get_row", id=2)["row"]["revision"]
+        original = self.query("get_row", id=2)["row"]
+        stale = original["revision"]
         self.edit(col, "new@company.example", 2)
         message = "This person changed. Review the row and try again."
         for action in ["person_approved", "person_rejected", "person_deleted"]:
             extra = {"accept_risk": True} if action == "person_approved" else {}
-            self.error(self.event(action, row_id=2, revision=stale, **extra), message)
+            token = original["deletion"]["revision"] if action == "person_deleted" else stale
+            self.error(self.event(action, row_id=2, revision=token, **extra), message)
         self.assertEqual(self.cell(col, 2)["value"], "new@company.example")
         self.assertEqual(self.query("list_do_not_contact")["items"], [])
         self.assertTrue(self.approve(2, True)["ok"])

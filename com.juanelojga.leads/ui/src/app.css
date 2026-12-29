@@ -15,15 +15,9 @@
   gap: var(--pana-space-6);
   overflow-wrap: anywhere;
 }
-/* Keep the keyboard indicator distinct from both the control and its background. */
-body .pana-button:focus-visible,
-body .pana-selector:focus-visible,
-body .pana-text-area:has(:focus-visible),
-body .pana-text-input:has(:focus-visible),
-body .pana-file-input:has(:focus-visible) {
-  outline: var(--pana-focus-ring-width) solid var(--pana-color-focus-ring);
-  outline-offset: var(--pana-focus-ring-offset);
-  box-shadow: none;
+/* Use the solid focus token for keyboard halos in both themes (A11Y-3). */
+body {
+  --pana-focus-ring-soft: 0 0 0 var(--pana-focus-ring-offset) var(--pana-color-focus-ring);
 }
 .page.wide {
   max-width: 1440px;

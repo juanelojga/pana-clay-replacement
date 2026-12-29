@@ -80,9 +80,13 @@ export async function preview(test, { minConnections = 2 } = {}) {
       try {
         await browser?.close();
       } finally {
+        // npm can still write its compile cache while the preview shuts down.
+        const closed =
+          child.exitCode === null && child.signalCode === null ? once(child, 'close') : undefined;
         stopPreview();
         recorder.close();
-        await rm(home, { recursive: true, force: true });
+        await closed;
+        await rm(home, { recursive: true, force: true, maxRetries: 4 });
       }
     })());
   const interrupt = () => void close().finally(() => process.exit(1));

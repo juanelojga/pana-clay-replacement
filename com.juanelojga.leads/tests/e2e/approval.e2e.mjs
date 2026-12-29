@@ -499,15 +499,13 @@ await preview(
         const ring = await button('Export').evaluate((el) => {
           const style = getComputedStyle(el);
           return {
-            color: style.outlineColor,
+            color: style.boxShadow.match(/rgba?\([^)]+\)/)?.[0],
             background: getComputedStyle(document.documentElement).backgroundColor,
-            width: parseFloat(style.outlineWidth),
-            kind: style.outlineStyle,
+            shadow: style.boxShadow,
           };
         });
-        assert.equal(ring.kind, 'solid');
         assert.ok(
-          ring.width >= 2 && ring.color !== 'rgba(0, 0, 0, 0)',
+          ring.shadow.includes('3px') && ring.color && ring.color !== 'rgba(0, 0, 0, 0)',
           'Visible keyboard ring in ' + layout,
         );
         const luminance = (rgb) => {
@@ -612,7 +610,12 @@ await preview(
 
     await button('Open Cam Example').click();
     await heading('Cam Example');
+    await button('Delete person').click();
+    await dialog.getByText(/1 row will be deleted/).waitFor();
     const copy = (await event('table_duplicated', { id: team, name: 'Review copy' })).id;
+    await button('Delete from every table').click();
+    await text(/This person changed/);
+    assert.equal((await row(cam)).approval, 'rejected');
     await button('Delete person').focus();
     await press('Enter');
     await dialog.waitFor();
@@ -621,6 +624,7 @@ await preview(
       await press(key);
       assert.ok(await dialog.evaluate((node) => node.contains(document.activeElement)));
     }
+    await dialog.getByText(/2 rows will be deleted/).waitFor();
     await audit('delete');
     await cancel(true);
     assert.equal((await row(cam)).approval, 'rejected');

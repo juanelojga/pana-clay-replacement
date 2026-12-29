@@ -4438,16 +4438,18 @@ async function pc(e) {
 }
 async function mc(e, t, n) {
 	if (e.busy || e.decision) return "";
-	let r = e.route, i = t.has_address, a = t.company?.name;
-	if (!await e.confirm("Delete " + n + (a ? " at " + a : "") + "?", "This removes the person from every table, including any copies with the same email. " + (i ? "Known addresses will be blocked from reimport." : "No email is known. A later import could add this person again.") + (e.drafts.edits[t.id] ? " Your unsaved edit will be lost." : "") + " This cannot be undone.", "Delete from every table") || e.busy || e.route !== r) return "";
+	let r = e.route, i = t.has_address, a = t.deletion;
+	if (!a) return "Refresh to check which rows will be deleted.";
+	let o = t.company?.name;
+	if (!await e.confirm("Delete " + n + (o ? " at " + o : "") + "?", "This removes the person from every table, including copies with the same email. " + zs(a.rows) + " will be deleted. " + (a.company_lookups ? "This also stops pending Find people work for the affected companies, including other roles. Calls already sent may still be charged. " : "") + (i ? "Known addresses will be blocked from reimport." : "No email is known. A later import could add this person again.") + (e.drafts.edits[t.id] ? " Your unsaved edit will be lost." : "") + " This cannot be undone.", "Delete from every table") || e.busy || e.route !== r) return "";
 	e.busy = "delete-person";
 	try {
 		let n = await e.api.getRow({ id: t.id });
 		if (e.route !== r) return "";
-		if (n.row.revision !== t.revision) return await e.refresh(), "This person changed. Review the row and try again.";
+		if (n.row.deletion?.revision !== a.revision) return await e.refresh(), "This person changed. Review the row and try again.";
 		let i = await e.api.personDeleted({
 			row_id: t.id,
-			revision: t.revision
+			revision: a.revision
 		});
 		if (delete e.drafts.edits[t.id], e.view.selected = [], e.route === r) {
 			let n = {

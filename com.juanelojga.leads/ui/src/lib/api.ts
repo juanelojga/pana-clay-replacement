@@ -111,6 +111,7 @@ export type LeadRow = RowRef & { cells: Record<number, Cell | undefined> };
 export type RowDetail = RowRef & {
   decisions?: DecisionEntry[];
   has_address?: boolean;
+  deletion?: { rows: number; company_lookups: number; revision: string };
   table_id: number;
   cells: (Cell & { column_id: number; name: string; type: Column['type'] })[];
 };

@@ -24,10 +24,12 @@ import spending
 import treg
 from contacts import (
     ContactList,
-    addresses,
+    Deletion,
+    address_field,
+    deletion_scope,
     discard_addresses,
     email_heading,
-    matching_people,
+    pending_for_deletion,
     private_key,
     prune_expired_blocks,
     remember_deletion,
@@ -314,6 +316,7 @@ MIGRATIONS = [
         CHECK(approval IN ('pending','approved','rejected'));
     ALTER TABLE lead_rows ADD COLUMN decided_by TEXT;
     ALTER TABLE lead_rows ADD COLUMN decided_at TEXT;
+    ALTER TABLE columns ADD COLUMN address_field INTEGER CHECK(address_field IN (0,1));
     ALTER TABLE lead_rows ADD COLUMN prior_domain TEXT;
     ALTER TABLE lead_rows ADD COLUMN search_run INTEGER REFERENCES runs(id) ON DELETE SET NULL;
     ALTER TABLE lead_rows ADD COLUMN company_match TEXT
@@ -1214,7 +1217,13 @@ def get_row() -> Result:
         }
         if person:
             row.update(person)
-            row["has_address"] = bool(addresses(conn, [row_id]))
+            scope = deletion_scope(conn, row_id)
+            row["has_address"] = scope.blocked
+            row["deletion"] = {
+                "rows": len(scope.rows),
+                "company_lookups": sum(kind == "find_people" for _, kind in scope.work),
+                "revision": scope.revision(row["revision"]),
+            }
             row["decisions"] = [
                 dict(entry)
                 for entry in conn.execute(
@@ -1392,7 +1401,8 @@ def column_changed() -> Result:
             editing=col["id"],
         )
         conn.execute(
-            "UPDATE columns SET name=?,settings=?,only_run_if=? WHERE id=?", (*values, col["id"])
+            "UPDATE columns SET name=?,settings=?,only_run_if=?,address_field=? WHERE id=?",
+            (*values, address_field(col["type"], col["name"], col["address_field"]), col["id"]),
         )
     return None
 
@@ -3248,8 +3258,11 @@ def copy_columns(conn: DB, source: int, target: int) -> None:
     for col in cols:
         ids[col["id"]] = new_id(
             conn.execute(
-                """INSERT INTO columns(table_id,position,name,type,settings,builtin,draft,hidden)
-            SELECT ?,position,name,type,settings,builtin,draft OR type='find_people',hidden
+                """INSERT INTO columns(
+                table_id,position,name,type,settings,builtin,draft,hidden,address_field
+            )
+            SELECT ?,position,name,type,settings,builtin,draft OR type='find_people',hidden,
+                   address_field
             FROM columns WHERE id=?""",
                 (target, col["id"]),
             )
@@ -3445,7 +3458,9 @@ def actor() -> str:
     return "owner"
 
 
-def reviewed_person(conn: DB, row_id: int, error: str, *, already: str = "") -> sqlite3.Row:
+def reviewed_person(
+    conn: DB, row_id: int, error: str, *, already: str = "", deletion: Deletion | None = None
+) -> sqlite3.Row:
     row: sqlite3.Row | None = conn.execute(
         """SELECT r.*,t.kind FROM lead_rows r JOIN lead_tables t ON t.id=r.table_id
            WHERE r.id=?""",
@@ -3459,7 +3474,10 @@ def reviewed_person(conn: DB, row_id: int, error: str, *, already: str = "") -> 
         parent = table(conn, row["table_id"])
         cells = page_cells(conn, [row_id])[row_id]
         person = people_status(conn, [row_id])[row_id]
-        if trick.payload("revision") != row_revision(parent, row_id, cells, person):
+        revision = row_revision(parent, row_id, cells, person)
+        if deletion:
+            revision = deletion.revision(revision)
+        if trick.payload("revision") != revision:
             raise Fail("This person changed. Review the row and try again.")
     return row
 
@@ -3684,20 +3702,16 @@ def do_not_contact_removed() -> Result:
     return None
 
 
-def forget_people(conn: DB, ids: list[int]) -> int:
+def forget_people(conn: DB, ids: list[int], work: list[tuple[int, str]] | None = None) -> int:
     selected = json.dumps(ids)
     # Send no further work, even when a stopped queue is resumed. A late receipt can
     # still settle against its work id without recovering any personal information.
+    if work is None:
+        work = pending_for_deletion(conn, ids)
     affected = conn.execute(
         """UPDATE work SET state='skipped',data='{}',result='deleted',claimed_at=NULL
-           WHERE state IN ('pending','claimed') AND (
-             row_id IN (SELECT value FROM json_each(?)) OR (
-               run_id IN (SELECT id FROM runs WHERE kind='find_people')
-               AND row_id IN (SELECT company_row_id FROM lead_rows
-                            WHERE id IN (SELECT value FROM json_each(?)))
-             )
-           ) RETURNING run_id""",
-        (selected, selected),
+           WHERE id IN (SELECT value FROM json_each(?)) RETURNING run_id""",
+        (json.dumps([i for i, _ in work]),),
     ).fetchall()
     removed = conn.execute(
         "DELETE FROM lead_rows WHERE id IN (SELECT value FROM json_each(?))", (selected,)
@@ -3711,16 +3725,18 @@ def forget_people(conn: DB, ids: list[int]) -> int:
 def person_deleted() -> Result:
     row_id = trick.payload("row_id", int)
     with work_db(query=False) as conn:
+        scope = deletion_scope(conn, row_id)
         reviewed_person(
-            conn, row_id, "Only people can be deleted this way. Remove a company with Remove rows."
+            conn,
+            row_id,
+            "Only people can be deleted this way. Remove a company with Remove rows.",
+            deletion=scope,
         )
-        ids = matching_people(conn, row_id)
-        emails = addresses(conn, ids)
-        removed = forget_people(conn, ids)
-        if emails:
-            remember_deletion(conn, trick.data_dir, emails, actor(), now())
+        removed = forget_people(conn, scope.rows, scope.work)
+        if scope.blocked:
+            remember_deletion(conn, trick.data_dir, scope, actor(), now())
             reset_blocked(conn, ContactList(conn, trick.data_dir))
-        return {"removed": removed, "blocked": bool(emails)}
+        return {"removed": removed, "blocked": scope.blocked}
 
 
 ONLY_PEOPLE = "Only people can be approved."

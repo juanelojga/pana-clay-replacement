@@ -7,12 +7,14 @@
 1. Open a people table and filter by Pending and email status. Open a row to compare the work address with the company, evidence and date. Previous and Next follow the filtered order. Reject works without an address. Undo returns a decision to Pending.
 2. Approve Verified rows individually or select up to 500 across pages and review **Approve Verified**. A Risky or Probable address needs an individual warning. Use **Decision history** to check who acted and when.
 3. From Tables open **Do not contact**. Add addresses or domains one per line by text or file. Review the counts and correct invalid entries. A domain covers subdomains. Removing a restriction never restores an approval.
-4. Use **Remove row** for this table only. **Delete person** removes copies with the same address across tables and blocks known addresses, including candidates, from future imports. With no known address, reimport is possible. Removing the corresponding Deleted person entry lifts that protection.
+4. Use **Remove row** for this table only. **Delete person** shows how many rows match across tables. It also explains when pending Find people work for a company must stop to prevent a late answer from recreating the person. Known addresses, including candidates, are blocked from future imports. With no known address, reimport is possible. Removing the corresponding Deleted person entry lifts that protection.
 5. Choose **Export** and a scope. A full export includes hidden saved columns. Approved people includes only approved rows. Neither includes Do not contact matches. The result counts exclusions for Do not contact separately from the scope. Use the completed download or share the prepared file on a capable device. No message is sent.
+
+**Matching copies.** Work email takes priority. When it is empty, Leads uses the earliest matching address column by creation order. A column mapped as Email can have a custom or localized label. Common third-party labels such as Manager email are excluded. Recognized personal email headings also work when imported as text. Renaming or moving a column keeps the original interpretation. Check the proposed number of rows before confirming deletion. With an ambiguous label, map unrelated addresses as ordinary text and avoid naming those columns Email.
 
 **Access decision.** The owner and guests explicitly listed in `full_access.json` may read and remove restrictions. This resolves the owner-only wording in #111 and #113 per Juan's decision and [PRD §2](prd.md#2-who-uses-it). The handler checks the caller. There are no new table roles in this step.
 
-**Human approval.** [Pana's instructions](../../com.juanelojga.leads/SKILL.md) require refusal and a link for both approval requests. A handler cannot distinguish chat from a tap. Actor, time, history and Undo make the decision traceable. Single-row controls re-read the target before sending. The four single-person events require an additional `revision` string from the reviewed row. The server checks it inside the write transaction so an intervening edit cannot switch the target. The bulk screen sends each reviewed revision. Approval also rechecks eligibility.
+**Human approval.** [Pana's instructions](../../com.juanelojga.leads/SKILL.md) require refusal and a link for both approval requests. A handler cannot distinguish chat from a tap. Actor, time, history and Undo make the decision traceable. Single-row controls re-read the target before sending. The four single-person events require an additional `revision` string from the reviewed row. The server checks it inside the write transaction so an intervening edit cannot switch the target. Delete person uses `get_row`’s `deletion.revision` because the confirmation covers other tables and unfinished work. The bulk screen sends each reviewed revision. Approval also rechecks eligibility.
 
 ## Issue coverage
 
@@ -43,7 +45,9 @@ On 29 December 2026, with permission, a fresh staging Pana conversation answered
 | Desktop | Staging Pana reported no sandbox or header restriction on the same-frame Blob download, and a shipped trick uses that pattern. Local Chromium, Firefox and WebKit each downloaded and parsed the two scopes and a separate approved file in a same-origin test iframe. | Verify opening the complete file inside the installed Pana frame. |
 | Phone | The staging frame allows `web-share`. A local browser stub verified that a tapped share action received the same prepared `text/csv` File with active user activation. Download remains available. No SDK file fallback was identified. | Open the actual share sheet and read the saved CSV on supported iOS and Android hosts, especially Android WebView. Check cancellation and the browser or computer fallback. |
 
-The [runner case](../../com.juanelojga.leads/tests/backend/test_handlers.py) used Python 3.12 and 500 company rows with long quoted, multiline and Unicode values. One local `scripts/run.sh` query returned **2,198,375 bytes in 0.106 seconds**, including process startup and excluding fixture preparation. Every field matched. A separate Chromium rehearsal received **2,199,130 bytes in 218 ms** for 500 people over the loopback preview bridge on retry. It used a 501-person file, forced a failure at offset 500, offered no partial file, then requested offsets 0 and 500 again. Python's strict CSV reader checked all 501 long rows.
+The [runner case](../../com.juanelojga.leads/tests/backend/test_handlers.py) used Python 3.12 and 500 company rows with long quoted, multiline and Unicode values. One local `scripts/run.sh` query returned **2,198,375 bytes in 0.106 seconds**, including process startup and excluding fixture preparation. Every field matched. A separate Chromium rehearsal received **2,199,130 bytes in 212 ms** for 500 people over the loopback preview bridge on retry. It used a 501-person file, forced a failure at offset 500, offered no partial file, then requested offsets 0 and 500 again. Python's strict CSV reader checked all 501 long rows.
+
+An additional handler check filled a temporary people table with 5,000 numbered rows and a Business email column. The full export returned ten pages in order. Blocking every fifth address excluded 1,000 rows, leaving eight full pages. Removing one restriction restored exactly one row for a total of 4,001. The selection probe separately approved 500 Verified rows in one 47,504-byte payload, checked all actor records, then cleared all 500 approvals with a single list change.
 
 ## Repeat the local checks
 
@@ -65,7 +69,7 @@ The upgrade check installed the backend from `4e3eedd` in a temporary data folde
 
 ## Preview evidence
 
-All records are synthetic. The [people and email rehearsal](people-emails.md) also passed with 142 axe-core scans. The approval rehearsal checked the built GUI against the real local handlers in 40 accessibility scans. The full suite passed 103 UI tests and 224 backend tests with the extended background-worker check. Chromium ran with reduced motion and axe-core 4.14.1.
+All records are synthetic. The [people and email rehearsal](people-emails.md) also passed with 142 axe-core scans. The approval rehearsal checked the built GUI against the real local handlers in 40 accessibility scans. The full suite passed 104 UI tests and 228 backend tests with the extended background-worker check. Chromium ran with reduced motion and axe-core 4.14.1.
 
 | Width | Row | Do not contact | Queue |
 | --- | --- | --- | --- |
@@ -95,11 +99,11 @@ All records are synthetic. The [people and email rehearsal](people-emails.md) al
 - **NAV-2** · In `ui/src/screens/Contacts.svelte`, an entry removed and re-added during confirmation could send focus to the heading. A failed removal returns to the same entry when present or to Search entries when it has disappeared.
 - **ACTION-1, FORM-2** · In `PersonReview.svelte` and `BulkApproval.svelte`, editing an address and going Back could allow approval of the saved address while an unsaved change was pending. Save or cancel the edit first. Tests cover the row and the selection.
 
-**PERF-2 trade-off.** The SDK puts query parameters in GET URLs. The screen reads authorized pages of 100 entries and matches the search locally so an address or private reason never enters a URL. A rare term can require a scan of the list. It stops at the first match beyond the visible page, on exhaustion or when another request supersedes it. No search term or result is cached on disk.
+**PERF-2 trade-off.** The SDK puts query parameters in GET URLs. The screen reads authorized pages of 100 entries and matches the search locally so an address or private reason never enters a URL. A rare term can require a scan of the list. It stops at the first match beyond the visible page, on exhaustion or when another request supersedes it. The screen holds search terms and results in memory.
 
 ## Standards
 
-The first review of `9c08b0d` against `4e3eedd` found seven MUST violations. All seven were reproduced or confirmed in the implementation and corrected. **UI verdict pending for installed phone use** until the keyboard and composer check in [Development](approval-pilots.md). The local preview models that space.
+**UI verdict — Pending.** The local preview models the space above the composer. The keyboard and composer check on an installed phone is still due on [Development](approval-pilots.md). The first review of `9c08b0d` against `4e3eedd` found seven MUST violations. All seven were reproduced or confirmed in the implementation and corrected.
 
 | Rule | Reproduction, impact and correction |
 | --- | --- |
@@ -113,6 +117,12 @@ The first review of `9c08b0d` against `4e3eedd` found seven MUST violations. All
 
 The review also flagged possible duplicated selection parsing. Removal and bulk approval now share `row_selection`.
 
+The follow-up review of `a803d5f` confirmed these corrections and found three additional MUST violations.
+
+- **ACTION-1** · Adding a duplicate, changing an identity field or adding a candidate while Delete was open could expand the scope. The confirmation now covers the exact matching row IDs, fields, addresses, discarded candidate matches and job IDs. The browser adds a second copy during confirmation, verifies the first attempt is refused and confirms the new two-row count.
+- **TASK-1, ACTION-1** · `lib/remove.ts` now warns when deleting a person also stops pending Find people work for the affected companies, including other roles and any charges for calls already made. Cancel preserves the run.
+- **LAYOUT-1** · A direct style change could suppress an error indicator. The focus fix now sets the supported `--pana-focus-ring-soft` token and leaves component error styling intact. The contrast check reads the resulting keyboard halo in both themes.
+
 ## Spec
 
 | First review finding | Resolution and regression case |
@@ -125,4 +135,10 @@ The review also flagged possible duplicated selection parsing. Removal and bulk 
 | #118 · “Require a fresh review if the reviewed selection changes.” | Swapping eligible companies while retaining the count and price could start unreviewed work. A screened start now requires the preview revision. |
 | #99 · “Confirm the saved source opens and supports the role.” | Directory results previously passed on URL syntax alone. Source review now precedes saving, with controlled alternatives, misses, replay and interruption covered. |
 
-The first review found seven Standards violations, one unverified check and one possible duplication. The highest impact was a changed address during a decision. The seven Spec findings included deletion of unrelated people and export of blocked addresses.
+The follow-up review confirmed the first seven cases and found three more under #114.
+
+- **“Preserve unrelated people.”** Renaming Manager email to Email during a confirmation could delete another person. The address field retains its original role. A changed scope invalidates the confirmation.
+- **“Remove the person from every table.”** An explicitly mapped address with a Spanish or custom heading could stay in a copied table. Tests now cover those mappings, duplicate deletion and blocked reimport.
+- **“Add a hash entry for each of their addresses, candidates included.”** A previously discarded candidate could lose protection after the original restriction was removed. Deletion promotes the private match and retires any plain email entry. A stale entry ID cannot remove the new restriction.
+
+Across the two reviews, Standards found ten MUST violations, one possible duplication and one outstanding installed-phone check. The highest impact was a change in deletion scope after confirmation. Spec found ten issues, including deletion of unrelated people and export of blocked addresses.

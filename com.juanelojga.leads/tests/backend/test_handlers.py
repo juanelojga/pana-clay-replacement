@@ -701,7 +701,7 @@ class Handlers(unittest.TestCase):
             "EVENT",
             "person_deleted",
             row_id=1,
-            revision=self.run_handler("QUERY", "get_row", id=1)["row"]["revision"],
+            revision=self.run_handler("QUERY", "get_row", id=1)["row"]["deletion"]["revision"],
         )
         self.assertEqual(result, {"ok": True, "removed": 1, "blocked": True})
         key = self.data / "deletions.key"
