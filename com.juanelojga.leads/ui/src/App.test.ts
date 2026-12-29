@@ -1893,6 +1893,7 @@ it('restores the filtered people selection and focus on Back from its linked com
 }, 12000);
 
 it('shows paid companies from treg that could not be saved', async () => {
+  const note = '2 companies from treg were not saved: 2 with only a profile link.';
   const api = await addScore();
   await click('Review run');
   await click('Run 5 rows');
@@ -1900,13 +1901,15 @@ it('shows paid companies from treg that could not be saved', async () => {
   const [run] = (await api.listRuns({ table_id: 1 })).items;
   vi.spyOn(api, 'listRuns').mockResolvedValue({
     ok: true,
-    items: [{ ...run, state: 'finished', left: 0, max_cost: 0.02, real_cost: 0.014, unsaved: 2 }],
+    items: [
+      { ...run, state: 'finished', left: 0, max_cost: 0.02, real_cost: 0.007, unsaved_note: note },
+    ],
   });
   document.dispatchEvent(new Event('visibilitychange'));
   const notes = await screen.findAllByText(
-    /2 companies from treg were not saved/,
+    `${note} The lookup may still have cost money.`,
     {},
     { timeout: 4000 },
   );
-  expect(notes[0].textContent).toContain('no readable name or website');
+  expect(notes.length).toBeTruthy();
 }, 14000);

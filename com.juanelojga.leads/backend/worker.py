@@ -226,10 +226,12 @@ def people_found(conn: DB, item: sqlite3.Row, receipt: treg.Receipt) -> None:
 PROFILE_SITES = ("linkedin.com", "crunchbase.com", "facebook.com", "instagram.com", "x.com")
 
 
-def company_fields(row: object) -> Record:
-    """treg passes company rows through in each provider's own shape."""
+def company_fields(row: object) -> tuple[Record, str]:
+    """treg passes company rows through in each provider's own shape.
+
+    Returns the company and, when it cannot be saved, a key of app.REFUSALS."""
     if not isinstance(row, dict):
-        return {}
+        return {}, "no_name"
     # leadocean nests the company. exa puts its name in an entity, with the page title beside it.
     nested = row.get("company_data")
     if isinstance(nested, dict):
@@ -243,38 +245,51 @@ def company_fields(row: object) -> Record:
         or (string_field(properties, "name") if isinstance(properties, dict) else "")
         or string_field(row, "title")
     )
+    if not name or len(name) > app.MAX_NAME_LENGTH:
+        return {}, "no_name"
     source = string_field(row, "website") or string_field(row, "url")
     domain = string_field(row, "domain") or string_field(row, "company_domain")
     if not domain and app.is_url(source):
         url = urlsplit(source)
-        host = (url.hostname or "").removesuffix(".")
-        profile = any(host == site or host.endswith("." + site) for site in PROFILE_SITES)
-        if not profile or url.path in {"", "/"}:
-            domain = host
-    if not app.is_url(source):
+        domain = (url.hostname or "").removesuffix(".")
+        profile = any(domain == site or domain.endswith("." + site) for site in PROFILE_SITES)
+        if profile and url.path not in {"", "/"}:
+            return {}, "profile_link"
+    try:
+        app.normalize_domain(domain)
+    except Fail:
+        return {}, "no_website"
+    if not app.is_url(source) or len(source) > MAX_VALUE:
         source = "https://" + domain
-    return {"name": name, "source": source, "domain": domain}
+    return {"name": name, "source": source, "domain": domain}, ""
 
 
 def company_found(conn: DB, item: sqlite3.Row, receipt: treg.Receipt) -> sqlite3.Row:
     run = app.get_run(conn, item["run_id"])
     data = json.loads(item["data"])
     rows = receipt.output.get("companies")
-    companies = [company_fields(row) for row in (rows[:1] if isinstance(rows, list) else [])]
+    found = [company_fields(row) for row in rows] if isinstance(rows, list) else []
+    refused = Counter(reason for _, reason in found if reason)
     cursor = string_field(receipt.output, "next_cursor")
     data["remaining"] -= 1
     cursors = data.setdefault("cursors", [])
     done = not cursor or cursor in cursors or not data["remaining"]
     cursors.append(cursor)
     reply = app.save_companies(
-        conn, run, companies, done, provider=receipt.provider, cost=receipt.cost
+        conn,
+        run,
+        [company for company, reason in found if not reason],
+        done,
+        provider=receipt.provider,
+        cost=receipt.cost,
     )
-    if reply["rejected"]:
-        # The answer is paid for, so an unreadable company must not look like a miss.
+    refused["duplicate"] += reply["duplicates"]
+    # The answer is paid for, so an unusable company must not look like a miss. Keep only counts.
+    for reason, count in refused.items():
         conn.execute(
-            """UPDATE runs SET request=json_set(request,'$.unsaved',
-            coalesce(json_extract(request,'$.unsaved'),0)+?) WHERE id=?""",
-            (len(reply["rejected"]), run["id"]),
+            """UPDATE runs SET request=json_set(request,'$.refused.'||?,
+            coalesce(json_extract(request,'$.refused.'||?),0)+?) WHERE id=? AND ?>0""",
+            (reason, reason, count, run["id"], count),
         )
     data["lookup"]["cursor"] = cursor
     conn.execute(
@@ -286,16 +301,11 @@ def company_found(conn: DB, item: sqlite3.Row, receipt: treg.Receipt) -> sqlite3
 
 def summary(conn: DB, run: sqlite3.Row) -> str:
     if run["kind"] == "company_search":
-        unsaved = json.loads(run["request"]).get("unsaved", 0)
-        dropped = (
-            f"{unsaved} from treg {'was' if unsaved == 1 else 'were'} not saved: "
-            "no readable name or website. "
-            if unsaved
-            else ""
-        )
+        note = app.unsaved_note(run)
+        note += " " if note else ""
         return (
             f"Pana Leads finished a company search. Found {run['done']} of {run['total']} "
-            f"companies. {dropped}It cost {spending.money(run['real_cost'])}."
+            f"companies. {note}It cost {spending.money(run['real_cost'])}."
         )
     counts = Counter(
         r[0]
