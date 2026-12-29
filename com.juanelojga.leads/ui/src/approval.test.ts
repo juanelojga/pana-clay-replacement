@@ -102,6 +102,8 @@ it('preserves a Do not contact draft, filters entries and focuses Cancel on remo
   await click('Add entries to list');
   await screen.findByText(/1 added · 1 already listed · 1 invalid/);
   expect(add).toHaveBeenCalledTimes(1);
+  history.back();
+  await click('Do not contact');
   await click('Correct invalid entries');
   expect((screen.getByLabelText('Emails or domains') as HTMLTextAreaElement).value).toBe('bad');
   expect((screen.getByLabelText('Reason (optional)') as HTMLInputElement).value).toBe('Requested');
@@ -121,6 +123,23 @@ it('preserves a Do not contact draft, filters entries and focuses Cancel on remo
   await screen.findByText('No entries yet');
   expect(remove).toHaveBeenCalledTimes(1);
 }, 12000);
+
+it('recovers the preceding page if chat removes the only remaining entry', async () => {
+  const api = setup();
+  await api.doNotContactAdded({
+    entries: JSON.stringify(Array.from({ length: 101 }, (_, i) => 'site' + i + '.example')),
+    reason: '',
+  });
+  render(App, { api });
+  await click('Do not contact');
+  await click('Next');
+  await screen.findByText('site0.example');
+  await api.doNotContactRemoved({ id: 1 });
+  document.dispatchEvent(new Event('visibilitychange'));
+  await screen.findByText('site100.example');
+  expect(screen.queryByText('No entries yet')).toBeNull();
+  expect(screen.queryByText('Page 2')).toBeNull();
+}, 10000);
 
 it('refreshes after a network error on add and keeps the text and reason for review', async () => {
   const api = setup();
@@ -266,7 +285,9 @@ async function verifiedPeople() {
   await api.runStarted({
     column_id,
     scope: 'all',
-    row_ids: '[]',
+    row_ids: (
+      await api.runPreview({ column_id: column_id, scope: 'all', row_ids: '[]', redo: false })
+    ).reviewed_rows,
     redo: false,
     expected_rows: 4,
     expected_cost: 0.06,
@@ -332,7 +353,11 @@ it('requires a named Probable warning and checks the row again before accepting 
   await click('Approve');
   await click('Approve anyway');
   await screen.findByRole('button', { name: 'Undo' }, { timeout: 3000 });
-  expect(approve).toHaveBeenCalledWith({ row_id: 2, accept_risk: true });
+  expect(approve).toHaveBeenCalledWith({
+    row_id: 2,
+    revision: expect.any(String),
+    accept_risk: true,
+  });
   await api.doNotContactAdded({ entries: '["atlas.example"]', reason: '' });
   document.dispatchEvent(new Event('visibilitychange'));
   await screen.findByText('Do not contact', {}, { timeout: 3000 });
@@ -348,7 +373,11 @@ it('approves Verified once without a warning and explains Risky', async () => {
   const action = await screen.findByRole('button', { name: 'Approve' }, { timeout: 3000 });
   await Promise.all([fireEvent.click(action), fireEvent.click(action)]);
   await screen.findByRole('button', { name: 'Undo' }, { timeout: 3000 });
-  expect(approve).toHaveBeenCalledExactlyOnceWith({ row_id: 2, accept_risk: false });
+  expect(approve).toHaveBeenCalledExactlyOnceWith({
+    row_id: 2,
+    revision: expect.any(String),
+    accept_risk: false,
+  });
   expect(screen.getByRole('status').textContent).toMatch(/Approved Sam Sample/);
   await click('Next row');
   await screen.findByRole('heading', { name: 'Jo Sample 1' });
@@ -358,7 +387,11 @@ it('approves Verified once without a warning and explains Risky', async () => {
   expect(dialog.getByText(/server accepts any address/)).toBeTruthy();
   await click('Approve anyway');
   await screen.findByRole('button', { name: 'Undo' }, { timeout: 3000 });
-  expect(approve).toHaveBeenLastCalledWith({ row_id: 3, accept_risk: true });
+  expect(approve).toHaveBeenLastCalledWith({
+    row_id: 3,
+    revision: expect.any(String),
+    accept_risk: true,
+  });
 }, 15000);
 
 it('keeps an unsaved email edit from being approved in bulk after Back', async () => {

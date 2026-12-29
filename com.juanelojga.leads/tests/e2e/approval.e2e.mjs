@@ -90,16 +90,16 @@ await preview(
           : { status: 404, body: 'Unavailable' },
       ),
     );
-    async function evidence(paths) {
-      for (const path of paths) {
-        const response = await page.goto(origin + path);
+    async function evidence(urls, company = 'Example Clinic', suggestions = people) {
+      for (const url of urls) {
+        const response = await page.goto(url);
         if (!response.ok()) continue;
         const body = await page.locator('body').innerText();
         if (
-          body.includes('Example Clinic') &&
-          people.every((p) => body.includes(p.name + ' ' + p.role))
+          body.includes(company) &&
+          suggestions.every((p) => body.includes(p.name + ' ' + p.role))
         ) {
-          return { people: people.map((p) => ({ ...p, source: response.url() })) };
+          return { people: suggestions.map((p) => ({ ...p, source: response.url() })) };
         }
       }
       return { not_found: true };
@@ -140,12 +140,16 @@ await preview(
         answers: JSON.stringify(items.map(({ work_id }, i) => ({ work_id, ...answers[i] }))),
       });
       assert.deepEqual(result.rejected, []);
+      return run_id;
     }
     const find = await column(companies, 'Directors', 'find_people', {
       titles: ['Director'],
       max_people: 5,
     });
-    await run(find, [await evidence(['dead', 'team']), await evidence(['dead'])]);
+    await run(find, [
+      await evidence([origin + 'dead', origin + 'team']),
+      await evidence([origin + 'dead']),
+    ]);
     const team = (await query('get_table', { id: companies })).table.people_table_id;
     const [ari, bea, cam, dev, eli] = (await query('list_rows', { table_id: team })).items.map(
       (r) => r.id,
@@ -204,6 +208,8 @@ await preview(
     await button('Add to list').click();
     await button('Add entries to list').click();
     await text(/2 added · 1 already listed · 1 invalid/);
+    await page.goBack();
+    await button('Do not contact').click();
     await button('Correct invalid entries').click();
     await focusIs(label('Emails or domains'));
     assert.equal(await label('Emails or domains').inputValue(), 'bad');
@@ -339,7 +345,10 @@ await preview(
     console.log('Queue traversal, Back and mixed selection passed.');
 
     async function choose(scope) {
+      // Approval posts the result before its table refresh enables other actions.
+      await page.locator('#export:enabled').waitFor();
       await button('Export').focus();
+      await focusIs(button('Export'));
       await press('Enter');
       await menu(scope).click();
     }
@@ -422,6 +431,50 @@ await preview(
     );
     console.log('Read an intact approved CSV from a local iframe.');
 
+    // A local composer and a shrinking viewport model the space left by a
+    // virtual keyboard. Actual installed devices are still a separate check.
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.evaluate(() => {
+      document.body.style.cssText =
+        'margin:0;display:grid;grid-template-rows:minmax(0,1fr) 72px;height:100vh';
+      const frame = document.querySelector('iframe');
+      frame.style.cssText = 'border:0;width:100%;height:100%';
+      frame.src = './?theme=dark';
+      document.body.append(document.createElement('footer'));
+    });
+    const inside = (name) => frame.getByRole('button', { name, exact: true });
+    await inside('Do not contact').click();
+    await inside('Add entries').click();
+    const lines = frame.getByLabel('Emails or domains');
+    const reason = frame.getByLabel('Reason (optional)', { exact: true });
+    await lines.fill('private.example');
+    await reason.fill('Keep this draft');
+    await page.setViewportSize({ width: 320, height: 372 });
+    await focusIs(reason);
+    const aboveComposer = async (control) => {
+      await control.focus();
+      await control.scrollIntoViewIfNeeded();
+      const rect = await control.boundingBox();
+      const composer = await page.locator('footer').boundingBox();
+      assert.ok(
+        rect.y >= 0 &&
+          rect.y + rect.height <= composer.y &&
+          rect.x >= 0 &&
+          rect.x + rect.width <= 320,
+      );
+    };
+    await aboveComposer(inside('Add to list'));
+    await press('Enter');
+    const frameDialog = frame.getByRole('alertdialog');
+    await focusIs(frameDialog.getByRole('button', { name: 'Cancel' }));
+    await press('Escape');
+    await frameDialog.waitFor({ state: 'detached' });
+    assert.equal(await lines.inputValue(), 'private.example');
+    assert.equal(await reason.inputValue(), 'Keep this draft');
+    await inside('Cancel').click();
+    await aboveComposer(inside('Remove other@site.example'));
+    console.log('Draft, confirmation and last action stayed reachable above a simulated composer.');
+
     for (const [width, height] of [
       [320, 710],
       [375, 812],
@@ -440,6 +493,35 @@ await preview(
         await heading('Clinics people');
         await button('Open Bea Example').waitFor();
         await audit('people-' + layout);
+        await press('Tab');
+        await button('Export').focus();
+        await focusIs(button('Export'));
+        const ring = await button('Export').evaluate((el) => {
+          const style = getComputedStyle(el);
+          return {
+            color: style.outlineColor,
+            background: getComputedStyle(document.documentElement).backgroundColor,
+            width: parseFloat(style.outlineWidth),
+            kind: style.outlineStyle,
+          };
+        });
+        assert.equal(ring.kind, 'solid');
+        assert.ok(
+          ring.width >= 2 && ring.color !== 'rgba(0, 0, 0, 0)',
+          'Visible keyboard ring in ' + layout,
+        );
+        const luminance = (rgb) => {
+          const [r, g, b] = rgb
+            .match(/\d+/g)
+            .map((value) => Number(value) / 255)
+            .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const a = luminance(ring.color),
+          b = luminance(ring.background);
+        const contrast = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        assert.ok(contrast >= 3, 'Keyboard focus contrast in ' + layout);
+        console.log('Export keyboard contrast', layout, contrast.toFixed(2));
         await goto({}, theme);
         await text(/2 approved/);
         await audit('tables-' + layout, width === 375);
@@ -522,8 +604,10 @@ await preview(
     const shared = await page.evaluate(() => window.shares[0]);
     assert.ok(shared.active && shared.same && shared.type === 'text/csv');
     assert.ok(shared.text.includes('Bea Example') && !shared.text.includes('Ari Example'));
+    await link.focus();
     await refresh();
     await link.waitFor({ state: 'detached' });
+    await focusIs(button('Export'));
     console.log('Share API emulation received the prepared File on an active tap.');
 
     await button('Open Cam Example').click();
@@ -614,6 +698,12 @@ await preview(
     await button('Try again').waitFor({ state: 'hidden' });
     const waiting = Promise.withResolvers();
     let requested = false;
+    const terms = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith('/queries/list_do_not_contact'))
+        terms.push(url.searchParams.get('search'));
+    });
     await page.route(
       resource,
       async (route) => {
@@ -630,6 +720,10 @@ await preview(
     await button('Remove valid@company.example').waitFor({ state: 'detached' });
     await button('Remove other@site.example').waitFor();
     await focusIs(label('Search entries'));
+    assert.ok(
+      terms.length >= 2 && terms.every((term) => term === ''),
+      'Private search terms in URLs',
+    );
     await page.goBack();
     await button('Do not contact').click();
     await heading('Do not contact');
@@ -731,6 +825,25 @@ await preview(
     );
     assert.deepEqual(offsets, ['0', '500', '0', '500']);
     assert.equal(downloadCount, 1);
+    const all = label('Select all rows on this page');
+    for (let i = 0; i < 500; i += 100) {
+      await label('Select Person ' + i).waitFor();
+      await all.check();
+      await text(i + 100 + ' selected across pages');
+      await button('Next page').click();
+    }
+    const lastPerson = label('Select Person 500');
+    await lastPerson.waitFor();
+    for (const control of [lastPerson, all]) {
+      await control.click();
+      await text('Select up to 500 people at a time.');
+      await text('500 selected across pages');
+      assert.equal(await lastPerson.isChecked(), false);
+      assert.equal(await all.isChecked(), false);
+      assert.equal(await page.locator('tbody tr').first().getAttribute('aria-selected'), 'false');
+    }
+    await button('Clear selection').click();
+    console.log('Row and page checkboxes stayed in sync at the 500-person limit.');
     await event('table_removed', { id: large });
     assert.ok(notifications.every((n) => !JSON.stringify(n).includes('@')));
     console.log(
@@ -740,6 +853,69 @@ await preview(
     await event('table_removed', { id: companies });
     for (const { id } of await restricted()) await event('do_not_contact_removed', { id });
     assert.equal((await restricted()).length, 0);
+    // Exercise the same evidence check after the simulator returns a directory
+    // suggestion. Neither the worker nor the backend opens third-party pages.
+    const directory = (await event('table_created', { kind: 'companies', name: 'Source checks' }))
+      .id;
+    const [name, domain] = (await query('get_table', { id: directory })).columns;
+    for (const [title, host] of [
+      ['Clinic One', 'one.example'],
+      ['Clinic Two', 'two.example'],
+    ]) {
+      await event('row_added', {
+        table_id: directory,
+        values: JSON.stringify({ [name.id]: title, [domain.id]: host }),
+      });
+    }
+    const sourceColumn = await column(directory, 'Directors', 'find_people', {
+      titles: ['Director'],
+      max_people: 1,
+      try_treg: true,
+    });
+    const run_id = await run(sourceColumn, [{ not_found: true }, { not_found: true }]);
+    const history = async () => (await query('list_runs', { table_id: directory })).items[0];
+    await until(async () => (await history()).lookups === 2, 'directory suggestions');
+    const found = (await query('get_table', { id: directory })).table.people_table_id;
+    assert.equal((await query('list_rows', { table_id: found })).total, 0);
+    const dead = 'https://example.org/team';
+    const alternative = origin + 'directory';
+    await page.route(dead, (route) => route.fulfill({ status: 404, body: 'Unavailable' }));
+    await page.route(alternative, (route) =>
+      route.fulfill({ contentType: 'text/plain', body: 'Clinic One\nSam Example Director' }),
+    );
+    const reviews = (await event('work_claimed', { run_id, limit: 10 })).items;
+    assert.equal(reviews.length, 2);
+    const answers = [];
+    for (const item of reviews) {
+      const [person] = item.review_people;
+      assert.equal(person.source, dead);
+      const pages = item.domain === 'one.example' ? [dead, alternative] : [dead];
+      answers.push({
+        work_id: item.work_id,
+        ...(await evidence(pages, item.name, item.review_people)),
+      });
+    }
+    const checked = await event('answers_saved', { run_id, answers: JSON.stringify(answers) });
+    assert.ok(checked.finished && !checked.rejected.length);
+    assert.equal((await history()).lookups, 2);
+    assert.equal((await history()).real_cost, 0.006);
+    const saved = (await query('list_rows', { table_id: found })).items;
+    assert.equal(saved.length, 1);
+    const working = (await row(saved[0].id)).cells[0].source;
+    assert.equal(working, alternative);
+    assert.ok((await page.goto(working)).ok());
+    assert.match(await page.locator('body').innerText(), /Clinic One\nSam Example Director/);
+    const absent = reviews.find((item) => item.domain === 'two.example');
+    assert.equal(
+      (await row(absent.row_id)).cells.find((c) => c.column_id === sourceColumn).state,
+      'not_found',
+    );
+    assert.ok(notifications.every((n) => !JSON.stringify(n).includes('Sam Example')));
+    await event('table_removed', { id: found });
+    await event('table_removed', { id: directory });
+    console.log(
+      'Directory suggestions required source review. Working replacement and Not found passed.',
+    );
     await event('treg_disconnected');
     console.log(audits + ' accessibility scans.');
     assert.deepEqual([...failures], []);

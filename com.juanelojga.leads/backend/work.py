@@ -29,10 +29,11 @@ def review_revision(conn: sqlite3.Connection, rows: list[int], request: object) 
 def expire_claims(conn: sqlite3.Connection, run_id: int, claimed: str, stamp: str) -> list[int]:
     expired = conn.execute(
         """UPDATE work SET attempts=attempts+1, claimed_at=NULL,
+            data=CASE WHEN attempts+1>=? THEN '{}' ELSE data END,
             state=CASE WHEN attempts+1>=? THEN 'failed' ELSE 'pending' END
             WHERE run_id=? AND state='claimed' AND row_id IS NOT NULL AND claimed_at=?
             RETURNING row_id,column_id,state""",
-        (MAX_ATTEMPTS, run_id, claimed),
+        (MAX_ATTEMPTS, MAX_ATTEMPTS, run_id, claimed),
     ).fetchall()
     conn.executemany(
         """INSERT OR REPLACE INTO cells(row_id,column_id,value,state,date)
@@ -46,7 +47,8 @@ def claim_rows(
     conn: sqlite3.Connection, run_id: int, limit: int, stamp: str
 ) -> list[dict[str, Any]]:
     rows = conn.execute(
-        """SELECT id AS work_id,row_id FROM work WHERE run_id=? AND state='pending'
+        """SELECT id AS work_id,row_id,json_extract(data,'$.review_people') AS suggestions
+            FROM work WHERE run_id=? AND state='pending'
             AND row_id IS NOT NULL AND step='pana' ORDER BY id LIMIT ?""",
         (run_id, limit),
     ).fetchall()
@@ -61,7 +63,10 @@ def claim_rows(
             WHERE v.row_id=? AND v.value<>'' ORDER BY c.position""",
             (row["row_id"],),
         )
-        items.append({**row, "values": dict(values)})
+        item = {"work_id": row["work_id"], "row_id": row["row_id"], "values": dict(values)}
+        if row["suggestions"]:
+            item["review_people"] = json.loads(row["suggestions"])
+        items.append(item)
     return items
 
 
@@ -70,7 +75,8 @@ def claimed_cell(
 ) -> sqlite3.Row | None:
     """A previous save wins even when its acknowledgement got lost."""
     item: sqlite3.Row | None = conn.execute(
-        """SELECT w.id,w.row_id,w.column_id,w.state,w.result,w.step,w.claimed_at,c.by_hand
+        """SELECT w.id,w.row_id,w.column_id,w.state,w.result,w.step,w.claimed_at,c.by_hand,
+               json_extract(w.data,'$.review_provider') AS review_provider
         FROM work w LEFT JOIN cells c ON c.row_id=w.row_id AND c.column_id=w.column_id
         WHERE w.run_id=? AND w.id=? AND w.column_id IS NOT NULL""",
         (run_id, work_id),
@@ -119,7 +125,7 @@ def requeue_claims(conn: sqlite3.Connection, run_id: int) -> None:
 def protect_manual_answer(conn: sqlite3.Connection, row_id: int, column_id: int) -> list[int]:
     """Keep the old work id for late replies but exclude this cell even before Resume."""
     skipped = conn.execute(
-        """UPDATE work SET state='skipped',claimed_at=NULL
+        """UPDATE work SET state='skipped',claimed_at=NULL,data='{}'
         WHERE row_id=? AND column_id=? AND state IN ('pending','claimed')
         AND run_id IN (SELECT id FROM runs WHERE state='stopped' AND column_id=?)
         RETURNING run_id""",

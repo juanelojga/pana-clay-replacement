@@ -60,7 +60,7 @@
       if (current.revision !== target.revision) {
         problem = 'This person changed. Review the row and try again.';
       } else {
-        const payload = { row_id: target.id };
+        const payload = { row_id: target.id, revision: target.revision };
         if (action === 'approve') {
           await store.api.personApproved({ ...payload, accept_risk: warning });
           resultFor = 'approved';

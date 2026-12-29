@@ -12,7 +12,7 @@
 
 **Access decision.** The owner and guests explicitly listed in `full_access.json` may read and remove restrictions. This resolves the owner-only wording in #111 and #113 per Juan's decision and [PRD §2](prd.md#2-who-uses-it). The handler checks the caller. There are no new table roles in this step.
 
-**Human approval.** [Pana's instructions](../../com.juanelojga.leads/SKILL.md) require refusal and a link for both approval requests. A handler cannot distinguish chat from a tap. Actor, time, history and Undo make the decision traceable. Single-row controls re-read the target and check its revision before sending. The server checks eligibility when approving. Bulk confirmation also sends the reviewed revisions for comparison inside the write transaction.
+**Human approval.** [Pana's instructions](../../com.juanelojga.leads/SKILL.md) require refusal and a link for both approval requests. A handler cannot distinguish chat from a tap. Actor, time, history and Undo make the decision traceable. Single-row controls re-read the target before sending. The four single-person events require an additional `revision` string from the reviewed row. The server checks it inside the write transaction so an intervening edit cannot switch the target. The bulk screen sends each reviewed revision. Approval also rechecks eligibility.
 
 ## Issue coverage
 
@@ -20,16 +20,16 @@
 | --- | --- |
 | #105–107 | One migration creates decisions and restrictions. Existing people start Pending. Companies have no approval. Row history is newest first. Filters, search, sorting, paging, navigation outside a changed filter, Back and approved counts are covered in handlers and the GUI. |
 | #108–110 | Reject, Undo and ordinary removal handle missing addresses, changed targets, repeated activation, failures and row-local history. A re-added row starts clean. |
-| #111–113 | Search uses 100-entry pages. Access tests cover unlisted and explicitly authorized guests. Paste and file checks include duplicate, invalid, overlapping and normalized entries. A 1,000-address request passed through the shell runner. The GUI accounts for JSON escaping and asks for a split above a conservative 120 KiB per field. |
-| #114–116 | Delete clears matching records, decisions and queued inputs. A per-install 32-byte key in `deletions.key` (mode 0600) protects normalized email matches. Keep that key together with its database when restoring an install. Missing or unsafe keys stop matching operations. Raw hashes never appear in list replies. Work email edits reset decisions. Deleted addresses are skipped before mapping or deduplication, including mixed reimports. |
-| #117–120 | Preview, start, claim, resume, save and simulated background dispatch recheck eligibility. Domain labels, candidate order, blocked-only answers, mixed deletion hits, late results and charge accounting have regression tests. Ordinary AI and fit scoring remain available. |
+| #111–113 | Search uses 100-entry pages and keeps addresses and reasons out of GET URLs. Access tests cover unlisted and explicitly authorized guests. Paste and file checks include duplicate, invalid, overlapping and normalized entries. A 1,000-address request passed through the shell runner. The GUI accounts for JSON escaping and asks for a split above a conservative 120 KiB per field. |
+| #114–116 | Delete clears matching records, decisions and queued inputs. A per-install 32-byte key in `deletions.key` (mode 0600) protects normalized email matches. Keep that key together with its database when restoring an install. Missing or unsafe keys stop matching operations. Raw hashes never appear in list replies. Discarded candidates retain only private comparison tokens until the last applicable restriction disappears, including restrictions added after discard. Work email edits reset decisions. Deleted addresses are skipped before mapping or deduplication, including mixed reimports. |
+| #117–120 | Preview, start, claim, resume, save and simulated background dispatch recheck eligibility. Find people and Work email starts require the reviewed rows returned by preview even when the counts and cost stay the same. Domain labels, candidate order, blocked-only answers, mixed deletion hits, late results and charge accounting have regression tests. Ordinary AI and fit scoring remain available. |
 | #121–122 | Both warnings, cancellation, stale decisions, manual edits, confirmation scope, five pages of reviewed people, 500 and 501 selections, and the four exclusion reasons have tests. The card and selection explain unavailable approval. |
 | #123–124 | Both export scopes, hidden columns, decision metadata, sheet-safe headers and values, repeated taps, equal-size changes, failed second pages, retry and the built preview are covered below. No export history or outreach handler was added. All seven new events use `notify: none`. |
 | #103, #104, #125–126 | Hosted checks remain open. The separate [checklist](approval-pilots.md) records what to do on Development and what blocks the live pilots. |
 
 ### Related issues
 
-- **#99** · A controlled 404 with an accessible supporting alternative produced a working source. A 404 with no alternative produced Not found. The test supplies the research response. The handler rejects profile-only evidence, and Pana must open and assess the source. Independent live research remains unverified.
+- **#99** · The local browser opened controlled pages for both direct research and simulated directory results. A 404 with supporting evidence elsewhere saved the working replacement. A dead end gave Not found. A provider suggestion now creates a fresh research item. Only after Pana opens and checks the page may it submit the person. The provider result alone creates no person, a miss buys no further lookup and a new restriction withdraws the review. Two simulated lookups cost $0.006 in total. The trick itself does not fetch external pages. The browser supplied Pana’s answers in this rehearsal. Live source judgment remains unverified.
 - **#100** · A simulated provider lookup returns candidates. A conflicting founding date keeps a candidate unconfirmed. Evidence for every criterion permits confirmation without repurchasing the lookup. Table evidence and progress separate confirmed matches from candidates. Pana evaluates the meaning and completeness of the evidence.
 - **#101** · One-company Find people with fallback recovers from a failed preview or preflight without losing the selection. No run or reservation is created until the successful start. Stale selections require fresh review. An uncertain start requires checking the run. The original intermittent Development failure has no confirmed root cause.
 
@@ -43,7 +43,7 @@ On 29 December 2026, with permission, a fresh staging Pana conversation answered
 | Desktop | Staging Pana reported no sandbox or header restriction on the same-frame Blob download, and a shipped trick uses that pattern. Local Chromium, Firefox and WebKit each downloaded and parsed the two scopes and a separate approved file in a same-origin test iframe. | Verify opening the complete file inside the installed Pana frame. |
 | Phone | The staging frame allows `web-share`. A local browser stub verified that a tapped share action received the same prepared `text/csv` File with active user activation. Download remains available. No SDK file fallback was identified. | Open the actual share sheet and read the saved CSV on supported iOS and Android hosts, especially Android WebView. Check cancellation and the browser or computer fallback. |
 
-The [runner case](../../com.juanelojga.leads/tests/backend/test_handlers.py) used Python 3.12 and 500 company rows with long quoted, multiline and Unicode values. One local `scripts/run.sh` query returned **2,198,375 bytes in 0.106 seconds**, including process startup and excluding fixture preparation. Every field matched. A separate Chromium rehearsal received **2,199,130 bytes in 200 ms** for 500 people over the loopback preview bridge on retry. It used a 501-person file, forced a failure at offset 500, offered no partial file, then requested offsets 0 and 500 again. Python's strict CSV reader checked all 501 long rows.
+The [runner case](../../com.juanelojga.leads/tests/backend/test_handlers.py) used Python 3.12 and 500 company rows with long quoted, multiline and Unicode values. One local `scripts/run.sh` query returned **2,198,375 bytes in 0.106 seconds**, including process startup and excluding fixture preparation. Every field matched. A separate Chromium rehearsal received **2,199,130 bytes in 218 ms** for 500 people over the loopback preview bridge on retry. It used a 501-person file, forced a failure at offset 500, offered no partial file, then requested offsets 0 and 500 again. Python's strict CSV reader checked all 501 long rows.
 
 ## Repeat the local checks
 
@@ -65,7 +65,7 @@ The upgrade check installed the backend from `4e3eedd` in a temporary data folde
 
 ## Preview evidence
 
-All records are synthetic. The [people and email rehearsal](people-emails.md) also passed with 142 axe-core scans. The approval rehearsal checked the built GUI against the real local handlers in 40 accessibility scans. The full suite passed 100 UI tests and 216 backend tests with the extended background-worker check. Chromium ran with reduced motion and axe-core 4.14.1.
+All records are synthetic. The [people and email rehearsal](people-emails.md) also passed with 142 axe-core scans. The approval rehearsal checked the built GUI against the real local handlers in 40 accessibility scans. The full suite passed 103 UI tests and 224 backend tests with the extended background-worker check. Chromium ran with reduced motion and axe-core 4.14.1.
 
 | Width | Row | Do not contact | Queue |
 | --- | --- | --- | --- |
@@ -86,14 +86,43 @@ All records are synthetic. The [people and email rehearsal](people-emails.md) al
 | FORM, ACTION | A cancelled add, ambiguous response and refused email edit preserve the inputs. Approvals recheck targets. Disabled controls explain the reason. Repeated taps, cancelled warnings and stale removals are covered by interaction tests. |
 | STATE, DATA | Loading, empty, no matches, retry and success were exercised. Filters clear the selection. Counts distinguish this page and multiple pages. The queue crosses the 100-row boundary in both directions. Failed exports have no link. |
 | A11Y, COPY | Labels and text convey status. Decision results are polite and errors use alerts. Keyboard activation, focus return, reduced motion, target size and contrast were checked through the preview and accessibility scans. |
-| SIZE, PERF | No page overflow at the six layouts. A long restriction at 200% CSS zoom and a final keyboard action at 320 × 300 were exercised. Delayed search responses, a failed refresh and a simulated change from chat preserve current state or show a recovery action. The physical keyboard and composer on an installed phone remain untested. |
+| SIZE, PERF | No page overflow at the six layouts. A long restriction at 200% CSS zoom and a final keyboard action at 320 × 300 were exercised. Delayed search responses, a failed refresh and a simulated change from chat preserve current state or show a recovery action. A second test shrinks the available space above a simulated composer from a 375 px layout to 320 × 300. The draft, confirmation and last action stay reachable. The keyboard and composer on an installed phone remain untested. |
 
 ### Findings corrected during the rehearsal
 
 - **DATA-1, SIZE-1** · In `ui/src/screens/Table.svelte`, a multiline role could fill many screen heights. The grid previews four lines of long text. The Row view and CSV retain the entire value.
-
 - **STATE-1, PERF-1** · In `ui/src/lib/Export.svelte`, a refresh after a change in chat could leave an earlier download available. The link now expires as soon as refresh starts, even on failure. The test also interrupts a later export page and retries from zero.
 - **NAV-2** · In `ui/src/screens/Contacts.svelte`, an entry removed and re-added during confirmation could send focus to the heading. A failed removal returns to the same entry when present or to Search entries when it has disappeared.
 - **ACTION-1, FORM-2** · In `PersonReview.svelte` and `BulkApproval.svelte`, editing an address and going Back could allow approval of the saved address while an unsaved change was pending. Save or cancel the edit first. Tests cover the row and the selection.
 
-No intentional SHOULD exceptions. The local rehearsal has no installed agent, native share sheet or deployed proxy. See [Platform checks](#platform-checks) and the [Development checklist](approval-pilots.md).
+**PERF-2 trade-off.** The SDK puts query parameters in GET URLs. The screen reads authorized pages of 100 entries and matches the search locally so an address or private reason never enters a URL. A rare term can require a scan of the list. It stops at the first match beyond the visible page, on exhaustion or when another request supersedes it. No search term or result is cached on disk.
+
+## Standards
+
+The first review of `9c08b0d` against `4e3eedd` found seven MUST violations. All seven were reproduced or confirmed in the implementation and corrected. **UI verdict pending for installed phone use** until the keyboard and composer check in [Development](approval-pilots.md). The local preview models that space.
+
+| Rule | Reproduction, impact and correction |
+| --- | --- |
+| ACTION-1 | Change an email after the last read and before approval or deletion. A replacement address could be affected. `backend/app.py` now checks the original revision while holding the write lock for all four single-person actions. |
+| PANA-3 | Search Do not contact by email. The query URL could expose it to request logs. `lib/api.ts` sends a blank search and matches locally, including across sparse pages. |
+| DATA-2 | After selecting five pages, row 501 appeared checked while the selection stayed at 500. `screens/Table.svelte` restores the row or page checkbox and its mixed state. The built preview compares both with the selected count and row semantics. |
+| FORM-2 | A mixed import followed by Back lost the invalid entries and their reason. `lib/AddContacts.svelte` retains those fields in memory until correction or discard. |
+| PERF-1 | Refresh while Download CSV has focus. Revocation dropped focus to the document. `lib/Export.svelte` returns it to Export or the heading if refresh fails. |
+| STATE-1 | Remove the last item on page two in chat. The empty state masked 100 entries. `lib/leads.svelte.ts` now finds the previous populated page before showing the result. |
+| A11Y-3 | Tab to Export. The soft focus ring had contrast of 1.54 in light and 1.89 in dark. `app.css` uses the solid focus token. The browser measured 6.79 and 8.15 respectively against the page. |
+
+The review also flagged possible duplicated selection parsing. Removal and bulk approval now share `row_selection`.
+
+## Spec
+
+| First review finding | Resolution and regression case |
+| --- | --- |
+| #114 · “Preserve unrelated people.” | Two people with different work addresses could be deleted together because of a shared Manager email. `contacts.py` uses Work email or a recognized personal email column for identity. |
+| #116 · “A row that matches an email or domain entry is imported and shows as blocked.” | A Business email imported as text could escape screening. Both export scopes check address values in ordinary text and email cells too. |
+| #114 · “Prevent late work from restoring the removed records.” | A company lookup already claimed could save the name again. Deletion now withdraws those Find people claims and the person’s pending work. |
+| #113 · “A second matching entry still blocks the person.” | Adding a domain after rejecting a candidate and then removing the exact address used to unblock the row. The comparison tokens cover both orders. |
+| #121 · “Guard double activation and changed targets.” | An edit between preflight and approval could authorize an unseen address. The handler rejects a changed revision inside the write transaction. |
+| #118 · “Require a fresh review if the reviewed selection changes.” | Swapping eligible companies while retaining the count and price could start unreviewed work. A screened start now requires the preview revision. |
+| #99 · “Confirm the saved source opens and supports the role.” | Directory results previously passed on URL syntax alone. Source review now precedes saving, with controlled alternatives, misses, replay and interruption covered. |
+
+The first review found seven Standards violations, one unverified check and one possible duplication. The highest impact was a changed address during a decision. The seven Spec findings included deletion of unrelated people and export of blocked addresses.

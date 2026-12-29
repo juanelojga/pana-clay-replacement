@@ -53,7 +53,16 @@
 
   // Invalidate a prepared file on refresh. A later visit needs a fresh list check.
   $effect(() => {
-    if (ready && ready.generation !== store.tableGeneration) clear();
+    if (ready && ready.generation !== store.tableGeneration) {
+      if (document.activeElement?.closest('#csv-result'))
+        focus(store.busy || sharing || store.problem ? 'screen-heading' : 'export');
+      clear();
+    }
+  });
+
+  $effect.pre(() => {
+    // A failed refresh disables Export. Move before the browser blurs the button.
+    if (store.problem && document.activeElement?.id === 'export') focus();
   });
 
   async function start(next: ExportScope) {
@@ -175,7 +184,7 @@
     </button>
   </div>
 {:else if ready}
-  <section class="stack setup" aria-label="CSV export">
+  <section id="csv-result" class="stack setup" aria-label="CSV export">
     <p role="status">{ready.summary}</p>
     <div class="toolbar">
       {#if ready.canShare}

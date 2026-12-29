@@ -379,12 +379,25 @@ export class Leads {
       }
       if (route.screen === 'contacts') {
         const { search, cursors } = this.contactView;
-        const page = await this.api.listDoNotContact({
-          search,
-          before: String(cursors.at(-1) ?? ''),
-        });
-        if (generation !== this.#wanted) return;
-        if (this.#changed('contacts', page)) this.contactPage = page;
+        const current = () => generation === this.#wanted;
+        let index = cursors.length;
+        // A removal in chat can empty the last page while the list stays open.
+        for (;;) {
+          const page = await this.api.listDoNotContact(
+            {
+              search,
+              before: String(cursors[index - 1] ?? ''),
+            },
+            current,
+          );
+          if (!current()) return;
+          if (page.items.length || !index) {
+            if (index !== cursors.length) this.contactView.cursors = cursors.slice(0, index);
+            if (this.#changed('contacts', page)) this.contactPage = page;
+            break;
+          }
+          index--;
+        }
       } else if (route.screen === 'treg') {
         const data = await this.api.tregStatus();
         if (generation === this.#wanted) this.treg = data;

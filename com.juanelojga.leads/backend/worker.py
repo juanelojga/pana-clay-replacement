@@ -9,17 +9,19 @@ from collections import Counter
 from contextlib import suppress
 from datetime import timedelta
 from http.client import HTTPException
+from itertools import islice
 from time import sleep
 from typing import Any
 from urllib.parse import urlsplit
 
 import app
+import background
 import spending
 import treg
 from app import trick
 from contacts import ContactList
 from pana_trick import Fail
-from research import MAX_VALUE, string_field
+from research import MAX_VALUE, grouped_people, string_field
 
 type DB = sqlite3.Connection
 type Record = dict[str, Any]
@@ -235,6 +237,25 @@ def people_found(conn: DB, item: sqlite3.Row, receipt: treg.Receipt) -> None:
             )
         except Fail:
             continue
+    if people:
+        # Only Pana can open a provider's page. Give that research a different
+        # work id so replaying the original Not found cannot finish the review.
+        maximum = json.loads(run["request"])["column"]["max_people"]
+        suggestions = [group[0] for group in islice(grouped_people(people), maximum)]
+        data = {
+            "review_people": suggestions,
+            "review_provider": receipt.provider or "treg",
+            "lookup": {"domain": domain},
+        }
+        conn.execute(
+            """INSERT INTO work(run_id,row_id,column_id,work_key,data)
+            SELECT run_id,row_id,column_id,work_key||':sources',? FROM work WHERE id=?""",
+            (json.dumps(data), item["id"]),
+        )
+        conn.execute(
+            "UPDATE work SET state='skipped',row_id=NULL,data='{}' WHERE id=?", (item["id"],)
+        )
+        return
     count = app.save_people(conn, run, item, people, provider=receipt.provider)
     conn.execute(
         "UPDATE work SET state='done',result=?,data='{}' WHERE id=?", (str(count), item["id"])
@@ -485,6 +506,21 @@ def drain(lock_fd: int) -> None:
             continue
         with trick.db() as conn:
             message = record(conn, item, job, receipt)
+            # Wake once for all suggestions in the completed batch. Do this
+            # after commit, when the review can be claimed immediately.
+            run_id = item["run_id"]
+            review = (
+                job.kind == "people_lookup"
+                and not background.waiting(conn, run_id)
+                and conn.execute(
+                    """SELECT 1 FROM work w JOIN runs r ON r.id=w.run_id
+                   WHERE w.run_id=? AND r.state='running' AND w.state='pending'
+                   AND json_type(w.data,'$.review_people') IS NOT NULL LIMIT 1""",
+                    (run_id,),
+                ).fetchone()
+            )
+        if review:
+            app.wake(run_id)
         if message:
             # Never repeat completed work because a notification failed.
             with suppress(OSError, HTTPException, ValueError):

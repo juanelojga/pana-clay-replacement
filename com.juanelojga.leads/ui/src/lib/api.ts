@@ -110,6 +110,7 @@ type RowRef = {
 export type LeadRow = RowRef & { cells: Record<number, Cell | undefined> };
 export type RowDetail = RowRef & {
   decisions?: DecisionEntry[];
+  has_address?: boolean;
   table_id: number;
   cells: (Cell & { column_id: number; name: string; type: Column['type'] })[];
 };
@@ -215,7 +216,39 @@ export async function call<T extends Result>(request: Promise<T>): Promise<T> {
   return r;
 }
 
+// The SDK encodes queries in a GET URL. Keep addresses and reasons in memory,
+// even when finding 100 matches takes more than one server page.
+const fold = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replaceAll('ß', 'ss')
+    .replaceAll('ς', 'σ');
+
 export function createApi(trick: TrickSdk) {
+  async function listDoNotContact(
+    { search, before }: { search: string; before: string },
+    current = () => true,
+  ): Promise<ListDoNotContactReply> {
+    const term = fold(search.trim());
+    const items: ContactEntry[] = [];
+    while (current()) {
+      const page = await call(
+        trick.query<ListDoNotContactReply>('list_do_not_contact', { search: '', before }),
+      );
+      if (!term) return page;
+      for (const entry of page.items) {
+        if (!fold(entry.value).includes(term) && !fold(entry.reason).includes(term)) continue;
+        if (items.length === 100) return { ok: true, items, next: items[99].id };
+        items.push(entry);
+      }
+      if (!page.next) break;
+      before = String(page.next);
+    }
+    return { ok: true, items };
+  }
+
   return {
     trickId: trick.id,
     listTables: () => call(trick.query<ListTablesReply>('list_tables')),
@@ -308,21 +341,20 @@ export function createApi(trick: TrickSdk) {
       call(trick.sendEvent<Result & { balance: number }>('treg_connected', input)),
     tregLimitsSet: (input: Limits) => call(trick.sendEvent<Result>('treg_limits_set', input)),
     tregDisconnected: () => call(trick.sendEvent<Result & { paused: number }>('treg_disconnected')),
-    personRejected: (input: { row_id: number }) =>
+    personRejected: (input: { revision: string; row_id: number }) =>
       call(trick.sendEvent<Result>('person_rejected', input)),
-    decisionUndone: (input: { row_id: number }) =>
+    decisionUndone: (input: { revision: string; row_id: number }) =>
       call(trick.sendEvent<Result>('decision_undone', input)),
-    listDoNotContact: (input: { search: string; before: string }) =>
-      call(trick.query<ListDoNotContactReply>('list_do_not_contact', input)),
+    listDoNotContact,
     doNotContactAdded: (input: { entries: string; reason: string }) =>
       call(trick.sendEvent<AddedContacts>('do_not_contact_added', input)),
     doNotContactRemoved: (input: { id: number }) =>
       call(trick.sendEvent<Result>('do_not_contact_removed', input)),
-    personDeleted: (input: { row_id: number }) =>
+    personDeleted: (input: { revision: string; row_id: number }) =>
       call(
         trick.sendEvent<Result & { removed: number; blocked: boolean }>('person_deleted', input),
       ),
-    personApproved: (input: { row_id: number; accept_risk: boolean }) =>
+    personApproved: (input: { revision: string; row_id: number; accept_risk: boolean }) =>
       call(trick.sendEvent<Result>('person_approved', input)),
     peopleApproved: (input: { table_id: number; row_ids: string }) =>
       call(

@@ -384,7 +384,9 @@ await preview(async ({ page, root, query, event, notifications, check, nextStatu
       const { run_id } = await event('run_started', {
         column_id,
         scope: 'all',
-        row_ids: '[]',
+        row_ids: (
+          await query('run_preview', { column_id, scope: 'all', row_ids: '[]', redo: true })
+        ).reviewed_rows,
         redo: true,
         expected_rows: 3,
         expected_cost: 0.045,

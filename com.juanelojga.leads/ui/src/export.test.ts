@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import { addEmail, button, click, peopleTable } from './fixtures';
@@ -94,7 +94,11 @@ it('offers no CSV until somebody is approved and shares the prebuilt File only o
   await screen.findByText(/Nobody in this table is approved yet/);
   expect(create).not.toHaveBeenCalled();
   await api.cellEdited({ column_id, row_id: 2, value: 'sam@atlas.example' });
-  await api.personApproved({ row_id: 2, accept_risk: true });
+  await api.personApproved({
+    row_id: 2,
+    revision: (await api.getRow({ id: 2 })).row.revision,
+    accept_risk: true,
+  });
   await choose('Approved people');
   await screen.findByText(/Exported 1 person.*0 left out/);
   const file = canShare.mock.calls[0][0].files[0];
@@ -107,14 +111,24 @@ it('offers no CSV until somebody is approved and shares the prebuilt File only o
   expect(screen.getByRole('link', { name: 'Download CSV' })).toBeTruthy();
 }, 9000);
 
+it('returns focus when a refresh removes a focused download', async () => {
+  await openExport();
+  await choose('Full table');
+  (await screen.findByRole('link', { name: 'Download CSV' })).focus();
+  document.dispatchEvent(new Event('visibilitychange'));
+  await waitFor(() => expect(document.activeElement).toBe(button('Export')));
+  expect(screen.queryByRole('link', { name: 'Download CSV' })).toBeNull();
+});
+
 it('revokes a prepared file as soon as chat changes Do not contact even if refresh fails', async () => {
   const { api, revoke } = await openExport();
   await choose('Full table');
-  await screen.findByRole('link', { name: 'Download CSV' });
+  (await screen.findByRole('link', { name: 'Download CSV' })).focus();
   await api.doNotContactAdded({ entries: '["atlas.example"]', reason: '' });
   vi.spyOn(api, 'getTable').mockRejectedValueOnce(new Error('offline'));
   document.dispatchEvent(new Event('visibilitychange'));
   await screen.findByText(/Couldn't refresh/);
+  expect(document.activeElement).toBe(document.getElementById('screen-heading'));
   expect(screen.queryByRole('link', { name: 'Download CSV' })).toBeNull();
   expect(revoke).toHaveBeenCalledWith('blob:ready');
 });

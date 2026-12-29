@@ -73,6 +73,12 @@ class Handlers(unittest.TestCase):
         reply: dict[str, Any] = json.loads(out.stdout)  # the server's "invalid JSON" check
         return reply
 
+    def review(self, column_id: int, scope: str = "test") -> str:
+        plan = self.run_handler(
+            "QUERY", "run_preview", column_id=column_id, scope=scope, row_ids="[]", redo="false"
+        )
+        return str(plan["reviewed_rows"])
+
     def test_uninstall_removes_the_data(self) -> None:
         self.create_table()
         self.assertTrue(self.data.is_dir())
@@ -487,7 +493,7 @@ class Handlers(unittest.TestCase):
                 "run_started",
                 column_id=column_id,
                 scope="test",
-                row_ids="[]",
+                row_ids=self.review(column_id),
                 redo=False,
                 expected_rows=1,
                 expected_cost=0.03,
@@ -535,7 +541,7 @@ class Handlers(unittest.TestCase):
             "run_started",
             column_id=3,
             scope="test",
-            row_ids="[]",
+            row_ids=self.review(3),
             redo=False,
             expected_rows=2,
             expected_cost=0,
@@ -577,7 +583,7 @@ class Handlers(unittest.TestCase):
             "run_started",
             column_id=8,
             scope="all",
-            row_ids="[]",
+            row_ids=self.review(8, "all"),
             redo=False,
             expected_rows=size * 2,
             expected_cost=0.03 * size,
@@ -643,10 +649,26 @@ class Handlers(unittest.TestCase):
         self.create_person()
         (self.data / "full_access.json").write_text('["editor@team.example"]')
         self.env.update(TRICK_CALLER_ROLE="guest", TRICK_CALLER_EMAIL="Editor@team.example")
-        self.assertEqual(self.run_handler("EVENT", "person_rejected", row_id=1), {"ok": True})
+        self.assertEqual(
+            self.run_handler(
+                "EVENT",
+                "person_rejected",
+                row_id=1,
+                revision=self.run_handler("QUERY", "get_row", id=1)["row"]["revision"],
+            ),
+            {"ok": True},
+        )
         person = self.run_handler("QUERY", "get_row", id=1)["row"]
         self.assertEqual(person["decided_by"], "editor@team.example")
-        self.assertEqual(self.run_handler("EVENT", "decision_undone", row_id=1), {"ok": True})
+        self.assertEqual(
+            self.run_handler(
+                "EVENT",
+                "decision_undone",
+                row_id=1,
+                revision=self.run_handler("QUERY", "get_row", id=1)["row"]["revision"],
+            ),
+            {"ok": True},
+        )
         self.assertEqual(self.run_handler("QUERY", "get_row", id=1)["row"]["approval"], "pending")
 
     def test_list_do_not_contact_replies(self) -> None:
@@ -675,7 +697,12 @@ class Handlers(unittest.TestCase):
             only_run_if="",
         )
         self.run_handler("EVENT", "cell_edited", row_id=1, column_id=5, value="One@team.example")
-        result = self.run_handler("EVENT", "person_deleted", row_id=1)
+        result = self.run_handler(
+            "EVENT",
+            "person_deleted",
+            row_id=1,
+            revision=self.run_handler("QUERY", "get_row", id=1)["row"]["revision"],
+        )
         self.assertEqual(result, {"ok": True, "removed": 1, "blocked": True})
         key = self.data / "deletions.key"
         self.assertEqual(key.stat().st_mode & 0o777, 0o600)
@@ -701,7 +728,13 @@ class Handlers(unittest.TestCase):
             only_run_if="",
         )
         self.run_handler("EVENT", "cell_edited", row_id=1, column_id=5, value="one@team.example")
-        reply = self.run_handler("EVENT", "person_approved", row_id=1, accept_risk=True)
+        reply = self.run_handler(
+            "EVENT",
+            "person_approved",
+            row_id=1,
+            revision=self.run_handler("QUERY", "get_row", id=1)["row"]["revision"],
+            accept_risk=True,
+        )
         self.assertEqual(reply, {"ok": True})
         person = self.run_handler("QUERY", "get_row", id=1)["row"]
         self.assertEqual((person["approval"], person["decided_by"]), ("approved", "owner"))

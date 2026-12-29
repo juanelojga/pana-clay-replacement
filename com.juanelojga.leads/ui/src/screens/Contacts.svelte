@@ -12,13 +12,7 @@
   const view = $derived(store.contactView);
   const form = $derived(store.contactDraft);
   let feedback = $state('');
-  let corrections = $state<{ text: string; reason: string }>();
-  async function open(retry = false) {
-    if (retry && corrections) {
-      form.text = corrections.text;
-      form.reason = corrections.reason;
-    }
-    corrections = undefined;
+  async function open() {
     form.open = true;
     problem = feedback = '';
     await tick();
@@ -85,7 +79,7 @@
         disabled={!!store.busy}
         onclick={() => open()}
       >
-        Add entries
+        {form.text ? 'Correct invalid entries' : 'Add entries'}
       </button>
     {/if}
   </div>
@@ -95,21 +89,9 @@
   </p>
 </div>
 {#if form.open}
-  <AddContacts {store} bind:feedback bind:corrections />
+  <AddContacts {store} bind:feedback />
 {/if}
 {#if feedback}<p role="status">{feedback}</p>{/if}
-{#if corrections}
-  <div class="toolbar">
-    <button
-      type="button"
-      class="pana-button pana-button--secondary"
-      disabled={!!store.busy}
-      onclick={() => open(true)}
-    >
-      Correct invalid entries
-    </button>
-  </div>
-{/if}
 <div class="stack">
   <div class="search">
     <Field

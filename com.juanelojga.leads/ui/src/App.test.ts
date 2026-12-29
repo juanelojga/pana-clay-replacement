@@ -1570,11 +1570,10 @@ it('reviews the company lookup budget again without creating two tables', async 
 it('opens the missing-email link, filters by a named status, and shows research evidence on the row', async () => {
   const api = await peopleTable(3);
   const column_id = await addEmail(api);
+  const input = { column_id, scope: 'selected', row_ids: '[2,3]', redo: false } as const;
   await api.runStarted({
-    column_id,
-    scope: 'selected',
-    row_ids: '[2,3]',
-    redo: false,
+    ...input,
+    row_ids: (await api.runPreview(input)).reviewed_rows,
     expected_rows: 2,
     expected_cost: 0,
   });
@@ -1633,7 +1632,8 @@ it('shows draft test results on phone rows and keeps the missing-email filter in
   await api.runStarted({
     column_id,
     scope: 'test',
-    row_ids: '[]',
+    row_ids: (await api.runPreview({ column_id, scope: 'test', row_ids: '[]', redo: false }))
+      .reviewed_rows,
     redo: false,
     expected_rows: 3,
     expected_cost: 0,
@@ -1712,7 +1712,8 @@ it.each([
     await api.runStarted({
       column_id,
       scope: 'all',
-      row_ids: '[]',
+      row_ids: (await api.runPreview({ column_id, scope: 'all', row_ids: '[]', redo: false }))
+        .reviewed_rows,
       redo: false,
       expected_rows: 2,
       expected_cost: 0.03,

@@ -8,11 +8,9 @@
   let {
     store,
     feedback = $bindable(),
-    corrections = $bindable(),
   }: {
     store: Leads;
     feedback: string;
-    corrections: { text: string; reason: string } | undefined;
   } = $props();
   const draft = $derived(store.contactDraft);
   const file = $derived(draft.file);
@@ -44,8 +42,8 @@
     await tick();
     focus(field);
   }
-  async function close() {
-    store.contactDraft = { open: false, text: '', reason: '', file: newDraft().csv };
+  async function close(text = '', reason = '') {
+    store.contactDraft = { open: false, text, reason, file: newDraft().csv };
     await tick();
     if (store.route.screen === 'contacts') focus('add-entries');
   }
@@ -91,11 +89,9 @@
         ' invalid · ' +
         result.unapproved +
         ' lost approval.';
-      corrections = result.invalid.length
-        ? { text: result.invalid.join('\n'), reason: payload.reason }
-        : undefined;
+      // Keep only the lines that still need work, including across host Back.
       store.contactView.cursors = [];
-      await close();
+      await close(result.invalid.join('\n'), result.invalid.length ? payload.reason : '');
       if (route === store.route) await store.refresh();
     } catch (err) {
       if (route !== store.route) return;
@@ -154,7 +150,7 @@
       class="pana-button pana-button--secondary"
       type="button"
       disabled={!!store.busy}
-      onclick={close}
+      onclick={() => close()}
     >
       Cancel
     </button>

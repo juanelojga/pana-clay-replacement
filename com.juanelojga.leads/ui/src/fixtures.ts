@@ -74,7 +74,8 @@ export async function peopleTable(count = 1) {
   await api.runStarted({
     column_id: 3,
     scope: 'all',
-    row_ids: '[]',
+    row_ids: (await api.runPreview({ column_id: 3, scope: 'all', row_ids: '[]', redo: false }))
+      .reviewed_rows,
     redo: false,
     expected_rows: 1,
     expected_cost: 0,

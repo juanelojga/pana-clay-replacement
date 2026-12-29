@@ -43,15 +43,18 @@
     return col.id === name.id ? label : label + ' · ' + cellText(row.cells[col.id], col);
   }
   const onPage = $derived(page.items.filter((row) => store.selectedIds.includes(row.id)).length);
-  function select(rows: LeadRow[], checked: boolean) {
-    if (store.busy || store.changing || store.decision) return;
+  function select(rows: LeadRow[], control: HTMLInputElement) {
     const keep = v.selected.filter((row) => !rows.some((r) => r.id === row.id));
-    const selected = checked ? [...keep, ...rows] : keep;
-    problem = '';
-    if (selected.length > 500) {
-      problem = 'Select up to 500 people at a time.';
+    const selected = control.checked ? [...keep, ...rows] : keep;
+    if (selected.length > 500 || store.busy || store.changing || store.decision) {
+      // The native checkbox changed before this event. Restore the reviewed selection.
+      const count = v.selected.length - keep.length;
+      control.checked = count === rows.length;
+      control.indeterminate = count > 0 && count < rows.length;
+      if (selected.length > 500) problem = 'Select up to 500 people at a time.';
       return;
     }
+    problem = '';
     v.selected = selected;
   }
   function sort(col: Column) {
@@ -99,7 +102,7 @@
     aria-label="Select {rowName(row, name)}"
     disabled={store.changing || !!store.busy}
     checked={store.selectedIds.includes(row.id)}
-    onchange={(e) => select([row], e.currentTarget.checked)}
+    onchange={(e) => select([row], e.currentTarget)}
   />
 {/snippet}
 <div class="heading">
@@ -288,7 +291,7 @@
                     disabled={!page.items.length || store.changing || !!store.busy}
                     checked={!!page.items.length && onPage === page.items.length}
                     indeterminate={!!onPage && onPage < page.items.length}
-                    onchange={(e) => select(page.items, e.currentTarget.checked)}
+                    onchange={(e) => select(page.items, e.currentTarget)}
                   />
                 </th>
                 {#if table.kind === 'people'}<th scope="col" data-key="approval" data-width="148px">

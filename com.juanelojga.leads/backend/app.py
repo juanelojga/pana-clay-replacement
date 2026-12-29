@@ -22,7 +22,16 @@ from urllib.parse import urlsplit
 import background
 import spending
 import treg
-from contacts import ContactList, addresses, matching_people, remember_deletion
+from contacts import (
+    ContactList,
+    addresses,
+    discard_addresses,
+    email_heading,
+    matching_people,
+    private_key,
+    prune_expired_blocks,
+    remember_deletion,
+)
 from csv_export import export_page
 from pana_trick import Fail, Result, Trick
 from research import (
@@ -298,8 +307,8 @@ MIGRATIONS = [
             SELECT 1 FROM cells c WHERE c.row_id=p.row_id AND c.column_id=p.column_id
         );
     """,
-    # Decisions belong to a row. A discarded address leaves only references to the
-    # matching list entries, so removing the last one can lift that restriction.
+    # Decisions belong to a row. Private comparison tokens for discarded addresses
+    # expire with their last matching restriction.
     """
     ALTER TABLE lead_rows ADD COLUMN approval TEXT NOT NULL DEFAULT 'pending'
         CHECK(approval IN ('pending','approved','rejected'));
@@ -343,10 +352,10 @@ MIGRATIONS = [
     );
     CREATE TABLE blocked_candidates(
         row_id INTEGER NOT NULL REFERENCES lead_rows ON DELETE CASCADE,
-        entry_id INTEGER NOT NULL REFERENCES do_not_contact ON DELETE CASCADE,
-        PRIMARY KEY(row_id,entry_id)
+        address_key TEXT NOT NULL,
+        domain_keys TEXT NOT NULL,
+        PRIMARY KEY(row_id,address_key)
     ) WITHOUT ROWID;
-    CREATE INDEX blocked_entry ON blocked_candidates(entry_id);
     """,
 ]
 
@@ -839,7 +848,7 @@ def row_added() -> Result:
             if any(
                 contacts.deleted(values.get(c["id"], ""))
                 for c in cols.values()
-                if c["type"] == "email"
+                if c["type"] in {"email", "text"} and "@" in values.get(c["id"], "")
             ):
                 raise Fail("That address belongs to a deleted person.")
         row_id = insert_row(conn, table_id, domain, values)
@@ -1205,6 +1214,7 @@ def get_row() -> Result:
         }
         if person:
             row.update(person)
+            row["has_address"] = bool(addresses(conn, [row_id]))
             row["decisions"] = [
                 dict(entry)
                 for entry in conn.execute(
@@ -1223,7 +1233,7 @@ def reset_email_decision(conn: DB, row_id: int, stamp: str | None = None) -> Non
 
 
 def check_identity_edit(conn: DB, col: sqlite3.Row, row_id: int, value: str) -> None:
-    if col["type"] in {"work_email", "email"}:
+    if col["type"] in {"work_email", "email"} or (col["type"] == "text" and "@" in value):
         contacts = ContactList(conn, trick.data_dir)
         if value and contacts.deleted(value) and table(conn, col["table_id"])["kind"] == "people":
             raise Fail("That address belongs to a deleted person.")
@@ -1285,7 +1295,11 @@ def cell_edited() -> Result:
                     AND column_id IN (SELECT id FROM columns WHERE builtin='company')""",
                     (value, now(), row_id),
                 )
-        if col["type"] == "email" or col["builtin"] == "domain":
+        if (
+            col["type"] == "email"
+            or col["builtin"] == "domain"
+            or (col["type"] == "text" and "@" in value)
+        ):
             reset_blocked(conn, ContactList(conn, trick.data_dir))
         if col["type"] in RESEARCH_TYPES:
             for run_id in protect_manual_answer(conn, row_id, col["id"]):
@@ -1307,19 +1321,19 @@ def selected_ids(
     return ids
 
 
+def row_selection(
+    limit_error: str, empty: str = "Choose at least one row."
+) -> tuple[list[int], list[Record] | None]:
+    selection = decode(trick.payload("row_ids"), empty)
+    if isinstance(selection, list) and all(isinstance(item, dict) for item in selection):
+        return selected_ids([item.get("id") for item in selection], limit_error, empty), selection
+    return selected_ids(selection, limit_error, empty), None
+
+
 @trick.handler("rows_removed")
 def rows_removed() -> Result:
     table_id = trick.payload("table_id", int)
-    selection = decode(trick.payload("row_ids"), "Choose at least one row.")
-    reviewed = (
-        selection
-        if isinstance(selection, list) and all(isinstance(r, dict) for r in selection)
-        else None
-    )
-    ids = selected_ids(
-        [r.get("id") for r in reviewed] if reviewed else selection,
-        "Remove up to 500 rows at a time.",
-    )
+    ids, reviewed = row_selection("Remove up to 500 rows at a time.")
     with work_db(query=False) as conn:
         parent = table(conn, table_id)
         if reviewed:
@@ -1602,7 +1616,7 @@ def suggest(header: str, cols: dict[str, sqlite3.Row], *, people: bool) -> Recor
         return {"column_id": col["id"]}
     if col or not header:
         return {"skip": True}
-    email = people and header.casefold() in {"email", "e-mail", "work email", "email address"}
+    email = people and email_heading(header)
     return {"new": {"name": header, "type": "email" if email else "text"}}
 
 
@@ -1972,6 +1986,17 @@ def recount(conn: DB, run_id: int, *, finished_at: str | None = None) -> sqlite3
             run_id,
         ),
     )
+    if not finished:
+        # Reviewing a paid directory answer cannot buy another lookup. Release
+        # the rest of the reservation when only source reviews are outstanding.
+        conn.execute(
+            """UPDATE runs SET request=json_set(request,'$.unpaid',1)
+               WHERE id=? AND kind='find_people' AND max_cost>0 AND NOT EXISTS (
+                 SELECT 1 FROM work WHERE run_id=? AND state IN ('pending','claimed')
+                 AND row_id IS NOT NULL AND json_type(data,'$.review_people') IS NULL
+               )""",
+            (run_id, run_id),
+        )
     return get_run(conn, run_id)
 
 
@@ -2688,14 +2713,19 @@ def plan_run(conn: DB, col_id: int, scope: str, row_ids: str, redo: bool) -> Run
 def reviewed_plan(
     conn: DB, col_id: int, scope: str, row_ids: str, redo: bool, *, starting: bool
 ) -> RunPlan:
-    # Count-only callers send a list. An interactive review echoes the same selection
-    # with the revision of the qualifying rows, their inputs and the instructions.
+    # A count-only confirmation cannot prove which people or companies still
+    # qualify. Every screened run must echo the revision returned by its preview.
     if not row_ids.lstrip().startswith("{"):
-        return plan_run(conn, col_id, scope, row_ids, redo)
-    review = decode(row_ids, ROWS_CHANGED)
-    if not isinstance(review, dict) or not isinstance(review.get("ids"), list):
-        raise Fail(ROWS_CHANGED)
-    plan = plan_run(conn, col_id, scope, json.dumps(review["ids"]), redo)
+        plan = plan_run(conn, col_id, scope, row_ids, redo)
+        if plan.column["type"] not in {"find_people", "work_email"}:
+            return plan
+        review = {"ids": decode(row_ids, ROWS_CHANGED) if scope == "selected" else []}
+    else:
+        data = decode(row_ids, ROWS_CHANGED)
+        if not isinstance(data, dict) or not isinstance(data.get("ids"), list):
+            raise Fail(ROWS_CHANGED)
+        review = data
+        plan = plan_run(conn, col_id, scope, json.dumps(review["ids"]), redo)
     col = plan.column
     request = [
         table(conn, col["table_id"])["name"],
@@ -3043,22 +3073,18 @@ def screen_candidates(
 ) -> list[Record] | None:
     """Keep allowed evidence only. None means the person was removed."""
     allowed = []
-    blocked = set[int]()
+    blocked = set[str]()
     for candidate in candidates:
         email = candidate["email"]
         if contacts.deleted(email):
             forget_people(conn, [item["row_id"]])
             return None
-        if matches := contacts.matches(email):
-            blocked.update(matches)
+        if contacts.matches(email):
+            blocked.add(email)
         else:
             allowed.append(candidate)
     if blocked and not allowed:
-        # Retain links to the matching rules, never the discarded addresses or sources.
-        conn.executemany(
-            "INSERT OR IGNORE INTO blocked_candidates(row_id,entry_id) VALUES(?,?)",
-            ((item["row_id"], entry) for entry in blocked),
-        )
+        discard_addresses(conn, private_key(conn, trick.data_dir), item["row_id"], blocked)
         store_email(conn, item, [], "blocked", None)
         conn.execute(
             """UPDATE work SET state='done',claimed_at=NULL,result='not_found',data='{}'
@@ -3114,7 +3140,8 @@ def save_answer(
         )
         return True
     if run["kind"] == "find_people":
-        if missing and paid and col["try_treg"]:
+        provider = item["review_provider"] or ""
+        if missing and paid and col["try_treg"] and not provider:
             conn.execute(
                 """UPDATE work SET state='pending',claimed_at=NULL,attempts=0,step='lookup'
                 WHERE id=?""",
@@ -3122,7 +3149,7 @@ def save_answer(
             )
             return True
         people = [] if missing else validated_people(answer.get("people"), col["max_people"])
-        count = save_people(conn, run, item, people)
+        count = save_people(conn, run, item, people, provider=provider)
         conn.execute(
             "UPDATE work SET state='done',claimed_at=NULL,result=?,data='{}' WHERE id=?",
             (str(count), work_id),
@@ -3261,8 +3288,8 @@ def copy_rows(conn: DB, source: int, target: int) -> None:
         (source, target),
     )
     conn.execute(
-        """INSERT INTO blocked_candidates(row_id,entry_id)
-           SELECT c.copy,b.entry_id FROM copies c
+        """INSERT INTO blocked_candidates(row_id,address_key,domain_keys)
+           SELECT c.copy,b.address_key,b.domain_keys FROM copies c
            JOIN blocked_candidates b ON b.row_id=c.original"""
     )
     conn.execute(
@@ -3418,7 +3445,7 @@ def actor() -> str:
     return "owner"
 
 
-def person_row(conn: DB, row_id: int, error: str) -> sqlite3.Row:
+def reviewed_person(conn: DB, row_id: int, error: str, *, already: str = "") -> sqlite3.Row:
     row: sqlite3.Row | None = conn.execute(
         """SELECT r.*,t.kind FROM lead_rows r JOIN lead_tables t ON t.id=r.table_id
            WHERE r.id=?""",
@@ -3428,6 +3455,12 @@ def person_row(conn: DB, row_id: int, error: str) -> sqlite3.Row:
         raise Fail("That row no longer exists.")
     if row["kind"] != "people":
         raise Fail(error)
+    if row["approval"] != already:
+        parent = table(conn, row["table_id"])
+        cells = page_cells(conn, [row_id])[row_id]
+        person = people_status(conn, [row_id])[row_id]
+        if trick.payload("revision") != row_revision(parent, row_id, cells, person):
+            raise Fail("This person changed. Review the row and try again.")
     return row
 
 
@@ -3453,7 +3486,12 @@ def decide(conn: DB, row_id: int, action: str, stamp: str | None = None) -> None
 def person_rejected() -> Result:
     row_id = trick.payload("row_id", int)
     with work_db(query=False) as conn:
-        if person_row(conn, row_id, "Only people can be rejected.")["approval"] != "rejected":
+        if (
+            reviewed_person(conn, row_id, "Only people can be rejected.", already="rejected")[
+                "approval"
+            ]
+            != "rejected"
+        ):
             decide(conn, row_id, "rejected")
     return None
 
@@ -3462,7 +3500,7 @@ def person_rejected() -> Result:
 def decision_undone() -> Result:
     row_id = trick.payload("row_id", int)
     with work_db(query=False) as conn:
-        if person_row(conn, row_id, "Only people have decisions.")["approval"] == "pending":
+        if reviewed_person(conn, row_id, "Only people have decisions.")["approval"] == "pending":
             raise Fail("This person is already Pending.")
         decide(conn, row_id, "undone")
     return None
@@ -3642,6 +3680,7 @@ def do_not_contact_removed() -> Result:
             "DELETE FROM do_not_contact WHERE id=?", (trick.payload("id", int),)
         ).rowcount:
             raise Fail("That entry is no longer on the list.")
+        prune_expired_blocks(conn, trick.data_dir)
     return None
 
 
@@ -3651,9 +3690,14 @@ def forget_people(conn: DB, ids: list[int]) -> int:
     # still settle against its work id without recovering any personal information.
     affected = conn.execute(
         """UPDATE work SET state='skipped',data='{}',result='deleted',claimed_at=NULL
-           WHERE row_id IN (SELECT value FROM json_each(?)) AND state IN ('pending','claimed')
-           RETURNING run_id""",
-        (selected,),
+           WHERE state IN ('pending','claimed') AND (
+             row_id IN (SELECT value FROM json_each(?)) OR (
+               run_id IN (SELECT id FROM runs WHERE kind='find_people')
+               AND row_id IN (SELECT company_row_id FROM lead_rows
+                            WHERE id IN (SELECT value FROM json_each(?)))
+             )
+           ) RETURNING run_id""",
+        (selected, selected),
     ).fetchall()
     removed = conn.execute(
         "DELETE FROM lead_rows WHERE id IN (SELECT value FROM json_each(?))", (selected,)
@@ -3667,7 +3711,7 @@ def forget_people(conn: DB, ids: list[int]) -> int:
 def person_deleted() -> Result:
     row_id = trick.payload("row_id", int)
     with work_db(query=False) as conn:
-        person_row(
+        reviewed_person(
             conn, row_id, "Only people can be deleted this way. Remove a company with Remove rows."
         )
         ids = matching_people(conn, row_id)
@@ -3698,7 +3742,7 @@ def person_approved() -> Result:
     row_id = trick.payload("row_id", int)
     accept = trick.payload("accept_risk", bool)
     with work_db(query=False) as conn:
-        person = person_row(conn, row_id, ONLY_PEOPLE)
+        person = reviewed_person(conn, row_id, ONLY_PEOPLE, already="approved")
         if person["approval"] == "approved":
             return None
         if ContactList(conn, trick.data_dir).blocked_rows(conn, [row_id]):
@@ -3717,17 +3761,8 @@ def person_approved() -> Result:
 @trick.handler("people_approved")
 def people_approved() -> Result:
     table_id = trick.payload("table_id", int)
-    empty = "Choose at least one person."
-    selection = decode(trick.payload("row_ids"), empty)
-    reviewed = (
-        selection
-        if isinstance(selection, list) and all(isinstance(r, dict) for r in selection)
-        else None
-    )
-    ids = selected_ids(
-        [r.get("id") for r in reviewed] if reviewed else selection,
-        "Approve up to 500 people at a time.",
-        empty,
+    ids, reviewed = row_selection(
+        "Approve up to 500 people at a time.", "Choose at least one person."
     )
     with work_db(query=False) as conn:
         parent = table(conn, table_id)

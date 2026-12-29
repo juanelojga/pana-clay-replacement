@@ -98,9 +98,7 @@ export async function removeRows(store: Leads) {
 export async function deletePerson(store: Leads, row: RowDetail, name: string) {
   if (store.busy || store.decision) return '';
   const origin = store.route;
-  const known = row.cells.some(
-    (c) => (c.type === 'work_email' || c.type === 'email') && (c.value || c.candidates?.length),
-  );
+  const known = row.has_address;
   const company = row.company?.name;
   const approved = await store.confirm(
     'Delete ' + name + (company ? ' at ' + company : '') + '?',
@@ -121,7 +119,7 @@ export async function deletePerson(store: Leads, row: RowDetail, name: string) {
       await store.refresh();
       return 'This person changed. Review the row and try again.';
     }
-    const result = await store.api.personDeleted({ row_id: row.id });
+    const result = await store.api.personDeleted({ row_id: row.id, revision: row.revision });
     delete store.drafts.edits[row.id];
     store.view.selected = [];
     if (store.route === origin) {
