@@ -1,6 +1,6 @@
 # Pana Leads · People and emails
 
-[Step 2, #11](https://github.com/juanelojga/pana-clay-replacement/issues/11) takes a company table from research to a linked people table with work email evidence and costs. This check used the built GUI, SQLite handlers, simulated research answers and an offline treg service. No real credential was supplied, no paid request was sent and no staging or Development installation was changed.
+[Step 2, #11](https://github.com/juanelojga/pana-clay-replacement/issues/11) takes a company table from research to a linked people table with work email evidence and costs. The local rehearsal uses simulated data. The [installed Development checks](#installed-development-checks) used a separate live account.
 
 ## Using the workflow
 
@@ -23,7 +23,15 @@ For [#85](https://github.com/juanelojga/pana-clay-replacement/issues/85) on 28 D
 
 One completion message reached a local HTTP listener with counts and cost. No follow-up research was triggered for stored candidates. The browser checked requests, responses, the DOM, URL, history state, console and browser storage for test credentials. Only Connect submitted them. The test disconnected, removed the people and company tables and verified the empty install. The separate pause trials used synthetic failures and produced no extra completion messages.
 
-**Still open on Development.** Confirm the installed version, source availability, Pana's real research and notification delivery, provider verdicts, account debits and the owner's decision on staying connected. The [pilot notes](treg-check.md#owner-handoff) list the approvals and remaining questions. There is no live price or Development result to report.
+## Installed Development checks
+
+On 29 December 2026 the installed trick reached 0.1.12 (`c9226bb`). Three companies had a person, role and supporting page that opened. A fourth source returned 404 ([#99](https://github.com/juanelojga/pana-clay-replacement/issues/99)). The [live results](treg-check.md#live-development-results) cover the paid checks, completion messages and spending reconciliation. The owner kept the December 29 tables and the connection. [#85 closed with three waivers](https://github.com/juanelojga/pana-clay-replacement/issues/85#issuecomment-8197475939). The disconnected Probable flow, a real invalid verdict and inspection of live network traffic remain unverified. The separate synthetic token check found the test value in only the Connect request and none of 16 replies.
+
+For [#84](https://github.com/juanelojga/pana-clay-replacement/issues/84), the installed Pana interface was checked in a browser with viewport overrides.
+
+- At 320 × 350, Pana's own Back button returned from Treg to Tables and restored focus to Treg. At 375 × 667, Back from a company row restored the search text and focused the same row.
+- At 375 × 667, 320 × 568 and 320 × 350 the last settings action scrolled clear of the Pana composer. At the shortest height, Tab moved from the last limit field to Save limits and Disconnect with visible focus. Neither action was activated.
+- A short viewport simulates reduced space. On a physical phone, focus the last limit field with the on-screen keyboard open, then scroll to the final controls without activating them. Confirm that the keyboard and composer leave them reachable. This check is still pending.
 
 ## Repeat the local check
 
@@ -54,17 +62,15 @@ For interactive inspection run `TMPDIR="$(mktemp -d)" npm run trick:preview -- c
 
 | Issues | Result and evidence |
 | --- | --- |
-| [#63](https://github.com/juanelojga/pana-clay-replacement/issues/63) | Staging Pana answered questions by inspecting code. A [local test](../backend.md#pana-leads-background-work-and-credentials) ran a detached worker past 30 seconds and observed one loopback summary. No staging installation or runtime probe. |
-| [#64](https://github.com/juanelojga/pana-clay-replacement/issues/64) | [Seven answers and pilot gaps](treg-check.md) from public documentation and [simulated HTTP contracts](../../com.juanelojga.leads/tests/backend/test_treg_http.py). Live measurements and account decisions are open. |
+| [#63](https://github.com/juanelojga/pana-clay-replacement/issues/63) | A [timed test on the staging host](../backend.md#pana-leads-background-work-and-credentials) passed in 34.7 seconds. Short live runs separately confirmed delivery into chat. |
+| [#64](https://github.com/juanelojga/pana-clay-replacement/issues/64) | [Live measurements and open pilot decisions](treg-check.md) complement the [simulated HTTP contracts](../../com.juanelojga.leads/tests/backend/test_treg_http.py). |
 | #65–67 | [People tests](../../com.juanelojga.leads/tests/backend/test_people.py) cover settings, draft results, deduplication, links, duplication, removal and upgrade from existing data. Compatible columns retain their ids. Colliding research or differently typed columns keep their settings and history under an unused name. The new built-ins receive copies of the values. |
 | #68–70 | The same suite covers the single Work email column, manual edits, ordered evidence, per-answer errors and email status filters. The [screen tests](../../com.juanelojga.leads/ui/src/App.test.ts) exercise the deep link, filtering and navigation. |
 | #71–73, #77 | [Owner and accounting tests](../../com.juanelojga.leads/tests/backend/test_treg.py) cover the balance cache, UTC month boundary, exact amounts and disconnect. [Host-style tests](../../com.juanelojga.leads/tests/backend/test_handlers.py) cover permissions, upgrades, deletion and privacy. |
 | #74–76, #78–80 | The [run tests](../../com.juanelojga.leads/tests/backend/test_treg.py) cover reservations, checks, retries, pause reasons, restart, prior results, evidence, costs and one final message. A 22-run test checks the UTC month boundary and the cost of earlier runs beyond the visible 20. Two processes compete for the same budget. A separate test interrupts a real local worker after one result and verifies that Resume sends only the remaining key. |
 | #81–83 | The lookup tests cover missing data only, independent verification after lookup, paid misses, deduplication, bounded search and a repeated cursor. At the example rates, 100 new people reserve $1.50 for checks only or $5.00 with gap lookups. |
 | [#84](https://github.com/juanelojga/pana-clay-replacement/issues/84) | The built preview, screen evidence and checklist follow. The [chat instructions](../../com.juanelojga.leads/SKILL.md) cover all nine examples, explicit approval, candidate order and provenance, no LinkedIn reading, and keeping credentials out of chat. |
-| [#85](https://github.com/juanelojga/pana-clay-replacement/issues/85) | [Local rehearsal](#development-rehearsal) completed with the mock as requested. No real account or installed Development instance was used. |
-
-These are repository notes for the issue and PR handoff. No comments, attachments or issue state changes were published.
+| [#85](https://github.com/juanelojga/pana-clay-replacement/issues/85) | [Local rehearsal](#development-rehearsal) and [installed checks](#installed-development-checks) recorded separately. |
 
 ## Built preview evidence
 
@@ -97,7 +103,7 @@ No SHOULD exceptions were needed in the local preview. Installed host behavior a
 
 ## Standards
 
-**UI verdict — Pending** for installed host checks. The review of `848896e` against `origin/release/next` (`61ba9de`) identified five local MUST failures and one duplication concern. All six received fixes. The following notes pair each finding with its resolution. The remaining host evidence is Pana's own Back behavior and composer clearance, including a physical keyboard, under PANA-1, NAV-1 and SIZE-1. No staging install was authorized.
+**UI verdict — Pending** for the physical phone keyboard check (SIZE-1). The review of `848896e` against `origin/release/next` (`61ba9de`) identified five local MUST failures and one duplication concern. All six received fixes. The following notes pair each finding with its resolution. The [installed checks](#installed-development-checks) cover Pana's Back control, focus restoration and composer clearance under PANA-1, NAV-1 and SIZE-1.
 
 1. **ACTION-1, TASK-1 · MUST.** In `Progress.svelte`, Resume promised Pana research even for a checks-only run and omitted the recipient and shared data. In `lib/run.ts` the lookup descriptions included fields absent from real HTTP calls. The review now uses the pending steps and saved request, refreshes the available budget and discloses the fields for the simulated or installed route. The browser checked all six layouts and cancelled each review with both Escape and Cancel.
 2. **ACTION-1 · MUST.** In `Treg.svelte`, installed Connect sent a token immediately. A single confirmation now describes verification at treg.to, the balance read and potential retention in backups. Cancel leaves the field masked. Disconnect explains that runs awaiting only research continue without treg.
@@ -119,4 +125,4 @@ The independent [#11](https://github.com/juanelojga/pana-clay-replacement/issues
 6. **Review.** “Every paid run shows the most it could cost and the budget left before it starts.” Resume omitted the budget and overstated remaining research. It now shows the balance of the monthly budget after reservations, the original approval, actual spending, remaining ceiling, necessary research and shared data.
 7. **Identity across a full answer.** The follow-up review of `8a94a37` found that a third record could link two apparent matches by both name and profile. Two of six input orders created duplicates. Research now groups all linked matches before writing any row. All six orders produce a single row per company.
 
-**Totals** — Standards had seven findings, most importantly approval for external actions. Spec had seven findings, most importantly settlement above an approved maximum. The installed host and live settlement checks remain pending.
+**Totals** — Standards had seven findings, most importantly approval for external actions. Spec had seven findings, most importantly settlement above an approved maximum. See the [installed checks](#installed-development-checks) and [live spending record](treg-check.md#live-development-results) for subsequent evidence and remaining gaps.

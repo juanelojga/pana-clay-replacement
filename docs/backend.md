@@ -8,7 +8,7 @@ The [getting-started guide](getting-started.md) covers a trick's GUI. This page 
 | --- | --- |
 | **DOC** | Written in the Trick Builder guide |
 | **CODE** | Read in the server code that runs tricks or in the validator |
-| **HOST** | Checked by running a command on the staging host (Dec 5 2026). Other Pana instances may differ. |
+| **HOST** | Observed on staging on Dec 5 2026 unless another date is given. Other Pana instances may differ. |
 | **TEST** | Exercised locally with the shipped entry point and a simulated host. |
 | **INF** | Inferred from code or from real installed tricks; not confirmed |
 
@@ -323,11 +323,14 @@ Pana read this in the server code, the live SDK and shipped tricks on Dec 24 202
 
 #### Pana Leads background work and credentials
 
-For [#63](https://github.com/juanelojga/pana-clay-replacement/issues/63), staging Pana checked server and Backstage code on 28 December 2026. This was a questions-only check. No trick was installed on staging and no staging event, worker or notification was tried.
+For [#63](https://github.com/juanelojga/pana-clay-replacement/issues/63), staging Pana checked server and Backstage code on 28 December 2026. Two checks on 29 December covered different parts of the installed workflow.
 
 - **Process lifetime** [CODE]. Use `subprocess.Popen` with `start_new_session=True` and all three of `stdin`, `stdout` and `stderr` set to `subprocess.DEVNULL`. The handler must still reply with one JSON document and exit successfully within 30 seconds. The child can continue after that deadline. A restart can stop it. Leads saves the pending step and the call identity before each request. Resume can recover from a lost worker.
 - **Posting from the child** [CODE]. Pass `TRICK_ID` and `WEBHOOK_PORT` to the child. It can use the same local [owner notification](#5-how-the-gui-and-the-agent-call-it) endpoint as the handler. No session credential is needed. Post once after committing the last result. Delivery to chat can fail independently. An event with `notify: self` cannot suppress its wake for one reply. Leads uses `none` on column starts and resumes and explicitly wakes the owner only when Pana has research to do.
-- **Local check** [TEST, local only]. Two real handler processes returned before the checks were done. One detached worker drained both batches of eight simulated checks, saved results after 30 seconds and posted one completion message to an HTTP listener on loopback, which replied 204. Reproduce from `com.juanelojga.leads/` with the command below. This exercises the entry point, process handling and request format. The server timeout, delivery into a Pana session and behavior across an actual server restart still need an authorized host test.
+- **Timed worker** [HOST, TEST]. Staging Pana ran the [isolated test](../com.juanelojga.leads/tests/backend/test_handlers.py) in the installed Development 0.1.12 directory (`c9226bb`). The test passed in 34.7 seconds. Two handler subprocesses each submitted eight synthetic checks and returned while work was pending. A row still showed Checking. More than 30 seconds after both submissions, the test listener received one POST to `/tricks/com.juanelojga.leads/_api/notify` and replied 204. The final read showed all 16 checks saved. The listener queue was empty at that point. The test used a temporary home and data folder, simulated treg and a loopback listener. It left no worker running and needed no new trick.
+- **Delivery to chat** [HOST]. During the [live Development check](https://github.com/juanelojga/pana-clay-replacement/issues/85#issuecomment-8194054584), runs #26 and #27 each produced one completion message with counts, cost and a link. These calls were short. The timed test invoked subprocesses directly, so the live gateway's timeout and a server restart remain untested.
+
+To repeat the isolated check from `com.juanelojga.leads/`, allow at least 90 seconds for the test runner. Each handler still has its own 30-second timeout.
 
 ```sh
 LEADS_LONG_PROBE=1 PYTHONPATH=backend:tests/backend python3 -m unittest \
