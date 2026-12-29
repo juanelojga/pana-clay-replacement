@@ -233,6 +233,21 @@ class Handlers(unittest.TestCase):
             self.run_handler("QUERY", "overview"), {"ok": True, "count": 0, "tables": 0}
         )
 
+    def test_full_access_reaches_every_handler(self) -> None:
+        # The owner writes this file by hand, so capitals and spaces must not lock anyone out.
+        (self.data / "full_access.json").write_text('[" Ana@Example.com "]')
+        self.run_script(ROOT / "install.sh")  # an update keeps the list
+        refused = {"ok": False, "error": "Only the owner can use Pana Leads for now."}
+        for email in ["ana@example.com", "ANA@example.com"]:
+            self.env.update(TRICK_CALLER_ROLE="guest", TRICK_CALLER_EMAIL=email)
+            for section, kind in [("queries", "QUERY"), ("events", "EVENT")]:
+                for handler in MANIFEST[section]:
+                    with self.subTest(handler=handler, email=email):
+                        self.assertNotEqual(self.run_handler(kind, handler), refused)
+        self.env["TRICK_CALLER_EMAIL"] = "bob@example.com"
+        self.assertEqual(self.run_handler("QUERY", "list_tables"), refused)
+        self.assertEqual(self.run_handler("QUERY", "treg_status"), refused)
+
     def test_notify(self) -> None:
         for name, entry in MANIFEST["events"].items():
             expected = "self" if name == "company_search_started" else "none"
