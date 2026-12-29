@@ -8,6 +8,13 @@
 {#if run.cost_warning}
   <p role="alert">{run.cost_warning}</p>
 {/if}
+{#if run.unsaved}
+  <p>
+    {run.unsaved === 1 ? '1 company' : run.unsaved + ' companies'} from treg {run.unsaved === 1
+      ? 'was'
+      : 'were'} not saved: no readable name or website. The lookup may still have cost money.
+  </p>
+{/if}
 <p class="secondary">
   Started by {run.started_by} · <time datetime={run.created_at}>{dateLabel(run.created_at)}</time>
 </p>

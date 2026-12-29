@@ -2108,6 +2108,8 @@ def list_runs() -> Result:
             )
             if warning := request.get("cost_warning"):
                 item["cost_warning"] = warning
+            if unsaved := request.get("unsaved"):
+                item["unsaved"] = unsaved
             if "start_revision" in request:
                 item["start_revision"] = request["start_revision"]
             item["resume_cost"] = spending.dollars(resume_cost(r))

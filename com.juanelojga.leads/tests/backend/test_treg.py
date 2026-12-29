@@ -959,6 +959,76 @@ class Replays(Paid):
         self.assertEqual(self.cell(col, 2)["email_status"], "not_found")
         self.assertEqual(self.history()["real_cost"], 0.002)
 
+    def lookup_companies(self, *companies: dict[str, Any]) -> tuple[Any, str]:
+        """One paid search that treg answers with a page for each company."""
+        self.connect()
+        params = {"table_id": 1, "description": "Databases", "max_rows": len(companies)}
+        run = self.event(
+            "company_search_started",
+            **params,
+            try_treg=True,
+            expected_cost=round(0.03 * len(companies), 2),
+        )["run_id"]
+        self.claim(run)
+        replies: list[tuple[dict[str, Any], dict[str, str]]] = [
+            (
+                {
+                    "output": {"companies": [company], "next_cursor": f"page{i}"},
+                    "_treg": {"charged_micro": 7000},
+                },
+                {},
+            )
+            for i, company in enumerate(companies)
+        ]
+        with (
+            patch("subprocess.Popen", side_effect=foreground),
+            patch("mock_treg.reply", side_effect=replies),
+            patch("app.notify_owner") as notify,
+        ):
+            self.event("companies_found", run_id=run, companies="[]", done=True)
+        return self.history(1), notify.call_args.args[0]
+
+    def test_company_lookup_reads_each_provider_format(self) -> None:
+        # Shaped like treg's published examples for the providers that accept a description.
+        exa = {
+            "id": "https://exa.ai/library/organization/1",
+            "title": "Pine | Vector database",
+            "url": "https://www.pine.example/",
+            "entities": [{"type": "company", "properties": {"name": "Pine"}}],
+        }
+        exa_title = {"title": "Oak", "url": "https://oak.example/", "entities": []}
+        leadocean = {
+            "company_data": {"company_name": "Elm", "company_domain": "elm.example"},
+            "meta": {},
+        }
+        parallel = {"name": "Fir", "url": "https://fir.example/about", "description": "Search"}
+        info, message = self.lookup_companies(exa, exa_title, leadocean, parallel)
+        rows = [(self.cell(1, i), self.cell(2, i)) for i in range(1, 5)]
+        self.assertEqual(
+            [(name["value"], domain["value"], name["source"]) for name, domain in rows],
+            [
+                ("Pine", "pine.example", "https://www.pine.example/"),
+                ("Oak", "oak.example", "https://oak.example/"),
+                ("Elm", "elm.example", "https://elm.example"),
+                ("Fir", "fir.example", "https://fir.example/about"),
+            ],
+        )
+        self.assertNotIn("unsaved", info)
+        self.assertNotIn("not saved", message)
+
+    def test_paid_company_that_cannot_be_read_is_reported(self) -> None:
+        profile = {"name": "Pine", "url": "https://uk.linkedin.com/company/pine"}
+        info, message = self.lookup_companies(
+            profile, {"unexpected": True}, {"title": "Oak", "url": "https://oak.example/"}
+        )
+        self.assertEqual(self.rows()["total"], 1)
+        self.assertEqual((info["done"], info["unsaved"], info["real_cost"]), (1, 2, 0.021))
+        self.assertEqual(
+            message,
+            "Pana Leads finished a company search. Found 1 of 3 companies. "
+            "2 from treg were not saved: no readable name or website. It cost $0.021.",
+        )
+
     def test_cursor_cycle_ends_the_search_without_rebilling_a_page(self) -> None:
         self.connect()
         params = {"table_id": 1, "description": "Clinics", "max_rows": 5, "try_treg": True}

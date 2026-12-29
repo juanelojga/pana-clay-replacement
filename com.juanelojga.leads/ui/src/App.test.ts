@@ -1891,3 +1891,22 @@ it('restores the filtered people selection and focus on Back from its linked com
   ).toBe(true);
   await waitFor(() => expect(document.activeElement).toBe(button('View companies')));
 }, 12000);
+
+it('shows paid companies from treg that could not be saved', async () => {
+  const api = await addScore();
+  await click('Review run');
+  await click('Run 5 rows');
+  await screen.findByText(/0 of 5 done/, {}, { timeout: 4000 });
+  const [run] = (await api.listRuns({ table_id: 1 })).items;
+  vi.spyOn(api, 'listRuns').mockResolvedValue({
+    ok: true,
+    items: [{ ...run, state: 'finished', left: 0, max_cost: 0.02, real_cost: 0.014, unsaved: 2 }],
+  });
+  document.dispatchEvent(new Event('visibilitychange'));
+  const notes = await screen.findAllByText(
+    /2 companies from treg were not saved/,
+    {},
+    { timeout: 4000 },
+  );
+  expect(notes[0].textContent).toContain('no readable name or website');
+}, 14000);
