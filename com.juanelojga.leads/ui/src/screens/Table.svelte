@@ -2,13 +2,16 @@
   import { removeRows } from '../lib/remove';
   import { type Leads, labelCount, stateText } from '../lib/leads.svelte';
   import type { LeadRow, Column, Cell } from '../lib/api';
-  import { display, link, rowName, money } from '../lib/values';
+  import { progressText, display, link, rowName, money } from '../lib/values';
   import { pana } from '../lib/design';
   import RunCost from '../lib/RunCost.svelte';
   import Progress from './Progress.svelte';
   import Filters from './Filters.svelte';
   import RunSetup from './RunSetup.svelte';
   import Columns from './Columns.svelte';
+  import BulkApproval from '../lib/BulkApproval.svelte';
+  import Export from '../lib/Export.svelte';
+  import ApprovalBadge from '../lib/ApprovalBadge.svelte';
   import EmailBadge from '../lib/EmailBadge.svelte';
   import Icon from '../lib/Icon.svelte';
   let { store }: { store: Leads } = $props();
@@ -39,10 +42,17 @@
     const label = 'Open ' + rowName(row, name);
     return col.id === name.id ? label : label + ' · ' + cellText(row.cells[col.id], col);
   }
-  function select(row: LeadRow) {
-    v.selected = v.selected.includes(row.id)
-      ? v.selected.filter((id) => id !== row.id)
-      : [...v.selected, row.id];
+  const onPage = $derived(page.items.filter((row) => store.selectedIds.includes(row.id)).length);
+  function select(rows: LeadRow[], checked: boolean) {
+    if (store.busy || store.changing || store.decision) return;
+    const keep = v.selected.filter((row) => !rows.some((r) => r.id === row.id));
+    const selected = checked ? [...keep, ...rows] : keep;
+    problem = '';
+    if (selected.length > 500) {
+      problem = 'Select up to 500 people at a time.';
+      return;
+    }
+    v.selected = selected;
   }
   function sort(col: Column) {
     store.changeView({
@@ -68,17 +78,28 @@
     <span class="email-cell">
       <EmailBadge {cell} />{#if cell?.value}<span>{text}</span>{/if}
     </span>
-  {:else if cell?.state === 'done'}{text}
+  {:else if cell?.state === 'done'}
+    {#if col.type === 'text' || col.type === 'ai'}
+      <span class="value-preview">{text}</span>
+    {:else}{text}{/if}
   {:else}<span class="secondary">{text}</span>{/if}
+{/snippet}
+{#snippet match(row: LeadRow)}
+  {@const status = row.cells[name.id]?.company_match}
+  {#if status}
+    <span class="pana-badge" class:pana-badge--warning={status === 'candidate'}>
+      {status === 'candidate' ? 'Candidate' : 'Confirmed match'}
+    </span>
+  {/if}
 {/snippet}
 {#snippet checkbox(row: LeadRow)}
   <input
     type="checkbox"
     class="pana-checkbox"
     aria-label="Select {rowName(row, name)}"
-    disabled={store.changing}
-    checked={v.selected.includes(row.id)}
-    onchange={() => select(row)}
+    disabled={store.changing || !!store.busy}
+    checked={store.selectedIds.includes(row.id)}
+    onchange={(e) => select([row], e.currentTarget.checked)}
   />
 {/snippet}
 <div class="heading">
@@ -150,6 +171,7 @@
     </button>
     {#if v.runOpen && !store.running}<RunSetup {store} />{/if}
     <Columns {store} />
+    <Export {store} />
     {#if store.runs.length}
       <details class="panel" bind:open={v.historyOpen}>
         <summary class="pana-button pana-button--secondary pana-button--sm" id="history">
@@ -181,8 +203,7 @@
                   </span>
                   <span class="pana-list__description">{run.description}</span>
                   <span class="pana-list__description">
-                    {run.done} of {run.total}
-                    {run.kind === 'company_search' ? 'found' : 'done'}
+                    {progressText(run)}
                   </span>
                   <RunCost {run} />
                 </div>
@@ -195,11 +216,20 @@
   </div>
   {#if v.selected.length}
     <div class="toolbar">
-      <span role="status">{v.selected.length} selected on this page</span>
+      <span role="status">
+        {v.selected.length} selected{table.kind === 'people' && page.matching > 100
+          ? ' across pages'
+          : ' on this page'}
+      </span>
+      {#if table.kind === 'people'}<BulkApproval {store} {email} />{/if}
       <button
         type="button"
         class="pana-button pana-button--secondary pana-button--sm"
-        onclick={() => (v.selected = [])}
+        disabled={!!store.busy}
+        onclick={() => {
+          v.selected = [];
+          problem = '';
+        }}
       >
         Clear selection
       </button>
@@ -255,18 +285,20 @@
                     type="checkbox"
                     class="pana-checkbox"
                     aria-label="Select all rows on this page"
-                    disabled={!page.items.length || store.changing}
-                    checked={!!page.items.length && v.selected.length === page.items.length}
-                    indeterminate={!!v.selected.length && v.selected.length < page.items.length}
-                    onchange={(e) =>
-                      (v.selected = e.currentTarget.checked ? page.items.map((r) => r.id) : [])}
+                    disabled={!page.items.length || store.changing || !!store.busy}
+                    checked={!!page.items.length && onPage === page.items.length}
+                    indeterminate={!!onPage && onPage < page.items.length}
+                    onchange={(e) => select(page.items, e.currentTarget.checked)}
                   />
                 </th>
+                {#if table.kind === 'people'}<th scope="col" data-key="approval" data-width="148px">
+                    Approval
+                  </th>{/if}
                 {#each visible as col (col.id)}
                   <th
                     scope="col"
                     data-key={col.id}
-                    data-width="1fr"
+                    data-width={col.type === 'work_email' ? '240px' : '1fr'}
                     data-min-width="168"
                     aria-sort={String(col.id) === v.sort
                       ? v.direction === 'asc'
@@ -285,8 +317,19 @@
             </thead>
             <tbody>
               {#each page.items as row (row.id)}
-                <tr data-key={row.id} aria-selected={v.selected.includes(row.id)}>
+                <tr data-key={row.id} aria-selected={store.selectedIds.includes(row.id)}>
                   <td>{@render checkbox(row)}</td>
+                  {#if table.kind === 'people'}
+                    <td>
+                      <div class="email-cell">
+                        {#if row.approval}<ApprovalBadge approval={row.approval} />{/if}
+                        {#if row.blocked}<span>Do not contact</span>{/if}
+                        {#if !email || !visible.includes(email)}<EmailBadge
+                            cell={email ? row.cells[email.id] : undefined}
+                          />{/if}
+                      </div>
+                    </td>
+                  {/if}
                   {#each visible as col, i (col.id)}
                     <td>
                       {#if col.id === name.id || (!visible.includes(name) && i === 0)}
@@ -300,6 +343,7 @@
                         >
                           {@render value(row.cells[col.id], col)}
                         </button>
+                        {@render match(row)}
                       {:else if col.builtin === 'profile_link' && link(row.cells[col.id]?.value ?? '')}
                         <a
                           class="pana-link pana-link--underline"
@@ -369,7 +413,14 @@
                 <span class="mobile-details" id="row-details-{row.id}">
                   {#if table.kind === 'people'}<span class="pana-list__description">
                       {row.company?.name || 'No company'}
-                    </span>{/if}
+                    </span>
+                    {#if row.approval}<span class="toolbar">
+                        <ApprovalBadge approval={row.approval} />{#if row.blocked}<span>
+                            Do not contact
+                          </span>{/if}
+                      </span>{/if}
+                  {/if}
+                  {@render match(row)}
                   {#if domain}<span class="pana-list__description">
                       {row.cells[domain.id]?.value}
                     </span>{/if}
@@ -433,3 +484,14 @@
     {/if}
   {/if}
 </div>
+
+<style>
+  /* Keep adjacent rows comparable. Opening a row shows the complete value. */
+  .value-preview {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    overflow: hidden;
+  }
+</style>

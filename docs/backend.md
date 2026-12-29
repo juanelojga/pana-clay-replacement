@@ -214,7 +214,7 @@ A trick that already shipped with a schema made by `install.sh` has `user_versio
 
 ### Reply size and paging
 
-Pana checked the server code on 24 December 2026. The event and query runner reads all of stdout into memory and parses one JSON document. Neither the runner nor the trick route has a response byte cap. The field and request limits above apply to input. The 30-second deadline and available memory still apply. The hosted SDK and proxy limits remain unverified.
+Pana checked the server code on 24 December 2026. The event and query runner reads all of stdout into memory and parses one JSON document. Neither the runner nor the trick route has a response byte cap. The field and request limits above apply to input. The 30-second deadline and available memory still apply. On 29 December 2026 staging Pana found no explicit response byte limit or abort timer in the v3 SDK query path. The hosted proxy remains unverified. See the [500-row runner and local browser checks](clay-replacement/approval-export.md#platform-checks).
 
 Pana Leads keeps 100 rows per page. A page could carry 25 million value characters before JSON escaping, so fetch only the requested page. A claim may return 5,000 known domains. Long replies to the agent can arrive in a file.
 

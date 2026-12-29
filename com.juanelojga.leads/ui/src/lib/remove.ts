@@ -1,5 +1,5 @@
 import { tick } from 'svelte';
-import type { LeadRow } from './api';
+import type { LeadRow, RowDetail } from './api';
 import { focus } from './design';
 import { labelCount, message, type Leads } from './leads.svelte';
 import { rowName } from './values';
@@ -12,7 +12,7 @@ function targets(store: Leads): LeadRow[] {
       { id, revision, cells: Object.fromEntries(cells.map((cell) => [cell.column_id, cell])) },
     ];
   }
-  return store.page.items.filter((row) => store.view.selected.includes(row.id));
+  return store.view.selected;
 }
 
 function describe(store: Leads, rows: LeadRow[]) {
@@ -27,7 +27,7 @@ function describe(store: Leads, rows: LeadRow[]) {
   return new Intl.ListFormat('en').format(labels);
 }
 
-function reviewedRows(rows: LeadRow[]) {
+export function reviewedRows(rows: LeadRow[]) {
   return JSON.stringify(rows.map(({ id, revision }) => ({ id, revision })));
 }
 
@@ -49,6 +49,9 @@ export async function removeRows(store: Leads) {
       ' from “' +
       table.name +
       '”, including all saved values and any pending research.' +
+      (table.kind === 'people'
+        ? ' Decisions here are removed. Copies in other tables stay and the people can be imported again.'
+        : '') +
       (table.people_table_id ? ' Linked people are kept with the company name.' : '') +
       (edits ? ' You will also lose ' + labelCount(edits, 'unsaved edit') + '.' : ''),
     action,
@@ -69,6 +72,9 @@ export async function removeRows(store: Leads) {
     }
     await store.api.rowsRemoved({ table_id: table.id, row_ids });
     for (const { id } of selected) delete store.drafts.edits[id];
+    store.view.selected = store.view.selected.filter(
+      (row) => !selected.some((s) => s.id === row.id),
+    );
     if (store.route === origin && origin.screen === 'row') {
       const parent = { screen: 'table', table: table.id } as const;
       if (origin.deep) void store.open(parent, true);
@@ -86,5 +92,57 @@ export async function removeRows(store: Leads) {
     // Disabling Remove during the request can leave focus on the document.
     await tick();
     if (store.route === origin && document.activeElement === document.body) focus('remove-rows');
+  }
+}
+
+export async function deletePerson(store: Leads, row: RowDetail, name: string) {
+  if (store.busy || store.decision) return '';
+  const origin = store.route;
+  const known = row.cells.some(
+    (c) => (c.type === 'work_email' || c.type === 'email') && (c.value || c.candidates?.length),
+  );
+  const company = row.company?.name;
+  const approved = await store.confirm(
+    'Delete ' + name + (company ? ' at ' + company : '') + '?',
+    'This removes the person from every table, including any copies with the same email. ' +
+      (known
+        ? 'Known addresses will be blocked from reimport.'
+        : 'No email is known. A later import could add this person again.') +
+      (store.drafts.edits[row.id] ? ' Your unsaved edit will be lost.' : '') +
+      ' This cannot be undone.',
+    'Delete from every table',
+  );
+  if (!approved || store.busy || store.route !== origin) return '';
+  store.busy = 'delete-person';
+  try {
+    const latest = await store.api.getRow({ id: row.id });
+    if (store.route !== origin) return '';
+    if (latest.row.revision !== row.revision) {
+      await store.refresh();
+      return 'This person changed. Review the row and try again.';
+    }
+    const result = await store.api.personDeleted({ row_id: row.id });
+    delete store.drafts.edits[row.id];
+    store.view.selected = [];
+    if (store.route === origin) {
+      const parent = { screen: 'table', table: row.table_id } as const;
+      store.nextNotice =
+        'Deleted ' +
+        labelCount(result.removed) +
+        '. ' +
+        (result.blocked
+          ? 'Known addresses are blocked from reimport.'
+          : 'No email was known. A later import could add this person again.');
+      if (origin.deep) void store.open(parent, true);
+      else store.back(parent);
+    } else await store.refresh();
+    return '';
+  } catch (error) {
+    await store.refresh();
+    return message(error, "Couldn't confirm deletion. Check the row before trying again.");
+  } finally {
+    store.busy = '';
+    await tick();
+    if (store.route === origin && document.activeElement === document.body) focus('delete-person');
   }
 }

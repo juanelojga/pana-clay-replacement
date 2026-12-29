@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { removeRows } from '../lib/remove';
+  import { removeRows, deletePerson } from '../lib/remove';
   import { tick } from 'svelte';
+  import PersonReview from '../lib/PersonReview.svelte';
   import Evidence from '../lib/Evidence.svelte';
   import Field from '../lib/Field.svelte';
   import Icon from '../lib/Icon.svelte';
@@ -60,30 +61,38 @@
   <p class="secondary">{store.table?.name}</p>
   <h1 id="screen-heading" tabindex="-1">{name}</h1>
 </div>
-{#if index !== -1}
+{#if index !== -1 || store.page.previous !== undefined}
   <nav class="heading" aria-label="Rows in the current view">
     <button
       type="button"
       class="pana-button pana-button--secondary pana-icon-button"
       aria-label="Previous row"
-      disabled={!!store.busy || index + offset === 0}
+      disabled={!!store.busy ||
+        (store.page.previous === undefined ? index + offset === 0 : !store.page.previous)}
       onclick={() => store.stepRow(-1)}
     >
       <Icon name="arrow-left-01" />
     </button>
     <span class="secondary">
-      {(offset + index + 1).toLocaleString()} of {store.page.matching.toLocaleString()}
+      {#if index >= 0}{(offset + index + 1).toLocaleString()} of {store.page.matching.toLocaleString()}
+      {:else}Outside current filters · {store.page.matching.toLocaleString()} matching{/if}
     </span>
     <button
       type="button"
       class="pana-button pana-button--secondary pana-icon-button"
       aria-label="Next row"
-      disabled={!!store.busy || index + offset + 1 >= store.page.matching}
+      disabled={!!store.busy ||
+        (store.page.following === undefined
+          ? index + offset + 1 >= store.page.matching
+          : !store.page.following)}
       onclick={() => store.stepRow(1)}
     >
       <Icon name="arrow-right-01" />
     </button>
   </nav>
+{/if}
+{#if row.approval}
+  {#key row.id}<PersonReview {store} {row} {name} />{/key}
 {/if}
 <ul class="pana-list pana-list--divided pana-list--wrap" role="list" aria-label="Values">
   {#each row.cells as cell (cell.column_id)}
@@ -161,15 +170,39 @@
   {/each}
 </ul>
 <div class="danger">
-  <button
-    id="remove-rows"
-    type="button"
-    class="pana-button pana-button--destructive"
-    aria-busy={store.busy === 'remove'}
-    disabled={!!store.busy}
-    onclick={remove}
-  >
-    Remove row
-  </button>
+  {#if row.approval}
+    <div>
+      <h2>Remove or delete</h2>
+      <p class="secondary">
+        Remove row affects this table only. Delete person applies across all tables.
+      </p>
+    </div>
+  {/if}
+  <div class="toolbar">
+    <button
+      id="remove-rows"
+      type="button"
+      class="pana-button"
+      class:pana-button--secondary={!!row.approval}
+      class:pana-button--destructive={!row.approval}
+      aria-busy={store.busy === 'remove'}
+      disabled={!!store.busy}
+      onclick={remove}
+    >
+      Remove row
+    </button>
+    {#if row.approval}
+      <button
+        type="button"
+        id="delete-person"
+        class="pana-button pana-button--destructive"
+        disabled={!!store.busy}
+        aria-busy={store.busy === 'delete-person'}
+        onclick={async () => (removeError = await deletePerson(store, row, name))}
+      >
+        {store.busy === 'delete-person' ? 'Deleting…' : 'Delete person'}
+      </button>
+    {/if}
+  </div>
   {#if removeError}<p role="alert">{removeError}</p>{/if}
 </div>

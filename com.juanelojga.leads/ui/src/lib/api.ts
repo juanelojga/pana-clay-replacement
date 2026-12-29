@@ -8,6 +8,8 @@ export type RunSummary = {
   kind: 'company_search' | 'column' | 'find_people' | 'work_email';
   state: 'running' | 'stopped' | 'paused' | 'finished';
   done: number;
+  candidates?: number;
+  confirmed?: number;
   total: number;
 };
 export type Run = RunSummary & {
@@ -48,6 +50,7 @@ export type LeadTable = {
   created_at: string;
 };
 export type Summary = LeadTable & {
+  approved?: number;
   columns: number;
   last_run: (RunSummary & { at: string }) | null;
 };
@@ -75,6 +78,9 @@ export type Column = {
 };
 export type EmailStatus = 'verified' | 'risky' | 'probable' | 'not_found';
 export type Cell = {
+  company_match?: 'candidate' | 'confirmed';
+  search_run?: number | null;
+  checks?: { criterion: string; met: boolean; evidence: string; source: string }[];
   provider?: string;
   cost?: number;
   email_status?: EmailStatus | null;
@@ -86,9 +92,24 @@ export type Cell = {
   by_hand: boolean;
   date: string;
 };
-type RowRef = { company?: { row_id: number | null; name: string }; id: number; revision: string };
+export type Approval = 'pending' | 'approved' | 'rejected';
+export type DecisionEntry = {
+  action: 'approved' | 'rejected' | 'undone' | 'reset_by_edit' | 'reset_by_do_not_contact';
+  by: string;
+  at: string;
+};
+type RowRef = {
+  approval?: Approval;
+  decided_by?: string | null;
+  decided_at?: string | null;
+  blocked?: boolean;
+  company?: { row_id: number | null; name: string };
+  id: number;
+  revision: string;
+};
 export type LeadRow = RowRef & { cells: Record<number, Cell | undefined> };
 export type RowDetail = RowRef & {
+  decisions?: DecisionEntry[];
   table_id: number;
   cells: (Cell & { column_id: number; name: string; type: Column['type'] })[];
 };
@@ -105,6 +126,8 @@ export type GetTableReply = Result & {
 export type ListRowsReply = Result & {
   items: LeadRow[];
   matching: number;
+  previous?: number | null;
+  following?: number | null;
   offset?: number;
   total: number;
   next?: number;
@@ -156,6 +179,31 @@ export type TregStatusReply = Result & {
   left: number | null;
   limits: Limits | null;
   problem: 'token' | 'unreachable' | null;
+};
+
+export type ContactEntry = {
+  id: number;
+  kind: 'domain' | 'email' | 'hash';
+  value: string;
+  reason: string;
+  added_at: string;
+  added_by: string;
+};
+export type ListDoNotContactReply = Result & { items: ContactEntry[]; next?: number };
+export type AddedContacts = Result & {
+  added: number;
+  already_listed: number;
+  invalid: string[];
+  unapproved: number;
+};
+export type ExportScope = 'all' | 'approved';
+export type ExportTableReply = Result & {
+  columns: string[];
+  rows: string[][];
+  exported: number;
+  left_out: number;
+  next?: number;
+  revision?: string;
 };
 
 // pana:types (npm run trick:add inserts reply types above this line)
@@ -260,6 +308,28 @@ export function createApi(trick: TrickSdk) {
       call(trick.sendEvent<Result & { balance: number }>('treg_connected', input)),
     tregLimitsSet: (input: Limits) => call(trick.sendEvent<Result>('treg_limits_set', input)),
     tregDisconnected: () => call(trick.sendEvent<Result & { paused: number }>('treg_disconnected')),
+    personRejected: (input: { row_id: number }) =>
+      call(trick.sendEvent<Result>('person_rejected', input)),
+    decisionUndone: (input: { row_id: number }) =>
+      call(trick.sendEvent<Result>('decision_undone', input)),
+    listDoNotContact: (input: { search: string; before: string }) =>
+      call(trick.query<ListDoNotContactReply>('list_do_not_contact', input)),
+    doNotContactAdded: (input: { entries: string; reason: string }) =>
+      call(trick.sendEvent<AddedContacts>('do_not_contact_added', input)),
+    doNotContactRemoved: (input: { id: number }) =>
+      call(trick.sendEvent<Result>('do_not_contact_removed', input)),
+    personDeleted: (input: { row_id: number }) =>
+      call(
+        trick.sendEvent<Result & { removed: number; blocked: boolean }>('person_deleted', input),
+      ),
+    personApproved: (input: { row_id: number; accept_risk: boolean }) =>
+      call(trick.sendEvent<Result>('person_approved', input)),
+    peopleApproved: (input: { table_id: number; row_ids: string }) =>
+      call(
+        trick.sendEvent<Result & { approved: number; left_out: Counts }>('people_approved', input),
+      ),
+    exportTable: (input: { table_id: string; scope: ExportScope; offset: string }) =>
+      call(trick.query<ExportTableReply>('export_table', input)),
     // pana:api (npm run trick:add inserts methods above this line)
   };
 }

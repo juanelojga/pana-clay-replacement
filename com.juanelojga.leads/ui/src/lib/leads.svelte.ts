@@ -9,6 +9,7 @@ import {
   type LeadTable,
   type LeadRow,
   type ListRowsReply,
+  type ListDoNotContactReply,
   type ListRunsReply,
   type RowDetail,
   type Run,
@@ -16,10 +17,10 @@ import {
   type TregStatusReply,
   type Limits,
 } from './api';
-import { columnKey, refreshColumn, type Drafts } from './drafts';
+import { newDraft, columnKey, refreshColumn, type Drafts } from './drafts';
 
 export type Route = {
-  screen: 'tables' | 'treg' | 'new' | 'table' | 'column' | 'row' | 'add';
+  screen: 'tables' | 'contacts' | 'treg' | 'new' | 'table' | 'column' | 'row' | 'add';
   table?: number;
   column?: number;
   row?: number;
@@ -44,7 +45,7 @@ export const freshView = () => ({
   columnsOpen: false,
   historyOpen: false,
   runOpen: false,
-  selected: [] as number[],
+  selected: [] as LeadRow[],
 });
 const home: Route = { screen: 'tables' };
 const emptyPage = (): ListRowsReply => ({ ok: true, items: [], matching: 0, total: 0 });
@@ -93,10 +94,14 @@ export class Leads {
   ready = $state(false);
   problem = $state('');
   notice = $state('');
+  nextNotice = '';
   busy = $state('');
   changing = $state(false);
   treg = $state.raw<TregStatusReply | null>(null);
   amounts = $state<Partial<Record<keyof Limits, string>>>({});
+  contactPage = $state.raw<ListDoNotContactReply>({ ok: true, items: [] });
+  contactView = $state({ search: '', cursors: [] as number[] });
+  contactDraft = $state({ open: false, text: '', reason: '', file: newDraft().csv });
   tables = $state.raw<Summary[]>([]);
   table = $state.raw<LeadTable | null>(null);
   columns = $state.raw<Column[]>([]);
@@ -109,7 +114,9 @@ export class Leads {
     this.runs.find((r) => r.column_id === this.route.column && r.scope === 'test'),
   );
   running = $derived(this.runs.find((r) => r.state === 'running' || r.state === 'paused'));
+  tableGeneration = $state(0);
   view = $state(freshView());
+  selectedIds = $derived(this.view.selected.map((row) => row.id));
   drafts = $state<Drafts>({
     runs: {},
     filters: {},
@@ -129,6 +136,11 @@ export class Leads {
   #keys = new SvelteMap<string, string>();
   constructor(api: Api) {
     this.api = api;
+  }
+
+  hasUnsavedEdit(row: number, column: number, saved: string) {
+    const draft = this.drafts.edits[row];
+    return draft?.column === column && draft.value !== saved;
   }
 
   #changed(name: string, value: unknown) {
@@ -177,7 +189,8 @@ export class Leads {
     this.decision?.resolve(false);
     this.route = route;
     this.problem = '';
-    this.notice = '';
+    this.notice = this.nextNotice;
+    this.nextNotice = '';
     this.ready = false;
     this.changing = false;
     this.#scroll = position;
@@ -208,6 +221,11 @@ export class Leads {
     const route = this.route;
     if (!route.row || !route.table || this.busy) return;
     const index = this.page.items.findIndex((r) => r.id === route.row);
+    const neighbor = step === 1 ? this.page.following : this.page.previous;
+    if (neighbor !== undefined) {
+      if (neighbor) await this.open({ ...route, row: neighbor }, true);
+      return;
+    }
     if (index === -1) return;
     this.busy = 'step';
     try {
@@ -296,7 +314,12 @@ export class Leads {
         v.filters = [{ column_id: email.id, op: 'email_status_is', value: route.emailStatus }];
       } else this.notice = 'This email filter is unavailable. Showing all rows.';
     }
-    const filters = v.filters.filter((f) => columns.some((c) => c.id === f.column_id));
+    const filters = v.filters.filter(
+      (f) =>
+        f.op === 'approval_is' ||
+        f.op === 'blocked_is' ||
+        columns.some((c) => c.id === f.column_id),
+    );
     const sort = columns.some((c) => String(c.id) === v.sort) ? v.sort : '';
     const { items: runs, spending } = await this.api.listRuns({ table_id });
     if (generation !== this.#wanted) return;
@@ -329,10 +352,20 @@ export class Leads {
     if (detail && this.#changed('row', detail)) this.row = detail;
     if (this.#changed('runs', runs)) this.runs = runs;
     if (this.#changed('tableSpending', spending)) this.tableSpending = spending;
-    if (this.#changed('page', page)) this.page = page;
+    const changed = this.#changed('page', page);
+    if (poll && changed) this.tableGeneration++;
+    if (changed) this.page = page;
     if (route.screen === 'table' && v.selected.length) {
-      const selected = v.selected.filter((id) => page.items.some((r) => r.id === id));
-      if (selected.length !== v.selected.length) v.selected = selected;
+      const byId = new SvelteMap(page.items.map((row) => [row.id, row]));
+      const across = this.table?.kind === 'people' && page.matching > 100;
+      const selected = v.selected
+        .filter((row) => across || byId.has(row.id))
+        .map((row) => byId.get(row.id) ?? row);
+      if (
+        selected.length !== v.selected.length ||
+        selected.some((row, i) => row.revision !== v.selected[i].revision)
+      )
+        v.selected = selected;
     }
   }
   async #read(generation: number, poll: boolean) {
@@ -344,7 +377,15 @@ export class Leads {
         if (generation !== this.#wanted) return;
         this.treg = status;
       }
-      if (route.screen === 'treg') {
+      if (route.screen === 'contacts') {
+        const { search, cursors } = this.contactView;
+        const page = await this.api.listDoNotContact({
+          search,
+          before: String(cursors.at(-1) ?? ''),
+        });
+        if (generation !== this.#wanted) return;
+        if (this.#changed('contacts', page)) this.contactPage = page;
+      } else if (route.screen === 'treg') {
         const data = await this.api.tregStatus();
         if (generation === this.#wanted) this.treg = data;
       } else if (route.screen === 'tables') {
@@ -369,16 +410,20 @@ export class Leads {
       }
       this.problem = message(
         error,
-        this.changing
-          ? "Couldn't load these results. Try again or clear your filters."
-          : this.ready
-            ? "Couldn't refresh. Showing the last results."
-            : "Couldn't load this view. Check your connection.",
+        this.changing && route.screen === 'contacts'
+          ? "Couldn't load these entries. Try again or clear your search."
+          : this.changing
+            ? "Couldn't load these results. Try again or clear your filters."
+            : this.ready
+              ? "Couldn't refresh. Showing the last results."
+              : "Couldn't load this view. Check your connection.",
       );
     }
     if (generation === this.#wanted) await this.#restore(generation);
   }
   refresh = (poll = false): Promise<void> => {
+    // Withdraw completed files before any network request, including a failed refresh.
+    if (!poll && this.route.screen === 'table') this.tableGeneration++;
     this.#wanted++;
     if (!this.#load) this.#load = this.#drain(poll);
     return this.#load;
@@ -395,13 +440,26 @@ export class Leads {
       this.#load = null;
     }
   }
+  changeContacts(search: string, cursors: number[] = [], delay = 0) {
+    this.changing = true;
+    this.contactView = { search, cursors };
+    clearTimeout(this.#timer);
+    if (delay) {
+      this.#wanted++;
+      this.#timer = setTimeout(() => void this.refresh(), delay);
+    } else void this.refresh();
+  }
   changeView(update: Partial<ReturnType<typeof freshView>>, delay = 0) {
     if (this.route.emailStatus && update.filters) {
       delete this.route.emailStatus;
       history.replaceState({ leads: $state.snapshot(this.route) }, '');
     }
     this.changing = true;
-    Object.assign(this.view, { offset: 0, selected: [] }, update);
+    const paging =
+      this.table?.kind === 'people' &&
+      Object.keys(update).length === 1 &&
+      update.offset !== undefined;
+    Object.assign(this.view, { offset: 0, selected: paging ? this.view.selected : [] }, update);
     clearTimeout(this.#timer);
     if (delay) {
       this.#wanted++;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { progressText } from '../lib/values';
   import { tick } from 'svelte';
   import { type Summary } from '../lib/api';
   import { labelCount, message, type Leads } from '../lib/leads.svelte';
@@ -82,6 +83,14 @@
   <h1 tabindex="-1" id="screen-heading">Tables</h1>
   <div class="toolbar">
     <button
+      id="contacts"
+      type="button"
+      class="pana-button pana-button--secondary"
+      onclick={() => store.open({ screen: 'contacts' })}
+    >
+      Do not contact
+    </button>
+    <button
       type="button"
       class="pana-button pana-button--secondary"
       id="treg"
@@ -142,11 +151,12 @@
                 {table.kind === 'companies' ? 'Companies' : 'People'} · {labelCount(table.rows)} · {labelCount(
                   table.columns,
                   'column',
-                )}
+                )}{#if table.kind === 'people'}
+                  · {(table.approved ?? 0).toLocaleString()} approved{/if}
               </span>
               {#if run}<span class="pana-list__description">
                   {run.kind === 'company_search' ? 'Search' : 'Research'}
-                  {run.state} · {run.done} of {run.total}
+                  {run.state} · {progressText(run)}
                 </span>{/if}
             </span>
           </button>

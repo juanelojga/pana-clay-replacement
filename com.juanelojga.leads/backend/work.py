@@ -26,7 +26,7 @@ def review_revision(conn: sqlite3.Connection, rows: list[int], request: object) 
     return revision.hexdigest()
 
 
-def expire_claims(conn: sqlite3.Connection, run_id: int, claimed: str, stamp: str) -> None:
+def expire_claims(conn: sqlite3.Connection, run_id: int, claimed: str, stamp: str) -> list[int]:
     expired = conn.execute(
         """UPDATE work SET attempts=attempts+1, claimed_at=NULL,
             state=CASE WHEN attempts+1>=? THEN 'failed' ELSE 'pending' END
@@ -39,6 +39,7 @@ def expire_claims(conn: sqlite3.Connection, run_id: int, claimed: str, stamp: st
         VALUES(?,?,'','failed',?)""",
         ((row["row_id"], row["column_id"], stamp) for row in expired if row["state"] == "failed"),
     )
+    return [row["row_id"] for row in expired if row["state"] == "failed"]
 
 
 def claim_rows(
@@ -69,11 +70,15 @@ def claimed_cell(
 ) -> sqlite3.Row | None:
     """A previous save wins even when its acknowledgement got lost."""
     item: sqlite3.Row | None = conn.execute(
-        """SELECT w.id,w.row_id,w.column_id,w.state,w.step,w.claimed_at,c.by_hand
+        """SELECT w.id,w.row_id,w.column_id,w.state,w.result,w.step,w.claimed_at,c.by_hand
         FROM work w LEFT JOIN cells c ON c.row_id=w.row_id AND c.column_id=w.column_id
         WHERE w.run_id=? AND w.id=? AND w.column_id IS NOT NULL""",
         (run_id, work_id),
     ).fetchone()
+    if item and item["state"] == "skipped" and item["result"] == "deleted":
+        raise Fail("This person was deleted on request.")
+    if item and item["state"] == "skipped" and item["result"] == "blocked":
+        raise Fail("This row is on Do not contact.")
     if item and (item["state"] == "done" or item["step"] != "pana"):
         return None
     if item and item["state"] == "skipped" and item["by_hand"]:

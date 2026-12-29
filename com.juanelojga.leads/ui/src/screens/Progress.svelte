@@ -1,7 +1,7 @@
 <script lang="ts">
   import { labelCount, message, type Leads } from '../lib/leads.svelte';
   import type { Run } from '../lib/api';
-  import { money } from '../lib/values';
+  import { money, progressText } from '../lib/values';
   import RunCost from '../lib/RunCost.svelte';
   import { sharingNotice, quotedRequest } from '../lib/run';
   let { store, run }: { store: Leads; run: Run } = $props();
@@ -169,9 +169,8 @@
               ? 'Stopped'
               : run.state === 'finished'
                 ? 'Finished'
-                : 'Running'} · {run.done} of {run.total} done{run.failed
-          ? ', ' + run.failed + ' failed'
-          : ''} · {labelCount(run.left)} left
+                : 'Running'} · {progressText(run)}{run.failed ? ', ' + run.failed + ' failed' : ''} ·
+        {labelCount(run.left)} left
       </p>
     </div>
     <div class="toolbar">

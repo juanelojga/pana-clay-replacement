@@ -32,6 +32,8 @@ const handlers: { query: Record<string, Handler>; event: Record<string, Handler>
     list_runs: (invoke, input) => invoke('list_runs', input),
     run_preview: (invoke, input) => invoke('run_preview', input),
     treg_status: (invoke, input) => invoke('treg_status', input),
+    list_do_not_contact: (invoke, input) => invoke('list_do_not_contact', input),
+    export_table: (invoke, input) => invoke('export_table', input),
     // pana:mock-query (npm run trick:add inserts query handlers above this line)
   },
   event: {
@@ -61,6 +63,13 @@ const handlers: { query: Record<string, Handler>; event: Record<string, Handler>
     treg_connected: (invoke, input) => invoke('treg_connected', input),
     treg_limits_set: (invoke, input) => invoke('treg_limits_set', input),
     treg_disconnected: (invoke, input) => invoke('treg_disconnected', input),
+    person_rejected: (invoke, input) => invoke('person_rejected', input),
+    decision_undone: (invoke, input) => invoke('decision_undone', input),
+    do_not_contact_added: (invoke, input) => invoke('do_not_contact_added', input),
+    do_not_contact_removed: (invoke, input) => invoke('do_not_contact_removed', input),
+    person_deleted: (invoke, input) => invoke('person_deleted', input),
+    person_approved: (invoke, input) => invoke('person_approved', input),
+    people_approved: (invoke, input) => invoke('people_approved', input),
     // pana:mock-event (npm run trick:add inserts event handlers above this line)
   },
 };

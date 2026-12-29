@@ -1,0 +1,99 @@
+# Pana Leads · Approval and export
+
+[Step 3](https://github.com/juanelojga/pana-clay-replacement/issues/12) of the [agreed product plan](prd.md#approval-and-export) adds human decisions, one Do not contact list, deletion across tables and a complete CSV. **Local verification only.** See the [Development procedure, pilot prerequisites and scorecards](approval-pilots.md). Neither pilot has run.
+
+## How to use it
+
+1. Open a people table and filter by Pending and email status. Open a row to compare the work address with the company, evidence and date. Previous and Next follow the filtered order. Reject works without an address. Undo returns a decision to Pending.
+2. Approve Verified rows individually or select up to 500 across pages and review **Approve Verified**. A Risky or Probable address needs an individual warning. Use **Decision history** to check who acted and when.
+3. From Tables open **Do not contact**. Add addresses or domains one per line by text or file. Review the counts and correct invalid entries. A domain covers subdomains. Removing a restriction never restores an approval.
+4. Use **Remove row** for this table only. **Delete person** removes copies with the same address across tables and blocks known addresses, including candidates, from future imports. With no known address, reimport is possible. Removing the corresponding Deleted person entry lifts that protection.
+5. Choose **Export** and a scope. A full export includes hidden saved columns. Approved people includes only approved rows. Neither includes Do not contact matches. The result counts exclusions for Do not contact separately from the scope. Use the completed download or share the prepared file on a capable device. No message is sent.
+
+**Access decision.** The owner and guests explicitly listed in `full_access.json` may read and remove restrictions. This resolves the owner-only wording in #111 and #113 per Juan's decision and [PRD §2](prd.md#2-who-uses-it). The handler checks the caller. There are no new table roles in this step.
+
+**Human approval.** [Pana's instructions](../../com.juanelojga.leads/SKILL.md) require refusal and a link for both approval requests. A handler cannot distinguish chat from a tap. Actor, time, history and Undo make the decision traceable. Single-row controls re-read the target and check its revision before sending. The server checks eligibility when approving. Bulk confirmation also sends the reviewed revisions for comparison inside the write transaction.
+
+## Issue coverage
+
+| Issues | Local evidence |
+| --- | --- |
+| #105–107 | One migration creates decisions and restrictions. Existing people start Pending. Companies have no approval. Row history is newest first. Filters, search, sorting, paging, navigation outside a changed filter, Back and approved counts are covered in handlers and the GUI. |
+| #108–110 | Reject, Undo and ordinary removal handle missing addresses, changed targets, repeated activation, failures and row-local history. A re-added row starts clean. |
+| #111–113 | Search uses 100-entry pages. Access tests cover unlisted and explicitly authorized guests. Paste and file checks include duplicate, invalid, overlapping and normalized entries. A 1,000-address request passed through the shell runner. The GUI accounts for JSON escaping and asks for a split above a conservative 120 KiB per field. |
+| #114–116 | Delete clears matching records, decisions and queued inputs. A per-install 32-byte key in `deletions.key` (mode 0600) protects normalized email matches. Keep that key together with its database when restoring an install. Missing or unsafe keys stop matching operations. Raw hashes never appear in list replies. Work email edits reset decisions. Deleted addresses are skipped before mapping or deduplication, including mixed reimports. |
+| #117–120 | Preview, start, claim, resume, save and simulated background dispatch recheck eligibility. Domain labels, candidate order, blocked-only answers, mixed deletion hits, late results and charge accounting have regression tests. Ordinary AI and fit scoring remain available. |
+| #121–122 | Both warnings, cancellation, stale decisions, manual edits, confirmation scope, five pages of reviewed people, 500 and 501 selections, and the four exclusion reasons have tests. The card and selection explain unavailable approval. |
+| #123–124 | Both export scopes, hidden columns, decision metadata, sheet-safe headers and values, repeated taps, equal-size changes, failed second pages, retry and the built preview are covered below. No export history or outreach handler was added. All seven new events use `notify: none`. |
+| #103, #104, #125–126 | Hosted checks remain open. The separate [checklist](approval-pilots.md) records what to do on Development and what blocks the live pilots. |
+
+### Related issues
+
+- **#99** · A controlled 404 with an accessible supporting alternative produced a working source. A 404 with no alternative produced Not found. The test supplies the research response. The handler rejects profile-only evidence, and Pana must open and assess the source. Independent live research remains unverified.
+- **#100** · A simulated provider lookup returns candidates. A conflicting founding date keeps a candidate unconfirmed. Evidence for every criterion permits confirmation without repurchasing the lookup. Table evidence and progress separate confirmed matches from candidates. Pana evaluates the meaning and completeness of the evidence.
+- **#101** · One-company Find people with fallback recovers from a failed preview or preflight without losing the selection. No run or reservation is created until the successful start. Stale selections require fresh review. An uncertain start requires checking the run. The original intermittent Development failure has no confirmed root cause.
+
+## Platform checks
+
+On 29 December 2026, with permission, a fresh staging Pana conversation answered platform questions only. These observations are code and configuration findings. The local preview uses its own bridge.
+
+| Question | Evidence | Still open for #103 |
+| --- | --- | --- |
+| Response size and time | The [earlier runner and route review](../backend.md#reply-size-and-paging) found no reply byte check. Staging Pana reported the v3 GUI uses `fetch` and JSON parsing without a byte limit or abort timer. Authentication recovery may wait 10 seconds before a retry. The runner has 30 seconds. Guest chat has a separate 35-second path. | Inspect the deployed proxy configuration or time a real hosted 500-row synthetic reply. Record browser, build, payload size, elapsed time and all rows and fields received. A local result cannot rule out a proxy cap. |
+| Desktop | Staging Pana reported no sandbox or header restriction on the same-frame Blob download, and a shipped trick uses that pattern. Local Chromium, Firefox and WebKit each downloaded and parsed the two scopes and a separate approved file in a same-origin test iframe. | Verify opening the complete file inside the installed Pana frame. |
+| Phone | The staging frame allows `web-share`. A local browser stub verified that a tapped share action received the same prepared `text/csv` File with active user activation. Download remains available. No SDK file fallback was identified. | Open the actual share sheet and read the saved CSV on supported iOS and Android hosts, especially Android WebView. Check cancellation and the browser or computer fallback. |
+
+The [runner case](../../com.juanelojga.leads/tests/backend/test_handlers.py) used Python 3.12 and 500 company rows with long quoted, multiline and Unicode values. One local `scripts/run.sh` query returned **2,198,375 bytes in 0.106 seconds**, including process startup and excluding fixture preparation. Every field matched. A separate Chromium rehearsal received **2,199,130 bytes in 200 ms** for 500 people over the loopback preview bridge on retry. It used a 501-person file, forced a failure at offset 500, offered no partial file, then requested offsets 0 and 500 again. Python's strict CSV reader checked all 501 long rows.
+
+## Repeat the local checks
+
+Use Node from `.nvmrc`, Python 3.12 and the Playwright browser binaries. Run `npm run setup` once in a new checkout. The [browser rehearsal](../../com.juanelojga.leads/tests/e2e/approval.e2e.mjs) starts `npm run trick:preview` at a loopback address with a fresh install, an offline provider and a notification recorder. It rejects unexpected requests outside the preview. The 404 and working-page responses are local fixtures.
+
+```sh
+npm run trick:build -- com.juanelojga.leads
+node com.juanelojga.leads/tests/e2e/approval.e2e.mjs
+node com.juanelojga.leads/tests/e2e/people.e2e.mjs
+LEADS_LONG_PROBE=1 npm run trick:test -- com.juanelojga.leads
+npm run trick:check -- com.juanelojga.leads --strict
+npm run trick:verify -- com.juanelojga.leads
+npm run check
+```
+
+For screenshots set `PREVIEW_SHOTS` to a temporary directory. For scans set `AXE_PATH` to a local copy of `axe.min.js`. Chromium is the default. The supplementary runs used `QUICK=1 PREVIEW_BROWSER=firefox` and `QUICK=1 PREVIEW_BROWSER=webkit` on the approval rehearsal. Quick mode skips the full theme and width matrix.
+
+The upgrade check installed the backend from `4e3eedd` in a temporary data folder. It created two tables, four rows, two completed runs and a simulated connection with spending limits. Applying the new install twice took the schema from 9 to 10 once. Handler replies retained cells, run counts, amounts, limits and connection state. SQLite integrity and foreign-key checks passed before and after.
+
+## Preview evidence
+
+All records are synthetic. The [people and email rehearsal](people-emails.md) also passed with 142 axe-core scans. The approval rehearsal checked the built GUI against the real local handlers in 40 accessibility scans. The full suite passed 100 UI tests and 216 backend tests with the extended background-worker check. Chromium ran with reduced motion and axe-core 4.14.1.
+
+| Width | Row | Do not contact | Queue |
+| --- | --- | --- | --- |
+| 320 px | [light](previews/approval-export/row-320-light.png) / [dark](previews/approval-export/row-320-dark.png) | [light](previews/approval-export/contacts-320-light.png) / [dark](previews/approval-export/contacts-320-dark.png) | [light](previews/approval-export/people-320-light.png) / [dark](previews/approval-export/people-320-dark.png) |
+| 375 px | [light](previews/approval-export/row-375-light.png) / [dark](previews/approval-export/row-375-dark.png) | [light](previews/approval-export/contacts-375-light.png) / [dark](previews/approval-export/contacts-375-dark.png) | [light](previews/approval-export/people-375-light.png) / [dark](previews/approval-export/people-375-dark.png) |
+| 1120 px | [light](previews/approval-export/row-1120-light.png) / [dark](previews/approval-export/row-1120-dark.png) | [light](previews/approval-export/contacts-1120-light.png) / [dark](previews/approval-export/contacts-1120-dark.png) | [light](previews/approval-export/people-1120-light.png) / [dark](previews/approval-export/people-1120-dark.png) |
+
+- [Home counts](previews/approval-export/tables-375-dark.png), [blocked row](previews/approval-export/blocked-row.png), [Risky](previews/approval-export/risky-warning.png), [Probable](previews/approval-export/probable-warning.png) and [bulk confirmation](previews/approval-export/bulk-review.png).
+- [Empty list](previews/approval-export/empty.png), [add entries](previews/approval-export/add-320-light.png), [no match](previews/approval-export/no-match.png), [failure](previews/approval-export/load-failed.png), [delete](previews/approval-export/delete.png) and [reimport](previews/approval-export/reimport.png).
+- [Progress](previews/approval-export/export-progress.png), [retry](previews/approval-export/export-failure.png), [full table](previews/approval-export/full-export.png), [approved people](previews/approval-export/approved-export.png) and [share available](previews/approval-export/share-ready.png).
+
+## UI and UX checklist
+
+| Journey | Checks and outcomes |
+| --- | --- |
+| TASK, LAYOUT, PANA | Row links retain name, company, address, status, sources and decision. The Pana components and tokens are checked in both themes. Back and chat remain host controls. Fixture credentials stay out of browser storage, history and replies. Human approval follows the explicit exception in the product plan. |
+| NAV, OVERLAY | Back restores the queue and search. Confirmations are single decisions. Cancel and Escape submit nothing. Delete and Remove start on Cancel, contain keyboard focus and restore an appropriate target. |
+| FORM, ACTION | A cancelled add, ambiguous response and refused email edit preserve the inputs. Approvals recheck targets. Disabled controls explain the reason. Repeated taps, cancelled warnings and stale removals are covered by interaction tests. |
+| STATE, DATA | Loading, empty, no matches, retry and success were exercised. Filters clear the selection. Counts distinguish this page and multiple pages. The queue crosses the 100-row boundary in both directions. Failed exports have no link. |
+| A11Y, COPY | Labels and text convey status. Decision results are polite and errors use alerts. Keyboard activation, focus return, reduced motion, target size and contrast were checked through the preview and accessibility scans. |
+| SIZE, PERF | No page overflow at the six layouts. A long restriction at 200% CSS zoom and a final keyboard action at 320 × 300 were exercised. Delayed search responses, a failed refresh and a simulated change from chat preserve current state or show a recovery action. The physical keyboard and composer on an installed phone remain untested. |
+
+### Findings corrected during the rehearsal
+
+- **DATA-1, SIZE-1** · In `ui/src/screens/Table.svelte`, a multiline role could fill many screen heights. The grid previews four lines of long text. The Row view and CSV retain the entire value.
+
+- **STATE-1, PERF-1** · In `ui/src/lib/Export.svelte`, a refresh after a change in chat could leave an earlier download available. The link now expires as soon as refresh starts, even on failure. The test also interrupts a later export page and retries from zero.
+- **NAV-2** · In `ui/src/screens/Contacts.svelte`, an entry removed and re-added during confirmation could send focus to the heading. A failed removal returns to the same entry when present or to Search entries when it has disappeared.
+- **ACTION-1, FORM-2** · In `PersonReview.svelte` and `BulkApproval.svelte`, editing an address and going Back could allow approval of the saved address while an unsaved change was pending. Save or cancel the edit first. Tests cover the row and the selection.
+
+No intentional SHOULD exceptions. The local rehearsal has no installed agent, native share sheet or deployed proxy. See [Platform checks](#platform-checks) and the [Development checklist](approval-pilots.md).

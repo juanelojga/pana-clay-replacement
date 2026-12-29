@@ -158,7 +158,42 @@
       "handler": "scripts/run.sh",
       "notify": "none"
     },
-    "treg_disconnected": { "schema": {}, "handler": "scripts/run.sh", "notify": "none" }
+    "treg_disconnected": { "schema": {}, "handler": "scripts/run.sh", "notify": "none" },
+    "person_rejected": {
+      "schema": { "row_id": "integer" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "decision_undone": {
+      "schema": { "row_id": "integer" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "do_not_contact_added": {
+      "schema": { "entries": "string", "reason": "string" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "do_not_contact_removed": {
+      "schema": { "id": "integer" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "person_deleted": {
+      "schema": { "row_id": "integer" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "person_approved": {
+      "schema": { "row_id": "integer", "accept_risk": "boolean" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "people_approved": {
+      "schema": { "table_id": "integer", "row_ids": "string" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    }
   },
   "queries": {
     "overview": { "params": {}, "handler": "scripts/run.sh", "returns": "object" },
@@ -193,6 +228,16 @@
       "handler": "scripts/run.sh",
       "returns": "object"
     },
-    "treg_status": { "params": {}, "handler": "scripts/run.sh", "returns": "object" }
+    "treg_status": { "params": {}, "handler": "scripts/run.sh", "returns": "object" },
+    "list_do_not_contact": {
+      "params": { "search": "string", "before": "string" },
+      "handler": "scripts/run.sh",
+      "returns": "object"
+    },
+    "export_table": {
+      "params": { "table_id": "string", "scope": "string", "offset": "string" },
+      "handler": "scripts/run.sh",
+      "returns": "object"
+    }
   }
 }

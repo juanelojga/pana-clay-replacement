@@ -17,6 +17,7 @@ import app
 import spending
 import treg
 from app import trick
+from contacts import ContactList
 from pana_trick import Fail
 from research import MAX_VALUE, string_field
 
@@ -40,21 +41,36 @@ def next_step(conn: DB) -> sqlite3.Row | None:
     return item
 
 
-def prepare(conn: DB, item: sqlite3.Row) -> treg.Call | None:
-    run = app.get_run(conn, item["run_id"])
-    request = json.loads(run["request"])
+def call_input(run: sqlite3.Row, item: sqlite3.Row) -> tuple[str, Record, int]:
     data = json.loads(item["data"])
     index = data.get("index", 0)
     if item["step"] == "check":
         kind = "check"
         candidate = data.get("found") or data["candidates"][index]
         payload = {"email": candidate["email"]}
+        if "positions" in data and "found" not in data:
+            index = data["positions"][index]
     elif run["kind"] == "company_search":
         kind = "company_lookup"
         payload = data["lookup"]
     else:
         kind = "people_lookup" if run["kind"] == "find_people" else "email_lookup"
         payload = data["lookup"]
+    return kind, payload, index
+
+
+def prepare(conn: DB, item: sqlite3.Row) -> treg.Call | None:
+    run = app.get_run(conn, item["run_id"])
+    if run["kind"] in {"find_people", "work_email"}:
+        app.skip_blocked(conn, ContactList(conn, trick.data_dir), run["id"])
+        current = conn.execute(
+            "SELECT * FROM work WHERE id=? AND state='pending'", (item["id"],)
+        ).fetchone()
+        if current is None:
+            return None
+        item = current
+    request = json.loads(run["request"])
+    kind, payload, index = call_input(run, item)
     # Only the digest, scoped to this install and run, enters the billing ledger.
     material = [request["nonce"], run["id"], item["row_id"], item["step"], index, payload]
     key = hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
@@ -179,7 +195,10 @@ def email_found(conn: DB, item: sqlite3.Row, receipt: treg.Receipt) -> None:
         "published": False,
         "provider": receipt.provider,
     }
-    conn.execute("UPDATE work SET step='check',data=? WHERE id=?", (json.dumps(data), item["id"]))
+    if app.screen_candidates(conn, item, [data["found"]], ContactList(conn, trick.data_dir)):
+        conn.execute(
+            "UPDATE work SET step='check',data=? WHERE id=?", (json.dumps(data), item["id"])
+        )
 
 
 def people_found(conn: DB, item: sqlite3.Row, receipt: treg.Receipt) -> None:
@@ -200,7 +219,7 @@ def people_found(conn: DB, item: sqlite3.Row, receipt: treg.Receipt) -> None:
             ):
                 continue
             profile = string_field(record, "profile_url")
-            source = string_field(record, "page_url") or string_field(record, "source") or profile
+            source = string_field(record, "page_url") or string_field(record, "source")
             people.extend(
                 app.validated_people(
                     [
@@ -280,7 +299,7 @@ def company_found(conn: DB, item: sqlite3.Row, receipt: treg.Receipt) -> sqlite3
         run,
         [company for company, reason in found if not reason],
         done,
-        provider=receipt.provider,
+        provider=receipt.provider or "treg",
         cost=receipt.cost,
     )
     refused["duplicate"] += reply["duplicates"]
@@ -303,9 +322,12 @@ def summary(conn: DB, run: sqlite3.Row) -> str:
     if run["kind"] == "company_search":
         note = app.unsaved_note(run)
         note += " " if note else ""
+        candidates = json.loads(run["request"]).get("candidates", 0)
+        label = "candidate" if candidates == 1 else "candidates"
         return (
-            f"Pana Leads finished a company search. Found {run['done']} of {run['total']} "
-            f"companies. {note}It cost {spending.money(run['real_cost'])}."
+            "Pana Leads finished a company search. "
+            f"{run['done'] - candidates} of {run['total']} confirmed. "
+            f"{candidates} {label} to review. {note}It cost {spending.money(run['real_cost'])}."
         )
     counts = Counter(
         r[0]
@@ -378,6 +400,8 @@ def record(conn: DB, item: sqlite3.Row, job: treg.Call, receipt: treg.Receipt) -
         if receipt.cost > job.maximum
         else ""
     )
+    if job.kind != "company_lookup":
+        app.skip_blocked(conn, ContactList(conn, trick.data_dir), run_id)
     # Keep the charge even if the owner removed the table, row or pending cell during the call.
     current = conn.execute(
         """SELECT w.* FROM work w JOIN runs r ON r.id=w.run_id
@@ -392,6 +416,11 @@ def record(conn: DB, item: sqlite3.Row, job: treg.Call, receipt: treg.Receipt) -
         run = company_found(conn, current, receipt)
         return summary(conn, run) if running and run["state"] == "finished" else warning
     if job.kind == "check":
+        data = json.loads(current["data"])
+        candidate = data.get("found") or data["candidates"][data.get("index", 0)]
+        if candidate["email"] != job.payload["email"]:
+            # The old address was withdrawn during I/O. Its result cannot verify the next one.
+            return warning
         checked(conn, current, receipt)
     elif job.kind == "people_lookup":
         people_found(conn, current, receipt)

@@ -5,7 +5,7 @@
   import { freshView, stateText } from '../lib/leads.svelte';
   import Field from '../lib/Field.svelte';
   import Icon from '../lib/Icon.svelte';
-  import { conditions, operators, emailFilters } from '../lib/values';
+  import { conditions, operators, emailFilters, approvals } from '../lib/values';
   import type { Filter } from '../lib/api';
   let { store }: { store: Leads } = $props();
   let sheet: HTMLDialogElement;
@@ -18,17 +18,30 @@
       .filter((c) => !c.draft || c.type === 'work_email')
       .map((c) => ({ value: String(c.id), label: c.name + (c.draft ? ' (draft)' : '') })),
   );
+  const filterCols = $derived(
+    store.table?.kind === 'people'
+      ? [...cols, { value: '0', label: 'Approval' }, { value: '-1', label: 'Do not contact' }]
+      : cols,
+  );
+  const approvalOptions = Object.entries(approvals).map(([value, label]) => ({ value, label }));
+  const blockedOptions = [
+    { value: 'true', label: 'Yes' },
+    { value: 'false', label: 'No' },
+  ];
   const operations = operators([...conditions, 'contains', 'state_is']);
   const forColumn = (id: number) =>
     store.columns.some((c) => c.id === id && c.type === 'work_email')
       ? [{ value: 'email_status_is', label: 'Email status is' }, ...operations]
       : operations;
   const states = Object.entries(stateText).map(([value, label]) => ({ value, label }));
-  const title = (id: number | string) => store.columns.find((c) => c.id === +id)?.name ?? '';
+  const title = (id: number | string) =>
+    filterCols.find((c) => c.value === String(id))?.label ?? '';
   async function open() {
     const saved = store.drafts.filters[table];
     draft = saved ?? { filters: $state.snapshot(v.filters), sort: v.sort, direction: v.direction };
-    draft.filters = draft.filters.filter((f) => cols.some((c) => c.value === String(f.column_id)));
+    draft.filters = draft.filters.filter((f) =>
+      filterCols.some((c) => c.value === String(f.column_id)),
+    );
     if (!cols.some((c) => c.value === draft.sort)) draft.sort = '';
     store.drafts.filters[table] = draft;
     await tick();
@@ -67,7 +80,11 @@
     {#if v.search}<span>“{v.search}”</span>{/if}
     {#each v.filters as f, i (i)}<span>
         {title(f.column_id)}
-        {#if f.op === 'email_status_is'}
+        {#if f.op === 'approval_is'}
+          · {approvalOptions.find((item) => item.value === f.value)?.label}
+        {:else if f.op === 'blocked_is'}
+          · {f.value === 'true' ? 'Yes' : 'No'}
+        {:else if f.op === 'email_status_is'}
           · {emailFilters.find((item) => item.value === f.value)?.label}
         {:else}
           {f.op.replaceAll('_', ' ')}
@@ -118,34 +135,45 @@
             <Field
               id="filter-{i}"
               label="Column {i + 1}"
-              options={cols}
+              options={filterCols}
               value={String(filter.column_id)}
               onchange={(id) => {
                 filter.column_id = Number(id);
-                if (filter.op === 'email_status_is') {
+                if (id === '0') {
+                  filter.op = 'approval_is';
+                  filter.value = 'pending';
+                } else if (id === '-1') {
+                  filter.op = 'blocked_is';
+                  filter.value = 'true';
+                } else if (['approval_is', 'blocked_is', 'email_status_is'].includes(filter.op)) {
                   filter.op = 'is';
                   filter.value = '';
                 }
               }}
             />
-            <Field
-              id="operation-{i}"
-              label="Condition {i + 1}"
-              options={forColumn(filter.column_id)}
-              bind:value={filter.op}
-              onchange={(op) =>
-                (filter.value =
-                  op === 'state_is' ? 'done' : op === 'email_status_is' ? 'missing' : '')}
-            />
+            {#if filter.column_id > 0}<Field
+                id="operation-{i}"
+                label="Condition {i + 1}"
+                options={forColumn(filter.column_id)}
+                bind:value={filter.op}
+                onchange={(op) =>
+                  (filter.value =
+                    op === 'state_is' ? 'done' : op === 'email_status_is' ? 'missing' : '')}
+              />
+            {/if}
             {#if !['is_empty', 'is_not_empty'].includes(filter.op)}
               <Field
                 id="filter-value-{i}"
                 label="Value {i + 1}"
-                options={filter.op === 'state_is'
-                  ? states
-                  : filter.op === 'email_status_is'
-                    ? emailFilters
-                    : undefined}
+                options={filter.op === 'approval_is'
+                  ? approvalOptions
+                  : filter.op === 'blocked_is'
+                    ? blockedOptions
+                    : filter.op === 'state_is'
+                      ? states
+                      : filter.op === 'email_status_is'
+                        ? emailFilters
+                        : undefined}
                 bind:value={filter.value}
               />
             {/if}

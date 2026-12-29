@@ -426,6 +426,7 @@ class Upgrade(LeadsTest):
         self.assertEqual((saved["type"], saved["settings"]), ("ai", question))
         self.assertEqual(len({c["name"].casefold() for c in cols}), len(cols))
         row = self.query("get_row", id=1)["row"]
+        self.assertEqual((row["approval"], row["decisions"]), ("pending", []))
         self.assertEqual(row["company"], {"name": "Example", "row_id": None})
         self.assertEqual(row["cells"][1]["value"], "Director")
         self.assertEqual(row["cells"][1]["source"], "https://example.org/bio")

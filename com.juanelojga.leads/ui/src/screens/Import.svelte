@@ -63,10 +63,19 @@
   const targets = $derived([
     { value: 'skip', label: 'Skip' },
     { value: 'new', label: 'New text column' },
+    ...(draft.kind === 'people' || store.table?.kind === 'people'
+      ? [{ value: 'email', label: 'New email column' }]
+      : []),
     ...upload.targets.filter(isData).map((c) => ({ value: String(c.id), label: c.name })),
   ]);
   function shown(m: Mapping) {
-    return 'skip' in m ? 'skip' : 'new' in m ? 'new' : String(m.column_id);
+    return 'skip' in m
+      ? 'skip'
+      : 'new' in m
+        ? m.new.type === 'email'
+          ? 'email'
+          : 'new'
+        : String(m.column_id);
   }
   function map(i: number, value: string) {
     invalid = '';
@@ -74,8 +83,10 @@
     upload.mapping[i] =
       value === 'skip'
         ? { skip: true }
-        : value === 'new'
-          ? { new: { name: upload.preview!.headers[i], type: 'text' } }
+        : value === 'new' || value === 'email'
+          ? {
+              new: { name: upload.preview!.headers[i], type: value === 'email' ? 'email' : 'text' },
+            }
           : { column_id: Number(value) };
   }
   function reset(text: string) {

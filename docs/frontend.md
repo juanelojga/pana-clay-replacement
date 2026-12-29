@@ -332,7 +332,7 @@ Images and files the person sent in chat live under `/api/media/`.
 | CSP | None; GUI files get only `Cache-Control: no-cache` [SRV] |
 | External `fetch` and CDN scripts | Not blocked by Pana; normal CORS applies [SRV + INF]. See section 13 before using them. |
 | `sessionStorage` / `localStorage` | Work. The SDK keeps its token in `sessionStorage` (`mano-trick-token`); Settings uses `localStorage` [SDK + TRICKS] |
-| File downloads | On a computer, a Blob link works. On a phone, share the file with `navigator.share`, prepared before the tap, as Notepad does [TRICKS: code read Dec 24 2026, not run on a device] |
+| File downloads | Prepare the complete File first. Offer a Blob download and, where `navigator.canShare({files})` succeeds, call `navigator.share({files})` from the tap. See the [local iframe checks](clay-replacement/approval-export.md#platform-checks). Installed phone support remains unverified [APP, TRICKS] |
 | Reading a text file | A file input plus `file.text()`, as keypaste does [TRICKS: code read Dec 24 2026] |
 | IndexedDB, cookies | Not verified |
 | `window.open`, `target="_blank"` | Used by built-ins [INF: allowed] |

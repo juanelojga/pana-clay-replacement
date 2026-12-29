@@ -715,9 +715,17 @@ class Lookups(Paid):
         run = self.start(col)
         self.claim(run)
         people = [
-            {"name": name, "title": "CTO", "profile_url": "https://pine.example/" + name}
+            {
+                "name": name,
+                "title": "CTO",
+                "page_url": "https://pine.example/team",
+                "profile_url": "https://pine.example/" + name,
+            }
             for name in ("Rob", "rob", "Leslie", "Extra")
         ]
+        people.insert(
+            0, {"name": "Only profile", "title": "CTO", "profile_url": "https://pine.example/bio"}
+        )
         miss = {
             "output": {"people": []},
             "_treg": {"served_by": "Directory", "charged_micro": 1000},
@@ -749,7 +757,7 @@ class Lookups(Paid):
         self.assertEqual(self.cell(col, 3)["state"], "not_found")
         self.assertEqual(self.cell(col, 3)["cost"], 0.001)
         self.assertEqual(self.cell(4, 5)["provider"], "Directory")
-        self.assertEqual(self.cell(4, 5)["source"], "https://pine.example/Rob")
+        self.assertEqual(self.cell(4, 5)["source"], "https://pine.example/team")
         self.assertEqual(self.history(1)["lookups"], 2)
         notify.assert_called_once_with(
             'Pana Leads finished "Leaders" on 3 companies. Found 3 people. It cost $0.002.'
@@ -821,7 +829,7 @@ class Lookups(Paid):
             ("finished", 2, 2, 0.0025, 0),
         )
         notify.assert_called_once_with(
-            "Pana Leads finished a company search. Found 2 of 3 companies. "
+            "Pana Leads finished a company search. 1 of 3 confirmed. 1 candidate to review. "
             "1 company from treg was not saved: 1 already in the table. It cost $0.0025."
         )
 
@@ -1030,7 +1038,8 @@ class Replays(Paid):
         self.assertEqual((info["done"], info["unsaved_note"], info["real_cost"]), (1, note, 0.021))
         self.assertEqual(
             message,
-            f"Pana Leads finished a company search. Found 1 of 3 companies. {note} It cost $0.021.",
+            "Pana Leads finished a company search. 0 of 3 confirmed. 1 candidate to review. "
+            f"{note} It cost $0.021.",
         )
         # The reason is kept without the company's name or link.
         with closing(sqlite3.connect(Path(self.data) / "data.db")) as conn:

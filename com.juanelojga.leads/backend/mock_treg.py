@@ -46,6 +46,7 @@ def reply(
                     "name": "Sam Example",
                     "title": body["titles"][0],
                     "profile_url": "https://example.org/",
+                    "page_url": "https://example.org/team",
                     "company_domain": body["domain"],
                 }
             ]
