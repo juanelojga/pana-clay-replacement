@@ -4495,10 +4495,10 @@ function Ac(e, t) {
 	});
 	var a = L(r, 2), o = (e) => {
 		var n = Oc(), r = I(n);
-		R(() => K(r, `${t.run.unsaved === 1 ? "1 company" : t.run.unsaved + " companies"} from treg ${t.run.unsaved === 1 ? "was" : "were"} not saved: no readable name or website. The lookup may still have cost money.`)), G(e, n);
+		R(() => K(r, `${t.run.unsaved_note ?? ""} The lookup may still have cost money.`)), G(e, n);
 	};
 	q(a, (e) => {
-		t.run.unsaved && e(o);
+		t.run.unsaved_note && e(o);
 	});
 	var s = L(a, 2), c = P(s), l = L(c), u = I(l, !0);
 	O(s);

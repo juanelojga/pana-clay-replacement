@@ -34,8 +34,8 @@ export type Run = RunSummary & {
   resume_plan?: { research: boolean; lookup: boolean; budget_left: number | null };
   limit_issue?: string;
   cost_warning?: string;
-  /** Paid companies from treg with no readable name or website. */
-  unsaved?: number;
+  /** Why paid companies from treg were not saved. */
+  unsaved_note?: string;
   mock?: boolean;
 };
 export type LeadTable = {

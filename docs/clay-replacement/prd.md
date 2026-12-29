@@ -135,7 +135,7 @@ Without treg, everything else works and emails stay Probable.
 | Monthly budget | Everyone together |
 | Maximum per run | Any single run |
 | Maximum per email check | Each check sent to treg |
-| Maximum per lookup | Each company, people or email lookup |
+| Maximum per lookup | Each company, people or email lookup. One company lookup can return several companies |
 
 - "Up to" is the number of possible calls times the maximum for each. With maximums of $0.005 per check and $0.03 per lookup, 100 people with three checks each show **up to $1.50**. If the lookup is on, add one lookup and one more check per person, for **up to $5.00**.
 - Starting a run reserves its maximum, so two runs at once cannot pass the budget. The unused part is released when it ends.

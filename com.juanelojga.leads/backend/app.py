@@ -1932,6 +1932,36 @@ def add_found(conn: DB, table_id: int, builtins: dict[str, int], company: Record
     )
 
 
+REFUSALS = {
+    "profile_link": "with only a profile link",
+    "no_website": "with no website",
+    "no_name": "with no name",
+    "duplicate": "already in the table",
+}
+
+
+def unsaved_note(run: sqlite3.Row) -> str:
+    """Why paid companies from treg were not saved, while the search is still short."""
+    refused = json.loads(run["request"]).get("refused", {})
+    total = sum(refused.values())
+    if not total or run["done"] >= run["total"]:
+        return ""
+    count = "1 company from treg was" if total == 1 else f"{total} companies from treg were"
+    reasons = ", ".join(f"{refused[k]} {text}" for k, text in REFUSALS.items() if k in refused)
+    return f"{count} not saved: {reasons}."
+
+
+# Providers with one price per request include at least this many companies in it.
+LOOKUP_SIZE = 10
+# The rest charge about this much for each company, in millionths of a dollar.
+COMPANY_PRICE = 1000
+
+
+def lookup_size(maximum: int) -> int:
+    """Ask for several companies, but fewer when the owner's limit would refuse a full page."""
+    return max(1, min(LOOKUP_SIZE, maximum // COMPANY_PRICE))
+
+
 def save_companies(
     conn: DB,
     run: sqlite3.Row,
@@ -1956,7 +1986,9 @@ def save_companies(
             row_id = add_found(conn, table_id, builtins, company)
             if provider:
                 conn.execute(
-                    "UPDATE cells SET provider=?,cost=? WHERE row_id=?", (provider, cost, row_id)
+                    "UPDATE cells SET provider=?,cost=? WHERE row_id=?",
+                    # One answer can fill several rows. Its cost belongs to only one of them.
+                    (provider, 0 if added else cost, row_id),
                 )
             added += 1
         except Fail as exc:
@@ -2020,7 +2052,8 @@ def companies_found() -> Result:
         reply = save_companies(conn, run, companies, done and not lookup)
         if not lookup or reply["finished"]:
             return reply
-        data = {"lookup": {"q": request["description"], "limit": 1}, "remaining": reply["left"]}
+        size = lookup_size(request["price"]["lookup"])
+        data = {"lookup": {"q": request["description"], "limit": size}, "remaining": reply["left"]}
         conn.execute(
             "UPDATE work SET step='lookup',attempts=0,data=? WHERE run_id=?",
             (json.dumps(data), run["id"]),
@@ -2108,8 +2141,8 @@ def list_runs() -> Result:
             )
             if warning := request.get("cost_warning"):
                 item["cost_warning"] = warning
-            if unsaved := request.get("unsaved"):
-                item["unsaved"] = unsaved
+            if note := unsaved_note(r):
+                item["unsaved_note"] = note
             if "start_revision" in request:
                 item["start_revision"] = request["start_revision"]
             item["resume_cost"] = spending.dollars(resume_cost(r))

@@ -10,6 +10,7 @@ from time import monotonic, sleep
 from typing import Any
 from unittest.mock import patch
 
+import app
 import mock_treg
 import treg
 import worker
@@ -808,8 +809,8 @@ class Lookups(Paid):
         self.assertEqual(
             [r.args[2] for r in lookup.call_args_list],
             [
-                {"q": "Clinics in Texas", "limit": 1},
-                {"q": "Clinics in Texas", "limit": 1, "cursor": "two"},
+                {"q": "Clinics in Texas", "limit": 10},
+                {"q": "Clinics in Texas", "limit": 10, "cursor": "two"},
             ],
         )
         self.assertEqual(self.rows()["total"], 3)
@@ -820,7 +821,8 @@ class Lookups(Paid):
             ("finished", 2, 2, 0.0025, 0),
         )
         notify.assert_called_once_with(
-            "Pana Leads finished a company search. Found 2 of 3 companies. It cost $0.0025."
+            "Pana Leads finished a company search. Found 2 of 3 companies. "
+            "1 company from treg was not saved: 1 already in the table. It cost $0.0025."
         )
 
     def test_no_extra_lookups_for_a_complete_or_free_search(self) -> None:
@@ -1013,20 +1015,80 @@ class Replays(Paid):
                 ("Fir", "fir.example", "https://fir.example/about"),
             ],
         )
-        self.assertNotIn("unsaved", info)
+        self.assertNotIn("unsaved_note", info)
         self.assertNotIn("not saved", message)
 
     def test_paid_company_that_cannot_be_read_is_reported(self) -> None:
         profile = {"name": "Pine", "url": "https://uk.linkedin.com/company/pine"}
         info, message = self.lookup_companies(
-            profile, {"unexpected": True}, {"title": "Oak", "url": "https://oak.example/"}
+            profile,
+            {"url": "https://ash.example/"},
+            {"title": "Oak", "url": "https://oak.example/"},
         )
         self.assertEqual(self.rows()["total"], 1)
-        self.assertEqual((info["done"], info["unsaved"], info["real_cost"]), (1, 2, 0.021))
+        note = "2 companies from treg were not saved: 1 with only a profile link, 1 with no name."
+        self.assertEqual((info["done"], info["unsaved_note"], info["real_cost"]), (1, note, 0.021))
         self.assertEqual(
             message,
-            "Pana Leads finished a company search. Found 1 of 3 companies. "
-            "2 from treg were not saved: no readable name or website. It cost $0.021.",
+            f"Pana Leads finished a company search. Found 1 of 3 companies. {note} It cost $0.021.",
+        )
+        # The reason is kept without the company's name or link.
+        with closing(sqlite3.connect(Path(self.data) / "data.db")) as conn:
+            request = conn.execute("SELECT request FROM runs").fetchone()[0]
+        self.assertNotIn("Pine", request)
+        self.assertNotIn("linkedin", request)
+
+    def one_lookup(self, max_rows: int, companies: list[dict[str, Any]]) -> tuple[Any, Any]:
+        """One paid answer with several companies and no further page, like exa's."""
+        self.connect()
+        run = self.event(
+            "company_search_started",
+            table_id=1,
+            description="Databases",
+            max_rows=max_rows,
+            try_treg=True,
+            expected_cost=round(0.03 * max_rows, 2),
+        )["run_id"]
+        self.claim(run)
+        answer = {"output": {"companies": companies}, "_treg": {"charged_micro": 7000}}
+        with (
+            patch("subprocess.Popen", side_effect=foreground),
+            patch("mock_treg.reply", return_value=(answer, {})) as calls,
+        ):
+            self.event("companies_found", run_id=run, companies="[]", done=True)
+        calls.assert_called_once()
+        return self.history(1), calls.call_args.args[2]
+
+    def test_lookup_asks_for_fewer_companies_under_a_low_limit(self) -> None:
+        limits = [500, 1000, 7000, 10_000, 500_000]
+        self.assertEqual([app.lookup_size(limit) for limit in limits], [1, 1, 7, 10, 10])
+
+    def test_one_lookup_skips_unusable_companies(self) -> None:
+        info, sent = self.one_lookup(
+            1,
+            [
+                {"title": "Pine", "url": "https://www.linkedin.com/company/pine"},
+                {"title": "Oak", "url": "https://oak.example/"},
+                {"title": "Elm", "url": "https://elm.example/"},
+            ],
+        )
+        self.assertEqual(sent["limit"], 10)
+        self.assertEqual(self.rows()["total"], 1)
+        self.assertEqual(self.cell(1, 1)["value"], "Oak")
+        self.assertEqual((info["state"], info["done"], info["lookups"]), ("finished", 1, 1))
+        self.assertNotIn("unsaved_note", info)
+
+    def test_one_lookup_fills_every_open_slot_and_counts_its_cost_once(self) -> None:
+        self.add("pine.example", "Pine")
+        info, _ = self.one_lookup(
+            3,
+            [{"title": n, "url": f"https://{n.lower()}.example/"} for n in ("Pine", "Oak", "Elm")],
+        )
+        self.assertEqual(self.rows()["total"], 3)
+        self.assertEqual([self.cell(1, i).get("cost") or 0 for i in (2, 3)], [0.007, 0])
+        self.assertEqual((info["done"], info["real_cost"], info["reserved"]), (2, 0.007, 0))
+        self.assertEqual(
+            info["unsaved_note"], "1 company from treg was not saved: 1 already in the table."
         )
 
     def test_cursor_cycle_ends_the_search_without_rebilling_a_page(self) -> None:
