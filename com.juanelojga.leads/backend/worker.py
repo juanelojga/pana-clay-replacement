@@ -222,22 +222,45 @@ def people_found(conn: DB, item: sqlite3.Row, receipt: treg.Receipt) -> None:
     )
 
 
+# A profile on these sites identifies the site, never the company's own domain.
+PROFILE_SITES = ("linkedin.com", "crunchbase.com", "facebook.com", "instagram.com", "x.com")
+
+
+def company_fields(row: object) -> Record:
+    """treg passes company rows through in each provider's own shape."""
+    if not isinstance(row, dict):
+        return {}
+    # leadocean nests the company. exa puts its name in an entity, with the page title beside it.
+    nested = row.get("company_data")
+    if isinstance(nested, dict):
+        row = nested
+    entities = row.get("entities")
+    entity = entities[0] if isinstance(entities, list) and entities else None
+    properties = entity.get("properties") if isinstance(entity, dict) else None
+    name = (
+        string_field(row, "name")
+        or string_field(row, "company_name")
+        or (string_field(properties, "name") if isinstance(properties, dict) else "")
+        or string_field(row, "title")
+    )
+    source = string_field(row, "website") or string_field(row, "url")
+    domain = string_field(row, "domain") or string_field(row, "company_domain")
+    if not domain and app.is_url(source):
+        url = urlsplit(source)
+        host = (url.hostname or "").removesuffix(".")
+        profile = any(host == site or host.endswith("." + site) for site in PROFILE_SITES)
+        if not profile or url.path in {"", "/"}:
+            domain = host
+    if not app.is_url(source):
+        source = "https://" + domain
+    return {"name": name, "source": source, "domain": domain}
+
+
 def company_found(conn: DB, item: sqlite3.Row, receipt: treg.Receipt) -> sqlite3.Row:
     run = app.get_run(conn, item["run_id"])
     data = json.loads(item["data"])
     rows = receipt.output.get("companies")
-    companies = []
-    for row in rows[:1] if isinstance(rows, list) else []:
-        if not isinstance(row, dict):
-            continue
-        name = string_field(row, "name") or string_field(row, "company_name")
-        source = string_field(row, "website") or string_field(row, "url")
-        domain = string_field(row, "domain") or string_field(row, "company_domain")
-        if not domain and app.is_url(source):
-            domain = urlsplit(source).hostname or ""
-        if not app.is_url(source):
-            source = "https://" + domain
-        companies.append({"name": name, "source": source, "domain": domain})
+    companies = [company_fields(row) for row in (rows[:1] if isinstance(rows, list) else [])]
     cursor = string_field(receipt.output, "next_cursor")
     data["remaining"] -= 1
     cursors = data.setdefault("cursors", [])
@@ -246,6 +269,13 @@ def company_found(conn: DB, item: sqlite3.Row, receipt: treg.Receipt) -> sqlite3
     reply = app.save_companies(
         conn, run, companies, done, provider=receipt.provider, cost=receipt.cost
     )
+    if reply["rejected"]:
+        # The answer is paid for, so an unreadable company must not look like a miss.
+        conn.execute(
+            """UPDATE runs SET request=json_set(request,'$.unsaved',
+            coalesce(json_extract(request,'$.unsaved'),0)+?) WHERE id=?""",
+            (len(reply["rejected"]), run["id"]),
+        )
     data["lookup"]["cursor"] = cursor
     conn.execute(
         "UPDATE work SET data=? WHERE id=?",
@@ -256,9 +286,16 @@ def company_found(conn: DB, item: sqlite3.Row, receipt: treg.Receipt) -> sqlite3
 
 def summary(conn: DB, run: sqlite3.Row) -> str:
     if run["kind"] == "company_search":
+        unsaved = json.loads(run["request"]).get("unsaved", 0)
+        dropped = (
+            f"{unsaved} from treg {'was' if unsaved == 1 else 'were'} not saved: "
+            "no readable name or website. "
+            if unsaved
+            else ""
+        )
         return (
             f"Pana Leads finished a company search. Found {run['done']} of {run['total']} "
-            f"companies. It cost {spending.money(run['real_cost'])}."
+            f"companies. {dropped}It cost {spending.money(run['real_cost'])}."
         )
     counts = Counter(
         r[0]
