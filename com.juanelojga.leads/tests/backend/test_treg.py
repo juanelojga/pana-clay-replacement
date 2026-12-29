@@ -113,7 +113,7 @@ class Paid(Linked):
             column_id=col,
             scope=scope,
             expected_rows=count,
-            row_ids="[]",
+            row_ids=self.preview(col, scope).get("reviewed_rows", "[]"),
             redo=False,
             expected_cost=cost,
         )
@@ -177,7 +177,9 @@ class Costs(Paid):
                 "run_started",
                 column_id=3,
                 scope="selected",
-                row_ids="[1]",
+                row_ids=self.query(
+                    "run_preview", column_id=3, scope="selected", row_ids="[1]", redo=True
+                )["reviewed_rows"],
                 redo=True,
                 expected_rows=1,
                 expected_cost=0.03,
@@ -428,7 +430,9 @@ class Pauses(Paid):
                 "run_started",
                 column_id=col,
                 scope="test",
-                row_ids="[]",
+                row_ids=self.query(
+                    "run_preview", column_id=col, scope="test", row_ids="[]", redo=True
+                )["reviewed_rows"],
                 redo=True,
                 expected_rows=2,
                 expected_cost=0,
@@ -715,9 +719,17 @@ class Lookups(Paid):
         run = self.start(col)
         self.claim(run)
         people = [
-            {"name": name, "title": "CTO", "profile_url": "https://pine.example/" + name}
+            {
+                "name": name,
+                "title": "CTO",
+                "page_url": "https://pine.example/team",
+                "profile_url": "https://pine.example/" + name,
+            }
             for name in ("Rob", "rob", "Leslie", "Extra")
         ]
+        people.insert(
+            0, {"name": "Only profile", "title": "CTO", "profile_url": "https://pine.example/bio"}
+        )
         miss = {
             "output": {"people": []},
             "_treg": {"served_by": "Directory", "charged_micro": 1000},
@@ -744,16 +756,78 @@ class Lookups(Paid):
             lookup.call_args_list[0].args[2],
             {"company": "pine", "domain": "pine.example", "titles": ["CTO"]},
         )
+        # A valid-looking directory URL is not proof that the page opens.
+        self.assertEqual(self.rows(2)["total"], 1)
+        self.assertEqual(self.history(1)["real_cost"], 0.002)
+        self.assertEqual(self.history(1)["reserved"], 0)
+        self.assertEqual(self.history(1)["left"], 1)
+        self.assertEqual(sorted(self.history(1)["row_ids"]), [1, 2, 3])
+        notify.assert_called_once_with(app.WAKE)
+        (pending,) = self.query("pending_work")["items"]
+        self.assertEqual(pending["run_id"], run)
+        (review,) = self.claim(run)["items"]
+        self.assertEqual(review["domain"], "pine.example")
+        self.assertNotEqual(review["work_id"], 2)
+        self.assertEqual(self.save(run, {"work_id": 2, "not_found": True})["already_saved"], 1)
+        candidates = review["review_people"]
+        self.assertEqual([p["name"] for p in candidates], ["Rob", "Leslie"])
+        self.assertEqual(candidates[0]["source"], "https://pine.example/team")
+        candidates[0]["source"] = "https://pine.example/leadership"
+        self.assertTrue(
+            self.save(run, {"work_id": review["work_id"], "people": candidates})["finished"]
+        )
         self.assertEqual(self.rows(2)["total"], 3)
         self.assertEqual(self.cell(col, 2)["value"], "2")
+        self.assertEqual(self.cell(col, 2)["cost"], 0.001)
         self.assertEqual(self.cell(col, 3)["state"], "not_found")
         self.assertEqual(self.cell(col, 3)["cost"], 0.001)
         self.assertEqual(self.cell(4, 5)["provider"], "Directory")
-        self.assertEqual(self.cell(4, 5)["source"], "https://pine.example/Rob")
+        self.assertEqual(self.cell(4, 5)["source"], "https://pine.example/leadership")
         self.assertEqual(self.history(1)["lookups"], 2)
-        notify.assert_called_once_with(
-            'Pana Leads finished "Leaders" on 3 companies. Found 3 people. It cost $0.002.'
+        self.assertEqual(self.history(1)["real_cost"], 0.002)
+
+    def directory_review(self) -> tuple[int, int]:
+        self.connect()
+        self.add("pine.example", "Pine")
+        self.add_column(
+            "Leaders", "find_people", {"titles": ["CTO"], "max_people": 1, "try_treg": True}
         )
+        self.event("column_saved", id=3)
+        run = self.start(3)
+        self.claim(run)
+        with patch("subprocess.Popen", side_effect=foreground), patch("app.notify_owner") as notify:
+            self.save(run, {"work_id": 1, "not_found": True})
+        notify.assert_called_once_with(app.WAKE)
+        self.assertEqual(self.history(1)["resume_cost"], 0)
+        self.assertEqual(self.history(1)["real_cost"], 0.003)
+        self.assertEqual(self.rows(2)["total"], 0)
+        return run, 3
+
+    def test_directory_miss_after_source_review_never_buys_another_lookup(self) -> None:
+        run, col = self.directory_review()
+        self.event("run_stopped", id=run)
+        self.assertTrue(self.event("run_resumed", id=run)["ok"])
+        (item,) = self.claim(run)["items"]
+        self.assertEqual(len(item["review_people"]), 1)
+        with patch("subprocess.Popen") as start:
+            result = self.save(run, {"work_id": item["work_id"], "not_found": True})
+        start.assert_not_called()
+        self.assertTrue(result["finished"])
+        self.assertEqual(self.cell(col, 1)["state"], "not_found")
+        self.assertEqual(self.history(1)["lookups"], 1)
+        self.assertEqual(self.history(1)["real_cost"], 0.003)
+        self.assertEqual(self.rows(2)["total"], 0)
+
+    def test_block_while_checking_directory_sources_discards_the_review(self) -> None:
+        run, _ = self.directory_review()
+        (item,) = self.claim(run)["items"]
+        self.event("do_not_contact_added", entries='["pine.example"]', reason="")
+        self.assertEqual(self.query("pending_work")["items"], [])
+        self.assertEqual(self.history(1)["state"], "finished")
+        result = self.save(run, {"work_id": item["work_id"], "people": item["review_people"]})
+        self.assertEqual(result["saved"], 0)
+        self.assertEqual(self.rows(2)["total"], 0)
+        self.assertEqual(self.history(1)["real_cost"], 0.003)
 
     def test_company_search_queues_only_the_shortfall_and_never_sends_known_rows(self) -> None:
         self.connect()
@@ -821,7 +895,7 @@ class Lookups(Paid):
             ("finished", 2, 2, 0.0025, 0),
         )
         notify.assert_called_once_with(
-            "Pana Leads finished a company search. Found 2 of 3 companies. "
+            "Pana Leads finished a company search. 1 of 3 confirmed. 1 candidate to review. "
             "1 company from treg was not saved: 1 already in the table. It cost $0.0025."
         )
 
@@ -1030,7 +1104,8 @@ class Replays(Paid):
         self.assertEqual((info["done"], info["unsaved_note"], info["real_cost"]), (1, note, 0.021))
         self.assertEqual(
             message,
-            f"Pana Leads finished a company search. Found 1 of 3 companies. {note} It cost $0.021.",
+            "Pana Leads finished a company search. 0 of 3 confirmed. 1 candidate to review. "
+            f"{note} It cost $0.021.",
         )
         # The reason is kept without the company's name or link.
         with closing(sqlite3.connect(Path(self.data) / "data.db")) as conn:

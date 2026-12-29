@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { call, createApi, HandlerError } from './api';
 import { Trick } from '../dev/mock-sdk';
 import { mockHost } from '../../mock-host.mjs';
@@ -33,6 +33,36 @@ it('uses a private mock install with real value checks and one page per query', 
         })
       ).items[0].cells[2]?.value,
     ).toBe('atlas.example');
+  } finally {
+    host.close();
+  }
+});
+
+it('keeps address and reason searches out of GET requests across sparse pages', async () => {
+  const host = mockHost();
+  const invoke = vi.fn(host.invoke);
+  try {
+    const api = createApi(Trick({ id: 'test', invoke }));
+    await api.doNotContactAdded({
+      entries: JSON.stringify(Array.from({ length: 101 }, (_, i) => i + '@sample.example')),
+      reason: 'Clínica',
+    });
+    await api.doNotContactAdded({
+      entries: JSON.stringify(Array.from({ length: 100 }, (_, i) => i + '@skip.example')),
+      reason: '',
+    });
+    const first = await api.listDoNotContact({ search: ' CLINICA ', before: '' });
+    expect(first.items).toHaveLength(100);
+    expect(first.next).toBe(2);
+    const last = await api.listDoNotContact({ search: 'clinica', before: String(first.next) });
+    expect(last.items.map((item) => item.value)).toEqual(['0@sample.example']);
+    expect(last.next).toBeUndefined();
+    const found = await api.listDoNotContact({ search: '@SAMPLE.EXAMPLE', before: '' });
+    expect(found.items).toEqual(first.items);
+    const queries = invoke.mock.calls.filter(([name]) => name === 'list_do_not_contact');
+    expect(queries.length).toBeGreaterThan(0);
+    for (const [, params] of queries)
+      expect(params).toEqual({ search: '', before: expect.any(String) });
   } finally {
     host.close();
   }

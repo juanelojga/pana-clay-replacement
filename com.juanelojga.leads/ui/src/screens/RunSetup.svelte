@@ -20,7 +20,7 @@
   let chain = Promise.resolve();
   const columns = $derived(store.columns.filter((c) => !c.draft && isResearch(c.type)));
   const column = $derived(columns.find((c) => String(c.id) === draft.selected) ?? columns[0]);
-  const ids = $derived(store.view.selected);
+  const ids = $derived(store.selectedIds);
   const request = $derived<RunInput>({
     column_id: column?.id,
     scope: draft.scope,
@@ -46,7 +46,11 @@
         const result = await store.api.runPreview(input);
         if (!stale) preview = result;
       } catch (error) {
-        if (!stale) problem = message(error, "Couldn't count the rows. Try again.");
+        if (!stale)
+          problem = message(
+            error,
+            "Couldn't preview the run. No run started. Your choices are saved.",
+          );
       }
     });
     return () => {
@@ -66,7 +70,10 @@
           focus(store.running ? 'progress-' + store.running.id : 'run-toggle');
       }
     } catch (error) {
-      problem = message(error, "Couldn't check the run. Review the rows and try again.");
+      problem = message(
+        error,
+        "Couldn't finish the review. No run started. Choose Review run to try again.",
+      );
     }
   }
 </script>
@@ -142,7 +149,7 @@
         <p role="alert">{problem}</p>
         {#if !preview && (draft.scope !== 'selected' || ids.length)}
           <button type="button" class="pana-button pana-button--secondary" onclick={() => retry++}>
-            Count again
+            Retry preview
           </button>
         {/if}
       </div>

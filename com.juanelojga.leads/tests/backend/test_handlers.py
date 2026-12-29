@@ -2,6 +2,8 @@
 (bash scripts/run.sh, TRICK_* variables, 30 s, one JSON document on stdout),
 plus the manifest checks the validator and the installer make."""
 
+import csv
+import io
 import json
 import os
 import shutil
@@ -70,6 +72,12 @@ class Handlers(unittest.TestCase):
             self.assertNotIn(str(values.get("token", "mock-private")), out.stdout + out.stderr)
         reply: dict[str, Any] = json.loads(out.stdout)  # the server's "invalid JSON" check
         return reply
+
+    def review(self, column_id: int, scope: str = "test") -> str:
+        plan = self.run_handler(
+            "QUERY", "run_preview", column_id=column_id, scope=scope, row_ids="[]", redo="false"
+        )
+        return str(plan["reviewed_rows"])
 
     def test_uninstall_removes_the_data(self) -> None:
         self.create_table()
@@ -247,6 +255,10 @@ class Handlers(unittest.TestCase):
         self.env["TRICK_CALLER_EMAIL"] = "bob@example.com"
         self.assertEqual(self.run_handler("QUERY", "list_tables"), refused)
         self.assertEqual(self.run_handler("QUERY", "treg_status"), refused)
+
+    def test_no_outreach_handler(self) -> None:
+        for name in (*MANIFEST["events"], *MANIFEST["queries"]):
+            self.assertNotRegex(name, r"send|sent|outreach|deliver")
 
     def test_notify(self) -> None:
         for name, entry in MANIFEST["events"].items():
@@ -481,7 +493,7 @@ class Handlers(unittest.TestCase):
                 "run_started",
                 column_id=column_id,
                 scope="test",
-                row_ids="[]",
+                row_ids=self.review(column_id),
                 redo=False,
                 expected_rows=1,
                 expected_cost=0.03,
@@ -529,7 +541,7 @@ class Handlers(unittest.TestCase):
             "run_started",
             column_id=3,
             scope="test",
-            row_ids="[]",
+            row_ids=self.review(3),
             redo=False,
             expected_rows=2,
             expected_cost=0,
@@ -571,7 +583,7 @@ class Handlers(unittest.TestCase):
             "run_started",
             column_id=8,
             scope="all",
-            row_ids="[]",
+            row_ids=self.review(8, "all"),
             redo=False,
             expected_rows=size * 2,
             expected_cost=0.03 * size,
@@ -628,6 +640,150 @@ class Handlers(unittest.TestCase):
             (info["done"], info["checks"], info["real_cost"]), (size * 2, size * 2, size * 2 / 1000)
         )
         self.assertTrue(notifications.empty())
+
+    def create_person(self) -> None:
+        self.run_handler("EVENT", "table_created", name="Team", kind="people")
+        self.run_handler("EVENT", "row_added", table_id=1, values='{"1":"Pat"}')
+
+    def test_person_rejected_replies(self) -> None:
+        self.create_person()
+        (self.data / "full_access.json").write_text('["editor@team.example"]')
+        self.env.update(TRICK_CALLER_ROLE="guest", TRICK_CALLER_EMAIL="Editor@team.example")
+        self.assertEqual(
+            self.run_handler(
+                "EVENT",
+                "person_rejected",
+                row_id=1,
+                revision=self.run_handler("QUERY", "get_row", id=1)["row"]["revision"],
+            ),
+            {"ok": True},
+        )
+        person = self.run_handler("QUERY", "get_row", id=1)["row"]
+        self.assertEqual(person["decided_by"], "editor@team.example")
+        self.assertEqual(
+            self.run_handler(
+                "EVENT",
+                "decision_undone",
+                row_id=1,
+                revision=self.run_handler("QUERY", "get_row", id=1)["row"]["revision"],
+            ),
+            {"ok": True},
+        )
+        self.assertEqual(self.run_handler("QUERY", "get_row", id=1)["row"]["approval"], "pending")
+
+    def test_list_do_not_contact_replies(self) -> None:
+        entries = json.dumps([f"person-{i}@department.unit-{i}.example" for i in range(1000)])
+        self.assertLess(len(json.dumps(entries).encode()), 128 * 1024 - 100)
+        reply = self.run_handler("EVENT", "do_not_contact_added", entries=entries, reason="Opt-out")
+        self.assertEqual(
+            reply, {"ok": True, "added": 1000, "already_listed": 0, "invalid": [], "unapproved": 0}
+        )
+        (self.data / "full_access.json").write_text('["editor@team.example"]')
+        self.env.update(TRICK_CALLER_ROLE="guest", TRICK_CALLER_EMAIL="editor@team.example")
+        page = self.run_handler("QUERY", "list_do_not_contact", search="unit-999.", before="")
+        self.assertEqual(len(page["items"]), 1)
+        self.assertEqual(page["items"][0]["id"], 1000)
+        self.assertEqual(self.run_handler("EVENT", "do_not_contact_removed", id=1000), {"ok": True})
+
+    def test_person_deleted_replies(self) -> None:
+        self.create_person()
+        self.run_handler(
+            "EVENT",
+            "column_added",
+            table_id=1,
+            name="Address",
+            type="work_email",
+            settings="{}",
+            only_run_if="",
+        )
+        self.run_handler("EVENT", "cell_edited", row_id=1, column_id=5, value="One@team.example")
+        result = self.run_handler(
+            "EVENT",
+            "person_deleted",
+            row_id=1,
+            revision=self.run_handler("QUERY", "get_row", id=1)["row"]["deletion"]["revision"],
+        )
+        self.assertEqual(result, {"ok": True, "removed": 1, "blocked": True})
+        key = self.data / "deletions.key"
+        self.assertEqual(key.stat().st_mode & 0o777, 0o600)
+        self.run_script(ROOT / "install.sh")
+        self.run_handler("EVENT", "row_added", table_id=1, values='{"1":"New"}')
+        reply = self.run_handler(
+            "EVENT", "cell_edited", row_id=2, column_id=5, value="one@TEAM.example"
+        )
+        self.assertEqual(reply, {"ok": False, "error": "That address belongs to a deleted person."})
+        item = self.run_handler("QUERY", "list_do_not_contact", before="", search="")["items"][0]
+        self.assertEqual(item["value"], "Deleted person")
+        self.assertNotIn("team.example", json.dumps(item))
+
+    def test_person_approved_replies(self) -> None:
+        self.create_person()
+        self.run_handler(
+            "EVENT",
+            "column_added",
+            table_id=1,
+            name="Address",
+            type="work_email",
+            settings="{}",
+            only_run_if="",
+        )
+        self.run_handler("EVENT", "cell_edited", row_id=1, column_id=5, value="one@team.example")
+        reply = self.run_handler(
+            "EVENT",
+            "person_approved",
+            row_id=1,
+            revision=self.run_handler("QUERY", "get_row", id=1)["row"]["revision"],
+            accept_risk=True,
+        )
+        self.assertEqual(reply, {"ok": True})
+        person = self.run_handler("QUERY", "get_row", id=1)["row"]
+        self.assertEqual((person["approval"], person["decided_by"]), ("approved", "owner"))
+
+    def test_people_approved_replies(self) -> None:
+        self.create_person()
+        reply = self.run_handler("EVENT", "people_approved", table_id=1, row_ids="[1]")
+        self.assertEqual(
+            reply,
+            {
+                "ok": True,
+                "approved": 0,
+                "left_out": [{"reason": "Email is not Verified", "count": 1}],
+            },
+        )
+
+    def test_export_table_replies(self) -> None:
+        self.create_table()
+        self.run_handler("EVENT", "import_started", table_id=1)
+        stream = io.StringIO(newline="")
+        writer = csv.writer(stream)
+        writer.writerow(["Name", "Domain", "Notes"])
+        note = 'Clinica "Río", São Paulo\n' + "Longer text " * 360 + "end"
+        expected = [[f"Clinic {i}", f"c{i}.example", note] for i in range(500)]
+        writer.writerows(expected)
+        text = stream.getvalue()
+        for i in range(0, len(text), 20000):
+            self.assertTrue(
+                self.run_handler(
+                    "EVENT",
+                    "import_chunk_added",
+                    import_id=1,
+                    position=i // 20000,
+                    text=text[i : i + 20000],
+                )["ok"]
+            )
+        mapping = [{"column_id": 1}, {"column_id": 2}, {"new": {"name": "Notes", "type": "text"}}]
+        self.assertEqual(
+            self.run_handler(
+                "EVENT", "import_finished", import_id=1, mapping=json.dumps(mapping), dedupe_by=""
+            )["imported"],
+            500,
+        )
+        reply = self.run_handler("QUERY", "export_table", table_id="1", scope="all", offset="0")
+        self.assertGreater(len(json.dumps(reply, ensure_ascii=False).encode()), 2 * 1024 * 1024)
+        self.assertEqual(reply["columns"], ["Name", "Domain", "Notes"])
+        self.assertEqual(reply["rows"], expected)
+        self.assertEqual((reply["exported"], reply["left_out"]), (500, 0))
+        self.assertNotIn("next", reply)
 
     # pana:tests (npm run trick:add inserts handler tests above this line)
 

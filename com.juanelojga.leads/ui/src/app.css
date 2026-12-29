@@ -15,6 +15,10 @@
   gap: var(--pana-space-6);
   overflow-wrap: anywhere;
 }
+/* Use the solid focus token for keyboard halos in both themes (A11Y-3). */
+body {
+  --pana-focus-ring-soft: 0 0 0 var(--pana-focus-ring-offset) var(--pana-color-focus-ring);
+}
 .page.wide {
   max-width: 1440px;
 }

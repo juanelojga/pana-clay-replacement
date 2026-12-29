@@ -1,58 +1,19 @@
-import '../../../vendor/pana-design-system/design/components/tokenizer/tokenizer.js';
-import '../../../vendor/pana-design-system/design/components/fileinput/fileinput.js';
-import '../../../vendor/pana-design-system/design/components/table/table.js';
-import '../../../vendor/pana-design-system/design/components/textinput/textinput.js';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import App from './App.svelte';
-import { createApi, HandlerError } from './lib/api';
-import { Trick } from './dev/mock-sdk';
-import { mockHost } from '../mock-host.mjs';
-import '../../../vendor/pana-design-system/design/components/dropdown/dropdown.js';
+import { HandlerError } from './lib/api';
+import {
+  host,
+  setup,
+  button,
+  click,
+  input,
+  person,
+  peopleTable,
+  addEmail,
+  emailCandidate,
+} from './fixtures';
 
-let host: ReturnType<typeof mockHost>;
-beforeEach(() => {
-  if (!HTMLElement.prototype.showPopover) {
-    HTMLElement.prototype.showPopover = function () {
-      this.setAttribute('data-open', '');
-    };
-    HTMLElement.prototype.hidePopover = function () {
-      this.removeAttribute('data-open');
-    };
-  }
-  host = mockHost();
-  if (!HTMLDialogElement.prototype.showModal) {
-    HTMLDialogElement.prototype.showModal = function () {
-      this.open = true;
-    };
-    HTMLDialogElement.prototype.close = function () {
-      this.open = false;
-      this.dispatchEvent(new Event('close'));
-    };
-  }
-});
-afterEach(() => {
-  cleanup();
-  host.close();
-  localStorage.clear();
-  history.replaceState(null, '', '/');
-  vi.restoreAllMocks();
-});
-const setup = () => createApi(Trick({ id: 'test', invoke: host.invoke }));
-const button = (name: string | RegExp) => screen.getByRole('button', { name });
-const click = async (name: string | RegExp) => {
-  const control = await screen.findByRole('button', { name }, { timeout: 3000 });
-  await waitFor(() =>
-    expect(
-      control.hasAttribute('disabled') || control.getAttribute('aria-disabled') === 'true',
-    ).toBe(false),
-  );
-  return fireEvent.click(control);
-};
-const input = async (label: string, value: string) =>
-  fireEvent.input(await screen.findByLabelText(label, {}, { timeout: 3000 }), {
-    target: { value },
-  });
 it('keeps tables through a failed refresh and retries initial errors', async () => {
   const api = setup();
   await api.tableCreated({ name: 'Hospitals', kind: 'companies' });
@@ -1492,47 +1453,6 @@ it('keeps last known treg amounts on outage and offers reconnection on refusal',
 
 const switchName = 'If Pana finds nothing, try treg';
 const gapSwitch = () => screen.getByRole('switch', { name: switchName }) as HTMLInputElement;
-const person = {
-  name: 'Sam Sample',
-  role: 'CTO',
-  profile_link: 'https://atlas.example/sam',
-  source: 'https://atlas.example/team',
-};
-async function peopleTable(count = 1) {
-  const api = setup();
-  await api.tableCreated({ name: 'Clinics', kind: 'companies' });
-  await api.rowAdded({ table_id: 1, values: '{"1":"Atlas","2":"atlas.example"}' });
-  await api.columnAdded({
-    table_id: 1,
-    name: 'Leaders',
-    type: 'find_people',
-    settings: JSON.stringify({ titles: ['CTO'], max_people: count }),
-    only_run_if: '',
-  });
-  await api.columnSaved({ id: 3 });
-  await api.runStarted({
-    column_id: 3,
-    scope: 'all',
-    row_ids: '[]',
-    redo: false,
-    expected_rows: 1,
-    expected_cost: 0,
-  });
-  await host.invoke('work_claimed', { run_id: 1, limit: 5 });
-  const people = Array.from({ length: count }, (_, i) =>
-    i ? { ...person, name: 'Jo Sample ' + i, profile_link: '' } : person,
-  );
-  expect(
-    (
-      await host.invoke('answers_saved', {
-        run_id: 1,
-        answers: JSON.stringify([{ work_id: 1, people }]),
-      })
-    ).ok,
-  ).toBe(true);
-  return api;
-}
-
 it('adds Find people with titles, a condition and a limit, then opens the linked table', async () => {
   const api = await openTable();
   await click('Add column');
@@ -1647,31 +1567,13 @@ it('reviews the company lookup budget again without creating two tables', async 
   expect(create).toHaveBeenCalledTimes(1);
 }, 12000);
 
-async function addEmail(api: ReturnType<typeof setup>) {
-  const { id } = await api.columnAdded({
-    table_id: 2,
-    type: 'work_email',
-    name: 'Work email',
-    settings: '{}',
-    only_run_if: '',
-  });
-  await api.columnSaved({ id });
-  return id;
-}
-const emailCandidate = (local: string) => ({
-  email: local + '@atlas.example',
-  source: 'https://atlas.example/' + local,
-  published: local === 'valid',
-});
-
 it('opens the missing-email link, filters by a named status, and shows research evidence on the row', async () => {
   const api = await peopleTable(3);
   const column_id = await addEmail(api);
+  const input = { column_id, scope: 'selected', row_ids: '[2,3]', redo: false } as const;
   await api.runStarted({
-    column_id,
-    scope: 'selected',
-    row_ids: '[2,3]',
-    redo: false,
+    ...input,
+    row_ids: (await api.runPreview(input)).reviewed_rows,
     expected_rows: 2,
     expected_cost: 0,
   });
@@ -1730,7 +1632,8 @@ it('shows draft test results on phone rows and keeps the missing-email filter in
   await api.runStarted({
     column_id,
     scope: 'test',
-    row_ids: '[]',
+    row_ids: (await api.runPreview({ column_id, scope: 'test', row_ids: '[]', redo: false }))
+      .reviewed_rows,
     redo: false,
     expected_rows: 3,
     expected_cost: 0,
@@ -1809,7 +1712,8 @@ it.each([
     await api.runStarted({
       column_id,
       scope: 'all',
-      row_ids: '[]',
+      row_ids: (await api.runPreview({ column_id, scope: 'all', row_ids: '[]', redo: false }))
+        .reviewed_rows,
       redo: false,
       expected_rows: 2,
       expected_cost: 0.03,

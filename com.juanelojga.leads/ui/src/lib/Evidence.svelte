@@ -30,6 +30,19 @@
     {:else}{cell.state === 'done' ? display(cell, type) : stateText[cell.state]}{/if}
   </span>
 {/if}
+{#if cell.company_match}
+  <span class="pana-list__description">
+    {cell.company_match === 'candidate'
+      ? 'Candidate · Check every requirement against the search brief.'
+      : 'Confirmed match'}
+  </span>
+  {#each cell.checks ?? [] as check, i (i)}
+    <span class="pana-list__description">
+      {check.criterion} · {check.met ? 'Supported' : 'Unconfirmed'} · {check.evidence}
+      {@render source(check.source)}
+    </span>
+  {/each}
+{/if}
 {#if cell.note}<span class="pana-list__description">{cell.note}</span>{/if}
 {#if cell.source}
   <span class="pana-list__description">

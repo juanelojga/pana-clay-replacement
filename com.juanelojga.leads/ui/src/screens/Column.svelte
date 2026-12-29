@@ -164,7 +164,7 @@
         error,
         preparing
           ? "Couldn't save the draft. Try again."
-          : "Couldn't check the run. Review the rows and try again.",
+          : "Couldn't preview the run. No run started. Try the test again.",
       );
       invalid = preparing ? fieldFor(problem) : 'test';
       if (preparing && origin.column) await store.refresh();

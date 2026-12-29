@@ -98,7 +98,8 @@ export async function launch(store: Leads, input: RunInput, preview: RunPreviewR
   }[input.scope];
   let change = '';
   while (store.route === origin && !store.problem && !store.busy && !store.running) {
-    if (!preview.rows) throw new HandlerError('No rows need this column right now.');
+    if (!preview.rows)
+      throw new HandlerError('No rows need this column right now. ' + skippedText(preview));
     const rows =
       type === 'work_email'
         ? preview.rows + (preview.rows === 1 ? ' person' : ' people')
@@ -142,14 +143,19 @@ export async function launch(store: Leads, input: RunInput, preview: RunPreviewR
     if (store.route !== origin || store.busy) return false;
     store.busy = 'run';
     try {
-      const current = await store.api.getTable({ id: origin.table! });
+      const current = await store.api.getTable({ id: origin.table! }).catch((error: unknown) => {
+        if (error instanceof HandlerError) throw error;
+        throw new HandlerError(
+          "Couldn't finish the review. No run started. Review your choices and try again.",
+        );
+      });
       if (store.route !== origin) return false;
       const col = current.columns.find((c) => c.id === input.column_id);
       if (
         !col ||
         target(current.table.name, col) !== expected ||
         (input.scope === 'selected' &&
-          (store.changing || input.row_ids !== JSON.stringify(store.view.selected)))
+          (store.changing || input.row_ids !== JSON.stringify(store.selectedIds)))
       ) {
         await store.refresh();
         throw new HandlerError('The table changed. Check the column and rows before running.');
@@ -194,7 +200,7 @@ export async function launch(store: Leads, input: RunInput, preview: RunPreviewR
       )
         throw failure;
       if (input.scope === 'selected')
-        input = { ...input, row_ids: JSON.stringify(store.view.selected) };
+        input = { ...input, row_ids: JSON.stringify(store.selectedIds) };
       const next = await store.api.runPreview(input);
       change =
         next.max_cost !== preview.max_cost

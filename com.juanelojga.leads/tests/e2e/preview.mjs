@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { chromium } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 
 export const id = 'com.juanelojga.leads';
 const listen = async (server) => {
@@ -25,7 +25,7 @@ export async function until(check, description) {
   throw new Error('Timed out waiting for ' + description);
 }
 
-export async function preview(test) {
+export async function preview(test, { minConnections = 2 } = {}) {
   const home = await mkdtemp(join(tmpdir(), 'leads-preview-'));
   const notifications = [];
   const recorder = createServer(async (req, res) => {
@@ -80,9 +80,13 @@ export async function preview(test) {
       try {
         await browser?.close();
       } finally {
+        // npm can still write its compile cache while the preview shuts down.
+        const closed =
+          child.exitCode === null && child.signalCode === null ? once(child, 'close') : undefined;
         stopPreview();
         recorder.close();
-        await rm(home, { recursive: true, force: true });
+        await closed;
+        await rm(home, { recursive: true, force: true, maxRetries: 4 });
       }
     })());
   const interrupt = () => void close().finally(() => process.exit(1));
@@ -91,7 +95,10 @@ export async function preview(test) {
   try {
     await until(() => ready, 'preview');
     assert.equal((await query('treg_status')).mock, true, 'A preview must use the offline fixture');
-    browser = await chromium.launch();
+    const engine = { chromium, firefox, webkit }[process.env.PREVIEW_BROWSER || 'chromium'];
+    assert.ok(engine, 'Choose chromium, firefox or webkit');
+    browser = await engine.launch();
+    console.log('Browser', engine.name(), browser.version());
     const page = await browser.newPage({
       viewport: { width: 375, height: 812 },
       reducedMotion: 'reduce',
@@ -173,7 +180,7 @@ export async function preview(test) {
     };
     await test({ page, root, event, query, notifications, check, nextStatus });
 
-    assert.ok(connections >= 2);
+    assert.ok(connections >= minConnections);
     assert.deepEqual(failures, []);
     assert.equal((await query('list_tables')).items.length, 0);
     assert.equal((await query('treg_status')).connected, false);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Contacts from './screens/Contacts.svelte';
   import Row from './screens/Row.svelte';
   import AddRow from './screens/AddRow.svelte';
   import Column from './screens/Column.svelte';
@@ -56,6 +57,8 @@
     {/if}
   {:else if route.screen === 'tables'}
     <Tables {store} />
+  {:else if route.screen === 'contacts'}
+    <Contacts {store} />
   {:else if route.screen === 'treg' && store.treg}
     <Treg {store} status={store.treg} />
   {:else if route.screen === 'new'}

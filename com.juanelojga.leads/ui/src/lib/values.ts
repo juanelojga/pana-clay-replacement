@@ -1,4 +1,27 @@
-import type { Column, Cell, ColumnType, LeadRow } from './api';
+import type { Column, Cell, ColumnType, LeadRow, RunSummary } from './api';
+
+export function progressText(run: RunSummary) {
+  if (run.confirmed !== undefined && run.candidates !== undefined) {
+    return (
+      run.confirmed +
+      ' of ' +
+      run.total +
+      ' confirmed · ' +
+      run.candidates +
+      (run.candidates === 1 ? ' candidate' : ' candidates')
+    );
+  }
+  return (
+    run.done +
+    ' of ' +
+    run.total +
+    (run.kind === 'company_search' && run.state === 'finished' ? ' saved' : ' done')
+  );
+}
+
+export const approvals = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected' };
+const times = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+export const when = (stamp: string) => times.format(new Date(stamp));
 
 export const emails = {
   verified: 'Verified',
