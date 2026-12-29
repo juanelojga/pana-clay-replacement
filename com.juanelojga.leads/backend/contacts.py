@@ -10,7 +10,9 @@ import sqlite3
 import tempfile
 from collections.abc import Iterable
 from dataclasses import dataclass
+from enum import IntEnum
 from pathlib import Path
+from typing import NamedTuple
 
 from pana_trick import Fail
 
@@ -45,73 +47,120 @@ def digest(key: bytes, address: str) -> str:
     return hmac.digest(key, address.strip().lower().encode(), "sha256").hex()
 
 
-def email_heading(name: str) -> bool:
-    # Ordinary imports may have an email column before the Work email research
-    # column exists. A field such as “Manager email” does not identify this row.
-    return re.sub(r"[\s_-]+", "", name.casefold()) in {
-        "email",
-        "emailaddress",
+class AddressField(IntEnum):
+    OTHER = 0
+    MAPPED = 1
+    PERSONAL = 2
+    WORK = 3
+    RESEARCH = 4
+
+
+def heading_role(name: str) -> AddressField:
+    heading = re.sub(r"[\s_-]+", "", name.casefold())
+    if heading in {
         "workemail",
         "workemailaddress",
         "businessemail",
         "businessemailaddress",
         "corporateemail",
+        "corporateemailaddress",
+        "correolaboral",
+        "correocorporativo",
+    }:
+        return AddressField.WORK
+    if heading in {
+        "email",
+        "emailaddress",
         "primaryemail",
+        "personalemail",
+        "secondaryemail",
         "correo",
         "correoelectrónico",
         "correoelectronico",
-        "correolaboral",
-        "correocorporativo",
-    }
+    }:
+        return AddressField.PERSONAL
+    return AddressField.OTHER
 
 
-def address_field(kind: str, name: str, recorded: int | None) -> bool:
-    # Explicit Email mappings can have arbitrary or localized headers. A column
-    # identifying somebody else is not a person's own address. Freeze this
-    # distinction on the first rename and keep it when duplicating a table.
+def email_heading(name: str) -> bool:
+    return heading_role(name) != AddressField.OTHER
+
+
+def address_field(kind: str, name: str, recorded: int | None) -> AddressField:
+    # Preserve the original meaning after a rename or table copy. Only fall
+    # back to an arbitrary Email mapping when the person has no clearer address.
     if recorded is not None:
-        return bool(recorded)
+        return AddressField(recorded)
     if kind == "work_email":
-        return True
-    if kind == "email":
-        words = set(re.findall(r"[a-z]+", name.casefold()))
-        return words.isdisjoint(
-            {
-                "manager",
-                "supervisor",
-                "boss",
-                "assistant",
-                "referrer",
-                "jefe",
-                "gerente",
-                "asistente",
-            }
-        )
-    return kind == "text" and email_heading(name)
+        return AddressField.RESEARCH
+    if kind not in ("email", "text"):
+        return AddressField.OTHER
+    if role := heading_role(name):
+        return role
+    if kind == "text":
+        return AddressField.OTHER
+    words = set(re.findall(r"[a-z]+", name.casefold()))
+    if words.intersection(
+        {
+            "manager",
+            "supervisor",
+            "boss",
+            "assistant",
+            "referrer",
+            "jefe",
+            "gerente",
+            "asistente",
+            "team",
+            "shared",
+            "company",
+            "office",
+            "department",
+            "general",
+            "group",
+            "support",
+            "equipo",
+            "empresa",
+        }
+    ):
+        return AddressField.OTHER
+    if words == {"work", "address"}:
+        return AddressField.WORK
+    if words in ({"secondary"}, {"alternate"}, {"alternative"}):
+        return AddressField.PERSONAL
+    return AddressField.MAPPED
+
+
+def queued_addresses(raw: str) -> set[str]:
+    data = json.loads(raw)
+    found = {c["email"].strip().lower() for c in data.get("candidates", [])}
+    if "found" in data:
+        found.add(data["found"]["email"].strip().lower())
+    return found
 
 
 def addresses(conn: sqlite3.Connection, ids: list[int]) -> set[str]:
     selected = json.dumps(ids)
-    found = set()
-    for value, candidates, kind, name, identity in conn.execute(
-        """SELECT v.value,v.candidates,c.type,c.name,c.address_field
+    # Suggestions never replace an existing address, even while a check is queued.
+    suggestions = set[str]()
+    personal = {row: set[str]() for row in ids}
+    mapped = {row: set[str]() for row in ids}
+    for row, value, candidates, kind, name, identity in conn.execute(
+        """SELECT v.row_id,v.value,v.candidates,c.type,c.name,c.address_field
            FROM cells v JOIN columns c ON c.id=v.column_id
            WHERE v.row_id IN (SELECT value FROM json_each(?))
            AND c.type IN ('work_email','email','text')""",
         (selected,),
     ):
-        if "@" in value and address_field(kind, name, identity):
-            found.add(value.strip().lower())
-        found.update(c["email"].lower() for c in json.loads(candidates))
+        if "@" in value and (role := address_field(kind, name, identity)):
+            target = mapped if role == AddressField.MAPPED else personal
+            target[row].add(value.strip().lower())
+        suggestions.update(c["email"].strip().lower() for c in json.loads(candidates))
     for (raw,) in conn.execute(
         "SELECT data FROM work WHERE row_id IN (SELECT value FROM json_each(?)) AND data<>'{}'",
         (selected,),
     ):
-        data = json.loads(raw)
-        found.update(c["email"].lower() for c in data.get("candidates", []))
-        if "found" in data:
-            found.add(data["found"]["email"].lower())
-    return found
+        suggestions.update(queued_addresses(raw))
+    return suggestions | {email for row in ids for email in (personal[row] or mapped[row])}
 
 
 def matching_people(conn: sqlite3.Connection, row_id: int) -> list[int]:
@@ -123,7 +172,7 @@ def matching_people(conn: sqlite3.Connection, row_id: int) -> list[int]:
         """WITH identities AS (
             SELECT v.row_id,email_key(trim(v.value)) AS email,
                    row_number() OVER (PARTITION BY v.row_id
-                      ORDER BY c.type='work_email' DESC,c.id) AS priority
+                      ORDER BY address_field(c.type,c.name,c.address_field) DESC,c.id) AS priority
             FROM cells v JOIN columns c ON c.id=v.column_id
             JOIN lead_tables t ON t.id=c.table_id
             WHERE t.kind='people' AND address_field(c.type,c.name,c.address_field)
@@ -154,6 +203,71 @@ def pending_for_deletion(conn: sqlite3.Connection, ids: list[int]) -> list[tuple
     ]
 
 
+class Redaction(NamedTuple):
+    row: int
+    column: int | None
+    addresses: list[str]
+    clear: bool
+    kept: str
+    block: bool
+    approval: str
+
+
+def shared_addresses(
+    conn: sqlite3.Connection, folder: Path, ids: list[int], emails: set[str], discarded: set[str]
+) -> list[Redaction]:
+    """Plan changes to surviving rows before confirmation, including unsaved checks."""
+    if not emails and not discarded:
+        return []
+    key = deletion_key(folder) if discarded else None
+
+    def matches(email: str) -> bool:
+        return email in emails or (key is not None and digest(key, email) in discarded)
+
+    deleted = set(ids)
+    changes = []
+    cells = conn.execute(
+        """SELECT v.row_id,v.column_id,v.value,v.candidates,c.type,r.approval FROM cells v
+           JOIN columns c ON c.id=v.column_id JOIN lead_tables t ON t.id=c.table_id
+           JOIN lead_rows r ON r.id=v.row_id
+           WHERE t.kind='people' AND (c.type='work_email'
+               OR (c.type IN ('email','text') AND instr(v.value,'@')>1))
+           ORDER BY v.row_id,v.column_id"""
+    )
+    for row, column, value, raw, kind, approval in cells:
+        if row in deleted:
+            continue
+        current = value.strip().lower()
+        candidates = json.loads(raw) if raw != "[]" else []
+        known = {current, *(c["email"].strip().lower() for c in candidates)}
+        shared = sorted(email for email in known if email and matches(email))
+        if shared:
+            kept = [c for c in candidates if c["email"].strip().lower() not in shared]
+            changes.append(
+                Redaction(
+                    row,
+                    column,
+                    shared,
+                    current in shared,
+                    json.dumps(kept),
+                    kind == "work_email",
+                    approval,
+                )
+            )
+
+    # A queued suggestion can be shared even before it appears in a cell.
+    for row, raw, approval in conn.execute(
+        """SELECT w.row_id,w.data,r.approval FROM work w JOIN runs run ON run.id=w.run_id
+           JOIN lead_rows r ON r.id=w.row_id WHERE run.kind='work_email'
+           AND w.state IN ('pending','claimed') AND w.data<>'{}' ORDER BY w.id"""
+    ):
+        if row not in deleted:
+            shared = sorted(email for email in queued_addresses(raw) if matches(email))
+            if shared:
+                changes.append(Redaction(row, None, shared, False, "[]", True, approval))
+    return changes
+
+
 @dataclass
 class Deletion:
     rows: list[int]
@@ -161,6 +275,16 @@ class Deletion:
     discarded: set[str]
     work: list[tuple[int, str]]
     fields: list[tuple[int, str]]
+    redactions: list[Redaction]
+    blocked_jobs: list[int]
+
+    @property
+    def shared_rows(self) -> int:
+        return len({change.row for change in self.redactions})
+
+    @property
+    def blocked_rows(self) -> int:
+        return len({change.row for change in self.redactions if change.block})
 
     @property
     def blocked(self) -> bool:
@@ -176,11 +300,13 @@ class Deletion:
             sorted(self.discarded),
             self.work,
             self.fields,
+            self.redactions,
+            self.blocked_jobs,
         ]
         return hashlib.sha256(json.dumps(scope).encode()).hexdigest()
 
 
-def deletion_scope(conn: sqlite3.Connection, row_id: int) -> Deletion:
+def deletion_scope(conn: sqlite3.Connection, row_id: int, folder: Path) -> Deletion:
     ids = matching_people(conn, row_id)
     discarded = {
         r[0]
@@ -199,7 +325,25 @@ def deletion_scope(conn: sqlite3.Connection, row_id: int) -> Deletion:
             (row_id,),
         )
     ]
-    return Deletion(ids, addresses(conn, ids), discarded, pending_for_deletion(conn, ids), fields)
+    emails = addresses(conn, ids)
+    redactions = shared_addresses(conn, folder, ids, emails, discarded)
+    blocked = {change.row for change in redactions if change.block}
+    blocked_jobs = (
+        [
+            job[0]
+            for job in conn.execute(
+                """SELECT w.id FROM work w JOIN runs r ON r.id=w.run_id
+               WHERE r.kind='work_email' AND w.state IN ('pending','claimed')
+               AND w.row_id IN (SELECT value FROM json_each(?)) ORDER BY w.id""",
+                (json.dumps(sorted(blocked)),),
+            )
+        ]
+        if blocked
+        else []
+    )
+    return Deletion(
+        ids, emails, discarded, pending_for_deletion(conn, ids), fields, redactions, blocked_jobs
+    )
 
 
 def private_key(conn: sqlite3.Connection, folder: Path) -> bytes:
@@ -268,35 +412,22 @@ def remember_deletion(
         if digest(key, r[1]) in hashes
     ]
     conn.executemany("DELETE FROM do_not_contact WHERE id=?", plain)
-    redact_shared_addresses(conn, key, hashes)
-
-
-def redact_shared_addresses(conn: sqlite3.Connection, key: bytes, hashes: set[str]) -> None:
-    """An alternate address might also have been suggested for an unrelated person."""
-    cells = conn.execute(
-        """SELECT v.row_id,v.column_id,v.value,v.candidates FROM cells v
-           JOIN columns c ON c.id=v.column_id JOIN lead_tables t ON t.id=c.table_id
-           WHERE t.kind='people' AND (c.type='work_email'
-               OR (c.type IN ('email','text') AND instr(v.value,'@')>1))"""
-    ).fetchall()
-    for row, column, value, raw in cells:
-        candidates = json.loads(raw)
-        current = value.strip().lower()
-        known = {current, *(c["email"].lower() for c in candidates)}
-        shared = {email for email in known if email and digest(key, email) in hashes}
-        if not shared:
+    for change in scope.redactions:
+        # A reference like Manager email is cleared for privacy. Only a shared
+        # work address or suggestion excludes the surviving person from outreach.
+        if change.block:
+            discard_addresses(conn, key, change.row, change.addresses)
+        if change.column is None:
             continue
-        discard_addresses(conn, key, row, shared)
-        kept = [c for c in candidates if c["email"].lower() not in shared]
-        if current in shared:
+        if change.clear:
             conn.execute(
-                """UPDATE cells SET value='',source='',email_status=NULL,by_hand=0
+                """UPDATE cells SET value='',source='',note='',email_status=NULL,by_hand=0
                    WHERE row_id=? AND column_id=?""",
-                (row, column),
+                (change.row, change.column),
             )
         conn.execute(
             "UPDATE cells SET candidates=? WHERE row_id=? AND column_id=?",
-            (json.dumps(kept), row, column),
+            (change.kept, change.row, change.column),
         )
 
 

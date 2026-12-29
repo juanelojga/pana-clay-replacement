@@ -107,8 +107,23 @@ export async function deletePerson(store: Leads, row: RowDetail, name: string) {
     'This removes the person from every table, including copies with the same email. ' +
       labelCount(scope.rows) +
       ' will be deleted. ' +
-      (scope.company_lookups
-        ? 'This also stops pending Find people work for the affected companies, including other roles. Calls already sent may still be charged. '
+      (scope.shared_rows
+        ? 'Shared addresses will be cleared from ' +
+          labelCount(scope.shared_rows, 'other row') +
+          '. '
+        : '') +
+      (scope.blocked_rows
+        ? 'Of those, ' +
+          labelCount(scope.blocked_rows) +
+          ' will lose any approval and be excluded from research and both exports. '
+        : '') +
+      (scope.pending
+        ? 'This stops ' +
+          labelCount(scope.pending, 'pending task') +
+          (scope.company_lookups
+            ? ', including Find people for the affected companies and other roles'
+            : '') +
+          '. Calls already sent may still be charged. '
         : '') +
       (known
         ? 'Known addresses will be blocked from reimport.'

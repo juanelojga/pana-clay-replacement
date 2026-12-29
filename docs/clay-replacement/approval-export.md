@@ -10,7 +10,9 @@
 4. Use **Remove row** for this table only. **Delete person** shows how many rows match across tables. It also explains when pending Find people work for a company must stop to prevent a late answer from recreating the person. Known addresses, including candidates, are blocked from future imports. With no known address, reimport is possible. Removing the corresponding Deleted person entry lifts that protection.
 5. Choose **Export** and a scope. A full export includes hidden saved columns. Approved people includes only approved rows. Neither includes Do not contact matches. The result counts exclusions for Do not contact separately from the scope. Use the completed download or share the prepared file on a capable device. No message is sent.
 
-**Matching copies.** Work email takes priority. When it is empty, Leads uses the earliest matching address column by creation order. A column mapped as Email can have a custom or localized label. Common third-party labels such as Manager email are excluded. Recognized personal email headings also work when imported as text. Renaming or moving a column keeps the original interpretation. Check the proposed number of rows before confirming deletion. With an ambiguous label, map unrelated addresses as ordinary text and avoid naming those columns Email.
+**Matching copies.** Leads first compares the researched Work email. If empty, it looks for an imported work address, then a recognized personal address, then an explicitly mapped Email field with a custom or localized heading. The earliest column created breaks ties. Recognized email headings work even when imported as text. Renaming, moving or copying a column keeps its original meaning. Fields such as Team email and Manager email do not identify a person. Map other shared mailboxes as ordinary text with descriptive headings.
+
+**Shared addresses.** Check how many rows will be deleted and how many others will have an address cleared. A reference to the deleted person in a Manager email field is cleared without withdrawing the colleague's approval. A shared Work email or suggested address, including a queued suggestion, leaves the other person's row in place but excludes it from people and email research and both exports. Any approval is reset. Changes to the affected references or pending work require a new confirmation.
 
 **Access decision.** The owner and guests explicitly listed in `full_access.json` may read and remove restrictions. This resolves the owner-only wording in #111 and #113 per Juan's decision and [PRD §2](prd.md#2-who-uses-it). The handler checks the caller. There are no new table roles in this step.
 
@@ -45,9 +47,11 @@ On 29 December 2026, with permission, a fresh staging Pana conversation answered
 | Desktop | Staging Pana reported no sandbox or header restriction on the same-frame Blob download, and a shipped trick uses that pattern. Local Chromium, Firefox and WebKit each downloaded and parsed the two scopes and a separate approved file in a same-origin test iframe. | Verify opening the complete file inside the installed Pana frame. |
 | Phone | The staging frame allows `web-share`. A local browser stub verified that a tapped share action received the same prepared `text/csv` File with active user activation. Download remains available. No SDK file fallback was identified. | Open the actual share sheet and read the saved CSV on supported iOS and Android hosts, especially Android WebView. Check cancellation and the browser or computer fallback. |
 
-The [runner case](../../com.juanelojga.leads/tests/backend/test_handlers.py) used Python 3.12 and 500 company rows with long quoted, multiline and Unicode values. One local `scripts/run.sh` query returned **2,198,375 bytes in 0.106 seconds**, including process startup and excluding fixture preparation. Every field matched. A separate Chromium rehearsal received **2,199,130 bytes in 212 ms** for 500 people over the loopback preview bridge on retry. It used a 501-person file, forced a failure at offset 500, offered no partial file, then requested offsets 0 and 500 again. Python's strict CSV reader checked all 501 long rows.
+The [runner case](../../com.juanelojga.leads/tests/backend/test_handlers.py) used Python 3.12 and 500 company rows with long quoted, multiline and Unicode values. One local `scripts/run.sh` query returned **2,198,375 bytes in 0.077 seconds**, including process startup and excluding fixture preparation. Every field matched. A separate Chromium rehearsal received **2,199,130 bytes in 216 ms** for 500 people over the loopback preview bridge on retry. It used a 501-person file, forced a failure at offset 500, offered no partial file, then requested offsets 0 and 500 again. Python's strict CSV reader checked all 501 long rows.
 
-An additional handler check filled a temporary people table with 5,000 numbered rows and a Business email column. The full export returned ten pages in order. Blocking every fifth address excluded 1,000 rows, leaving eight full pages. Removing one restriction restored exactly one row for a total of 4,001. The selection probe separately approved 500 Verified rows in one 47,504-byte payload, checked all actor records, then cleared all 500 approvals with a single list change.
+An additional handler check filled a temporary people table with 5,000 numbered rows and a Business email column. The full export returned ten pages in order. Blocking every fifth address excluded 1,000 rows, leaving eight full pages. Removing one restriction restored exactly one row for a total of 4,001. After copying this table, deleting a person removed precisely two records across 10,000 rows. Each table excluded the same 999 restricted rows and exported 4,000 people.
+
+The selection probe separately approved 500 Verified rows in one 47,504-byte payload, checked all actor records, then cleared all 500 approvals with a single list change.
 
 ## Repeat the local checks
 
@@ -69,7 +73,7 @@ The upgrade check installed the backend from `4e3eedd` in a temporary data folde
 
 ## Preview evidence
 
-All records are synthetic. The [people and email rehearsal](people-emails.md) also passed with 142 axe-core scans. The approval rehearsal checked the built GUI against the real local handlers in 40 accessibility scans. The full suite passed 104 UI tests and 228 backend tests with the extended background-worker check. Chromium ran with reduced motion and axe-core 4.14.1.
+All records are synthetic. The [people and email rehearsal](people-emails.md) also passed with 142 axe-core scans. The approval rehearsal checked the built GUI against the real local handlers in 40 accessibility scans. The full suite passed 105 UI tests and 232 backend tests with the extended background-worker check. Chromium ran with reduced motion and axe-core 4.14.1.
 
 | Width | Row | Do not contact | Queue |
 | --- | --- | --- | --- |
@@ -123,6 +127,8 @@ The follow-up review of `a803d5f` confirmed these corrections and found three ad
 - **TASK-1, ACTION-1** · `lib/remove.ts` now warns when deleting a person also stops pending Find people work for the affected companies, including other roles and any charges for calls already made. Cancel preserves the run.
 - **LAYOUT-1** · A direct style change could suppress an error indicator. The focus fix now sets the supported `--pana-focus-ring-soft` token and leaves component error styling intact. The contrast check reads the resulting keyboard halo in both themes.
 
+Review of `770e801` confirmed the three corrections above and found one further **ACTION-1, TASK-1** MUST violation. Adding an address to another person's Manager email after opening Delete left the confirmation valid. Deleting could silently remove a reference, block the other person and withdraw approval. The confirmation now covers affected fields, approvals and pending checks on surviving rows. A changed reference invalidates it. Tests distinguish a reference from a shared Work email suggestion and verify Cancel preserves both people.
+
 ## Spec
 
 | First review finding | Resolution and regression case |
@@ -141,4 +147,6 @@ The follow-up review confirmed the first seven cases and found three more under 
 - **“Remove the person from every table.”** An explicitly mapped address with a Spanish or custom heading could stay in a copied table. Tests now cover those mappings, duplicate deletion and blocked reimport.
 - **“Add a hash entry for each of their addresses, candidates included.”** A previously discarded candidate could lose protection after the original restriction was removed. Deletion promotes the private match and retires any plain email entry. A stale entry ID cannot remove the new restriction.
 
-Across the two reviews, Standards found ten MUST violations, one possible duplication and one outstanding installed-phone check. The highest impact was a change in deletion scope after confirmation. Spec found ten issues, including deletion of unrelated people and export of blocked addresses.
+Review of `770e801` confirmed these three corrections and found one more case under #114, “Preserve unrelated people.” A shared Team email imported before a distinct Work email could delete both people. The handler now prioritizes work addresses and excludes shared mailboxes from deletion matches and private hashes. The regression also covers an ambiguously named Email column before Work email. When a custom mapping is the only known address, a queued suggestion preserves both addresses for future import checks.
+
+Across three reviews, Standards found eleven MUST violations, one possible duplication and one outstanding installed-phone check. The highest impact was a change in deletion scope after confirmation. Spec found eleven issues, including deletion of unrelated people and export of blocked addresses.

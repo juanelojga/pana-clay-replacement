@@ -228,6 +228,35 @@ it('names the person, explains the no-email limit and rejects a stale deletion',
   expect(remove).toHaveBeenCalledTimes(1);
 }, 15000);
 
+it('explains how deleting a shared candidate affects the other person', async () => {
+  const api = await peopleTable(2);
+  const column_id = await addEmail(api);
+  const request = { column_id, scope: 'all', row_ids: '[]', redo: false } as const;
+  const plan = await api.runPreview(request);
+  const { run_id } = await api.runStarted({
+    ...request,
+    row_ids: plan.reviewed_rows,
+    expected_rows: plan.rows,
+    expected_cost: plan.max_cost,
+  });
+  await host.invoke('work_claimed', { run_id, limit: 2 });
+  await host.invoke('answers_saved', {
+    run_id,
+    answers: JSON.stringify([
+      { work_id: 2, candidates: [emailCandidate('one'), emailCandidate('shared')] },
+      { work_id: 3, candidates: [emailCandidate('two'), emailCandidate('shared')] },
+    ]),
+  });
+  history.replaceState(null, '', '/?row=2');
+  render(App, { api });
+  await click('Delete person');
+  expect(screen.getByRole('alertdialog').textContent).toMatch(
+    /shared addresses.*1 other row.*approval.*exports/i,
+  );
+  await click('Cancel');
+  expect((await api.getRow({ id: 3 })).row.blocked).toBe(false);
+}, 10000);
+
 it('warns that deletion withdraws pending Find people work for other roles', async () => {
   const api = await peopleTable();
   const request = { column_id: 3, scope: 'all', row_ids: '[]', redo: true } as const;

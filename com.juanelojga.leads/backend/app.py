@@ -316,7 +316,7 @@ MIGRATIONS = [
         CHECK(approval IN ('pending','approved','rejected'));
     ALTER TABLE lead_rows ADD COLUMN decided_by TEXT;
     ALTER TABLE lead_rows ADD COLUMN decided_at TEXT;
-    ALTER TABLE columns ADD COLUMN address_field INTEGER CHECK(address_field IN (0,1));
+    ALTER TABLE columns ADD COLUMN address_field INTEGER CHECK(address_field BETWEEN 0 AND 4);
     ALTER TABLE lead_rows ADD COLUMN prior_domain TEXT;
     ALTER TABLE lead_rows ADD COLUMN search_run INTEGER REFERENCES runs(id) ON DELETE SET NULL;
     ALTER TABLE lead_rows ADD COLUMN company_match TEXT
@@ -1217,10 +1217,13 @@ def get_row() -> Result:
         }
         if person:
             row.update(person)
-            scope = deletion_scope(conn, row_id)
+            scope = deletion_scope(conn, row_id, trick.data_dir)
             row["has_address"] = scope.blocked
             row["deletion"] = {
                 "rows": len(scope.rows),
+                "shared_rows": scope.shared_rows,
+                "blocked_rows": scope.blocked_rows,
+                "pending": len(scope.work) + len(scope.blocked_jobs),
                 "company_lookups": sum(kind == "find_people" for _, kind in scope.work),
                 "revision": scope.revision(row["revision"]),
             }
@@ -3725,7 +3728,7 @@ def forget_people(conn: DB, ids: list[int], work: list[tuple[int, str]] | None =
 def person_deleted() -> Result:
     row_id = trick.payload("row_id", int)
     with work_db(query=False) as conn:
-        scope = deletion_scope(conn, row_id)
+        scope = deletion_scope(conn, row_id, trick.data_dir)
         reviewed_person(
             conn,
             row_id,

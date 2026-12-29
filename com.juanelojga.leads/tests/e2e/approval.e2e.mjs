@@ -613,6 +613,14 @@ await preview(
     await button('Delete person').click();
     await dialog.getByText(/1 row will be deleted/).waitFor();
     const copy = (await event('table_duplicated', { id: team, name: 'Review copy' })).id;
+    const manager = await column(copy, 'Manager email', 'email');
+    const colleague = (await query('list_rows', { table_id: copy, search: 'Bea Example' })).items[0]
+      .id;
+    await event('cell_edited', {
+      row_id: colleague,
+      column_id: manager,
+      value: 'corrected@company.example',
+    });
     await button('Delete from every table').click();
     await text(/This person changed/);
     assert.equal((await row(cam)).approval, 'rejected');
@@ -625,13 +633,29 @@ await preview(
       assert.ok(await dialog.evaluate((node) => node.contains(document.activeElement)));
     }
     await dialog.getByText(/2 rows will be deleted/).waitFor();
+    await dialog.getByText(/Shared addresses will be cleared from 1 other row/).waitFor();
     await audit('delete');
+    await page.setViewportSize({ width: 320, height: 300 });
+    const details = dialog.getByRole('region', { name: 'Confirmation details' });
+    await until(
+      () => details.evaluate((el) => el.tabIndex === 0),
+      'keyboard access to the full warning',
+    );
+    await check();
     await cancel(true);
+    await page.setViewportSize({ width: 375, height: 812 });
+    assert.equal(
+      (await row(colleague)).cells.find((c) => c.column_id === manager).value,
+      'corrected@company.example',
+    );
     assert.equal((await row(cam)).approval, 'rejected');
     await button('Delete person').click();
     await button('Delete from every table').click();
     await heading('Clinics people');
     await text(/Deleted 2 rows/);
+    const survivor = await row(colleague);
+    assert.equal(survivor.cells.find((c) => c.column_id === manager).value, '');
+    assert.equal(survivor.blocked, false);
     for (const table_id of [team, copy]) {
       const result = await query('list_rows', { table_id });
       assert.equal(result.items.length, 4);

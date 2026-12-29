@@ -211,7 +211,7 @@ class Contacts(Linked):
         self.assertEqual(self.query("list_do_not_contact")["items"], [])
 
 
-class Deletion(Linked):
+class Deletion(Paid):
     def test_delete_every_copy_and_candidates_keep_other_people_and_late_work_out(self) -> None:
         col = self.people(2)
         run = self.start(col)
@@ -257,6 +257,98 @@ class Deletion(Linked):
         self.assertFalse(self.query("get_row", id=4)["row"]["blocked"])
         self.assertEqual(self.cell(shared, 4)["value"], "shared@other.example")
         self.assertEqual(len(self.query("list_do_not_contact")["items"]), 1)
+
+    def test_shared_mailbox_does_not_override_or_get_hashed_as_a_personal_address(self) -> None:
+        for i, heading in enumerate(["Team email", "Custom field"]):
+            table = self.event("table_created", name=f"Test {i}", kind="people")["id"]
+            file = self.event("import_started", table_id=table)["import_id"]
+            self.event(
+                "import_chunk_added",
+                import_id=file,
+                position=0,
+                text=(
+                    f"Name,{heading},Work email\nA,team@site.example,a{i}@site.example\n"
+                    f"B,team@site.example,b{i}@site.example\n"
+                ),
+            )
+            mapping = self.query("import_preview", import_id=file)["suggested"]
+            mapping[1]["new"]["type"] = "email"
+            self.event("import_finished", import_id=file, mapping=json.dumps(mapping), dedupe_by="")
+            first, second = self.rows(table)["items"]
+            target = self.query("get_row", id=first["id"])["row"]
+            self.assertEqual(target["deletion"]["rows"], 1)
+            result = on_person(self, "person_deleted", row_id=first["id"])
+            self.assertEqual(result["removed"], 1)
+            self.assertFalse(self.query("get_row", id=second["id"])["row"]["blocked"])
+            self.assertEqual(
+                self.cell(self.cols(table)[-2]["id"], second["id"])["value"], "team@site.example"
+            )
+            self.assertEqual(len(self.query("list_do_not_contact")["items"]), i + 1)
+
+    def test_changes_to_a_shared_reference_require_another_confirmation(self) -> None:
+        col = self.people(2)
+        manager = self.add_column("Manager email", "email", table_id=2)["id"]
+        self.edit(col, "one@work.example", 3)
+        self.edit(col, "two@work.example", 4)
+        self.assertTrue(on_person(self, "person_approved", row_id=4, accept_risk=True)["ok"])
+        old = self.query("get_row", id=3)["row"]["deletion"]
+        self.edit(manager, "one@work.example", 4)
+        self.error(
+            self.event("person_deleted", row_id=3, revision=old["revision"]),
+            "This person changed. Review the row and try again.",
+        )
+        new = self.query("get_row", id=3)["row"]["deletion"]
+        self.assertEqual((new["rows"], new["shared_rows"], new["blocked_rows"]), (1, 1, 0))
+        self.assertEqual(on_person(self, "person_deleted", row_id=3)["removed"], 1)
+        other = self.query("get_row", id=4)["row"]
+        self.assertFalse(other["blocked"])
+        self.assertEqual(other["approval"], "approved")
+        self.assertEqual(self.cell(manager, 4)["value"], "")
+        export = self.query("export_table", table_id=2, scope="approved", offset=0)
+        self.assertEqual(export["exported"], 1)
+        self.assertNotIn("one@work", json.dumps(export))
+
+    def test_queued_suggestion_does_not_replace_the_only_mapped_address(self) -> None:
+        col = self.people()
+        original = self.add_column("Contact field", "email", table_id=2)["id"]
+        self.edit(original, "original@site.example", 2)
+        self.connect()
+        run = self.start(col)
+        (item,) = self.claim(run)["items"]
+        with patch("subprocess.Popen"):
+            self.save(
+                run,
+                {"work_id": item["work_id"], "candidates": [candidate("other", "site.example")]},
+            )
+        target = self.query("get_row", id=2)["row"]["deletion"]
+        self.assertEqual(target["pending"], 1)
+        self.assertEqual(on_person(self, "person_deleted", row_id=2)["removed"], 1)
+        self.assertEqual(len(self.query("list_do_not_contact")["items"]), 2)
+        self.assertEqual(self.history()["real_cost"], 0)
+
+    def test_pending_candidate_on_a_different_person_cannot_expand_deletion(self) -> None:
+        col = self.people(2)
+        self.edit(col, "shared@site.example", 3)
+        old = self.query("get_row", id=3)["row"]["deletion"]
+        self.connect()
+        run = self.start(col)
+        (item,) = self.claim(run)["items"]
+        with patch("subprocess.Popen"):
+            self.save(
+                run,
+                {"work_id": item["work_id"], "candidates": [candidate("shared", "site.example")]},
+            )
+        self.error(
+            self.event("person_deleted", row_id=3, revision=old["revision"]),
+            "This person changed. Review the row and try again.",
+        )
+        target = self.query("get_row", id=3)["row"]["deletion"]
+        self.assertEqual((target["rows"], target["shared_rows"], target["blocked_rows"]), (1, 1, 1))
+        self.assertEqual(target["pending"], 1)
+        self.assertEqual(on_person(self, "person_deleted", row_id=3)["removed"], 1)
+        self.assertTrue(self.query("get_row", id=4)["row"]["blocked"])
+        self.assertEqual(self.history()["state"], "finished")
+        self.assertEqual(self.history()["real_cost"], 0)
 
     def test_delete_scope_survives_a_renamed_manager_column(self) -> None:
         self.people(2)
@@ -435,6 +527,8 @@ class Deletion(Linked):
             {"work_id": 4, "candidates": [other, private]},
         )
         self.assertTrue(on_person(self, "person_approved", row_id=4, accept_risk=True)["ok"])
+        target = self.query("get_row", id=3)["row"]["deletion"]
+        self.assertEqual((target["shared_rows"], target["blocked_rows"]), (1, 1))
         self.assertEqual(on_person(self, "person_deleted", row_id=3)["removed"], 1)
         kept = self.query("get_row", id=4)["row"]
         self.assertEqual(kept["approval"], "pending")
