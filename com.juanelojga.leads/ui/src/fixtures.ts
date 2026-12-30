@@ -1,3 +1,4 @@
+import '../../../vendor/pana-design-system/design/components/segmentedcontrol/segmentedcontrol.js';
 import '../../../vendor/pana-design-system/design/components/pagination/pagination.js';
 import '../../../vendor/pana-design-system/design/components/tokenizer/tokenizer.js';
 import '../../../vendor/pana-design-system/design/components/fileinput/fileinput.js';

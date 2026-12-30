@@ -19,6 +19,7 @@ interface Window {
   PanaTooltip?: { attach(el: Element, label: string): void };
 }
 interface Window {
+  PanaSegmented?: { bind(el: Element): void };
   PanaMenu?: {
     attach(
       el: Element,

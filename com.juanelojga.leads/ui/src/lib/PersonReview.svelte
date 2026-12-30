@@ -1,13 +1,19 @@
 <script lang="ts">
-  import { emails, when } from './values';
+  import { emails, messageInProgress, when } from './values';
   import ApprovalBadge from './ApprovalBadge.svelte';
-  import { tick } from 'svelte';
+  import { tick, type Snippet } from 'svelte';
   import { focus } from './design';
   import { message, type Leads } from './leads.svelte';
   import type { RowDetail } from './api';
 
-  let { store, row, name }: { store: Leads; row: RowDetail; name: string } = $props();
+  let {
+    store,
+    row,
+    name,
+    children,
+  }: { store: Leads; row: RowDetail; name: string; children: Snippet } = $props();
   const email = $derived(row.cells.find((c) => c.type === 'work_email'));
+  const draft = $derived(row.cells.find((c) => c.type === 'message_draft'));
   const descriptions = {
     approved: 'Approved',
     rejected: 'Rejected',
@@ -21,14 +27,18 @@
   const unavailable = $derived(
     row.blocked
       ? 'This person is on Do not contact.'
-      : email && store.hasUnsavedEdit(row.id, email.column_id, email.value)
-        ? 'Save or cancel the email edit before approving.'
-        : !email?.value || !email.email_status
-          ? 'Find a work email first.'
-          : '',
+      : draft && store.hasUnsavedEdit(row.id, draft.column_id, draft.value)
+        ? 'Save or cancel the message edit before approving.'
+        : messageInProgress(draft)
+          ? 'Wait for the message or stop the run before approving.'
+          : email && store.hasUnsavedEdit(row.id, email.column_id, email.value)
+            ? 'Save or cancel the email edit before approving.'
+            : !email?.value || !email.email_status
+              ? 'Find a work email first.'
+              : '',
   );
   async function decide(action: 'approve' | 'reject' | 'undo') {
-    if (store.busy || store.decision) return;
+    if (store.viewer || store.busy || store.decision) return;
     const target = row;
     const route = store.route;
     result = problem = '';
@@ -102,14 +112,20 @@
       ? ' · ' + emails[email.email_status]
       : ''}
   </p>
-  {#if unavailable && !row.blocked}<p id="approval-reason" class="secondary">{unavailable}</p>{/if}
+  {@render children()}
+  {#if row.approval === 'pending' && row.decisions?.[0]?.changed === 'message'}
+    <p role="status">Pending again because the message changed. Review it before approving.</p>
+  {/if}
+  {#if !store.viewer && unavailable && !row.blocked}<p id="approval-reason" class="secondary">
+      {unavailable}
+    </p>{/if}
   <div class="toolbar">
     <button
       id="approve"
       type="button"
       class="pana-button pana-button--primary"
-      disabled={!!store.busy || !!unavailable || row.approval === 'approved'}
-      aria-describedby={unavailable ? 'approval-reason' : undefined}
+      disabled={store.viewer || !!store.busy || !!unavailable || row.approval === 'approved'}
+      aria-describedby={!store.viewer && unavailable ? 'approval-reason' : undefined}
       aria-busy={store.busy === 'approve'}
       onclick={() => decide('approve')}
     >
@@ -119,7 +135,7 @@
       id="reject"
       type="button"
       class="pana-button pana-button--secondary"
-      disabled={!!store.busy || row.approval === 'rejected'}
+      disabled={store.viewer || !!store.busy || row.approval === 'rejected'}
       aria-busy={store.busy === 'reject'}
       onclick={() => decide('reject')}
     >
@@ -130,7 +146,7 @@
         id="undo"
         type="button"
         class="pana-button pana-button--ghost"
-        disabled={!!store.busy}
+        disabled={store.viewer || !!store.busy}
         aria-busy={store.busy === 'undo'}
         onclick={() => decide('undo')}
       >
@@ -153,7 +169,11 @@
         {#each row.decisions as entry, i (i)}
           <li class="pana-list__item">
             <div class="pana-list__content">
-              <span class="pana-list__title">{descriptions[entry.action]}</span>
+              <span class="pana-list__title">
+                {entry.changed === 'message'
+                  ? 'Returned to Pending after the message changed'
+                  : descriptions[entry.action]}
+              </span>
               <span class="pana-list__description">
                 {entry.by} · <time datetime={entry.at}>{when(entry.at)}</time>
               </span>

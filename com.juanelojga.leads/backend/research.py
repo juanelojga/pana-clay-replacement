@@ -7,7 +7,10 @@ from typing import Any
 
 from pana_trick import Fail
 
-RESEARCH_TYPES = {"ai", "fit_score", "find_people", "work_email"}
+RESEARCH_TYPES = {"ai", "fit_score", "find_people", "work_email", "message_draft"}
+MAX_INSTRUCTIONS = 2000
+MIN_WORDS = 20
+MAX_WORDS = 300
 ANSWER_TYPES = {"text", "number", "yes_no", "choice"}
 FIT_OPTIONS = ("Fit", "Maybe", "No fit")
 MAX_QUESTION = 1000
@@ -15,7 +18,12 @@ MAX_IDEAL = 2000
 MAX_VALUE = 5000
 MIN_OPTIONS = 2
 MAX_PEOPLE = 10
-CONNECT_REQUIRED = "Connect treg before using it to fill gaps."
+
+
+def connection_required(*, admin: bool) -> str:
+    if admin:
+        return "Connect treg before using it to fill gaps."
+    return "Ask the owner to connect treg, or turn off the optional lookup."
 
 
 def string_field(obj: dict[str, Any], key: str) -> str:
@@ -58,14 +66,10 @@ def grouped_people(people: list[dict[str, Any]]) -> Iterator[list[dict[str, Any]
         yield [people[i] for i in sorted(group)]
 
 
-def contact_settings(
-    kind: str, settings: dict[str, Any], table_kind: str, *, connected: bool
-) -> dict[str, Any]:
+def contact_settings(kind: str, settings: dict[str, Any], table_kind: str) -> dict[str, Any]:
     if kind == "work_email":
         if table_kind != "people":
             raise Fail("Work email works on people tables only.")
-        if settings.get("try_treg") and not connected:
-            raise Fail(CONNECT_REQUIRED)
         return {"try_treg": settings.get("try_treg") is True}
     if table_kind != "companies":
         raise Fail("Find people works on company tables only.")
@@ -81,8 +85,6 @@ def contact_settings(
     maximum = settings.get("max_people")
     if type(maximum) is not int or not 1 <= maximum <= MAX_PEOPLE:
         raise Fail("Ask for 1 to 10 people per company.")
-    if settings.get("try_treg") and not connected:
-        raise Fail(CONNECT_REQUIRED)
     return {
         "titles": [t.strip() for t in titles],
         "max_people": maximum,
@@ -91,10 +93,25 @@ def contact_settings(
 
 
 def research_settings(
-    kind: str, settings: dict[str, Any], table_kind: str, *, connected: bool
+    kind: str, settings: dict[str, Any], table_kind: str, *, connected: bool, admin: bool
 ) -> dict[str, Any]:
+    if kind == "message_draft":
+        if table_kind != "people":
+            raise Fail("Message draft works on people tables only.")
+        instructions = string_field(settings, "instructions")
+        if not instructions:
+            raise Fail("Say what the message should do.")
+        if len(instructions) > MAX_INSTRUCTIONS:
+            raise Fail("Use 2,000 characters or fewer for the instructions.")
+        limit = settings.get("max_words")
+        if type(limit) is not int or not MIN_WORDS <= limit <= MAX_WORDS:
+            raise Fail("Choose a length from 20 to 300 words.")
+        return {"instructions": instructions, "max_words": limit}
     if kind in {"find_people", "work_email"}:
-        return contact_settings(kind, settings, table_kind, connected=connected)
+        contact = contact_settings(kind, settings, table_kind)
+        if settings.get("try_treg") and not connected:
+            raise Fail(connection_required(admin=admin))
+        return contact
     if kind == "fit_score":
         if table_kind != "companies":
             raise Fail("Fit score works on company tables only.")

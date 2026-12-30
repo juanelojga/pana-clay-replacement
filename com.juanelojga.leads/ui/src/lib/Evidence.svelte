@@ -63,6 +63,25 @@
     </time>
   </span>
 {/if}
+{#if cell.facts_used?.length}
+  <div class="alternatives">
+    <span class="pana-list__description">Facts used</span>
+    <ul class="pana-list pana-list--divided pana-list--wrap" role="list" aria-label="Facts used">
+      {#each cell.facts_used as fact (fact.id)}
+        <li class="pana-list__item">
+          <div class="pana-list__content">
+            <span class="pana-list__title">{fact.column} · {fact.value}</span>
+            <span class="pana-list__description">
+              <time datetime={fact.date}>{dateLabel(fact.date)}</time> · {@render source(
+                fact.source,
+              )}
+            </span>
+          </div>
+        </li>
+      {/each}
+    </ul>
+  </div>
+{/if}
 {#if others.length}
   <div class="alternatives">
     <span class="pana-list__description">

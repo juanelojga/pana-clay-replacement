@@ -22,7 +22,7 @@
     removeError = $state('');
   async function begin(c: RowDetail['cells'][number]) {
     problem = '';
-    store.drafts.edits[row.id] = { column: c.column_id, value: c.value };
+    store.drafts.edits[row.id] = { table: row.table_id, column: c.column_id, value: c.value };
     await tick();
     focus('value');
   }
@@ -35,7 +35,7 @@
   }
   async function save(event: SubmitEvent) {
     event.preventDefault();
-    if (store.busy) return;
+    if (store.busy || store.viewer) return;
     const id = row.id,
       column_id = edit.column;
     problem = '';
@@ -60,6 +60,7 @@
 <div>
   <p class="secondary">{store.table?.name}</p>
   <h1 id="screen-heading" tabindex="-1">{name}</h1>
+  {#if store.viewer}<p class="secondary">You can view this table</p>{/if}
 </div>
 {#if index !== -1 || store.page.previous !== undefined}
   <nav class="heading" aria-label="Rows in the current view">
@@ -91,82 +92,107 @@
     </button>
   </nav>
 {/if}
+{#snippet editButton(cell: RowDetail['cells'][number])}
+  <span class="pana-list__end">
+    <button
+      type="button"
+      id="edit-{cell.column_id}"
+      class="pana-button pana-button--ghost pana-button--sm"
+      aria-label="Edit {cell.name}"
+      disabled={store.viewer ||
+        !!(edit && row.cells.some((c) => c.column_id === edit.column)) ||
+        !!store.busy}
+      onclick={() => begin(cell)}
+    >
+      Edit
+    </button>
+  </span>
+{/snippet}
+{#snippet valueItem(cell: RowDetail['cells'][number])}
+  {@const col = store.columns.find((c) => c.id === cell.column_id)}
+  <li class="pana-list__item">
+    {#if !store.viewer && col && edit?.column === cell.column_id}
+      <form class="stack grow" novalidate onsubmit={save}>
+        <Field
+          id="value"
+          label={cell.name}
+          kind={kind(col)}
+          options={fieldOptions(col)}
+          hint={hint(col)}
+          error={problem}
+          disabled={!!store.busy}
+          bind:value={edit.value}
+        />
+        <div class="actions">
+          <button
+            type="button"
+            class="pana-button pana-button--secondary"
+            disabled={!!store.busy}
+            onclick={cancel}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="pana-button pana-button--primary"
+            disabled={!!store.busy}
+            aria-busy={store.busy === 'save'}
+          >
+            {store.busy === 'save' ? 'Saving…' : 'Save value'}
+          </button>
+        </div>
+      </form>
+    {:else}
+      <div class="pana-list__content">
+        {#if cell.type === 'message_draft'}
+          <div class="heading">
+            <span class="pana-list__description">{cell.name}</span>
+            {@render editButton(cell)}
+          </div>
+        {:else}
+          <span class="pana-list__description">{cell.name}</span>
+        {/if}
+        {#if col?.builtin === 'company' && row.company?.row_id}
+          <button
+            class="cell-link"
+            type="button"
+            id="linked-company"
+            onclick={() =>
+              store.open({
+                screen: 'row',
+                table: store.table?.company_table_id ?? undefined,
+                row: row.company!.row_id!,
+              })}
+          >
+            {row.company.name}
+          </button>
+        {:else}
+          <Evidence {cell} type={cell.type} />
+          {#if cell.type === 'formula'}<span class="pana-list__description">
+              Calculated from the row.{store.viewer ? '' : ' Edit the formula in Columns.'}
+            </span>{/if}
+        {/if}
+      </div>
+      {#if col?.builtin !== 'company' && cell.type !== 'find_people' && cell.type !== 'formula' && cell.type !== 'message_draft'}
+        {@render editButton(cell)}
+      {/if}
+    {/if}
+  </li>
+{/snippet}
 {#if row.approval}
-  {#key row.id}<PersonReview {store} {row} {name} />{/key}
+  {#key row.id}
+    <PersonReview {store} {row} {name}>
+      {#each row.cells.filter((c) => c.type === 'message_draft') as draft (draft.column_id)}
+        <ul class="pana-list pana-list--wrap" role="list" aria-label="Message draft">
+          {@render valueItem(draft)}
+        </ul>
+      {/each}
+    </PersonReview>
+  {/key}
 {/if}
 <ul class="pana-list pana-list--divided pana-list--wrap" role="list" aria-label="Values">
-  {#each row.cells as cell (cell.column_id)}
-    {@const col = store.columns.find((c) => c.id === cell.column_id)}
-    <li class="pana-list__item">
-      {#if col && edit?.column === cell.column_id}
-        <form class="stack grow" novalidate onsubmit={save}>
-          <Field
-            id="value"
-            label={cell.name}
-            kind={kind(col)}
-            options={fieldOptions(col)}
-            hint={hint(col)}
-            error={problem}
-            disabled={!!store.busy}
-            bind:value={edit.value}
-          />
-          <div class="actions">
-            <button
-              type="button"
-              class="pana-button pana-button--secondary"
-              disabled={!!store.busy}
-              onclick={cancel}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              class="pana-button pana-button--primary"
-              disabled={!!store.busy}
-              aria-busy={store.busy === 'save'}
-            >
-              {store.busy === 'save' ? 'Saving…' : 'Save value'}
-            </button>
-          </div>
-        </form>
-      {:else}
-        <div class="pana-list__content">
-          <span class="pana-list__description">{cell.name}</span>
-          {#if col?.builtin === 'company' && row.company?.row_id}
-            <button
-              class="cell-link"
-              type="button"
-              id="linked-company"
-              onclick={() =>
-                store.open({
-                  screen: 'row',
-                  table: store.table?.company_table_id ?? undefined,
-                  row: row.company!.row_id!,
-                })}
-            >
-              {row.company.name}
-            </button>
-          {:else}
-            <Evidence {cell} type={cell.type} />
-          {/if}
-        </div>
-        {#if col?.builtin !== 'company' && cell.type !== 'find_people'}
-          <span class="pana-list__end">
-            <button
-              type="button"
-              id="edit-{cell.column_id}"
-              class="pana-button pana-button--ghost pana-button--sm"
-              aria-label="Edit {cell.name}"
-              disabled={!!(edit && row.cells.some((c) => c.column_id === edit.column)) ||
-                !!store.busy}
-              onclick={() => begin(cell)}
-            >
-              Edit
-            </button>
-          </span>
-        {/if}
-      {/if}
-    </li>
+  {#each row.cells.filter((c) => c.type !== 'message_draft') as cell (cell.column_id)}
+    {@render valueItem(cell)}
   {/each}
 </ul>
 <div class="danger">
@@ -186,7 +212,7 @@
       class:pana-button--secondary={!!row.approval}
       class:pana-button--destructive={!row.approval}
       aria-busy={store.busy === 'remove'}
-      disabled={!!store.busy}
+      disabled={store.viewer || !!store.busy}
       onclick={remove}
     >
       Remove row
@@ -196,7 +222,7 @@
         type="button"
         id="delete-person"
         class="pana-button pana-button--destructive"
-        disabled={!!store.busy}
+        disabled={store.viewer || !!store.busy}
         aria-busy={store.busy === 'delete-person'}
         onclick={async () => (removeError = await deletePerson(store, row, name))}
       >

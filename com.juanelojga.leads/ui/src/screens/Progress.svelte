@@ -11,6 +11,12 @@
     token: 'treg no longer accepts the token. Connect treg again, then resume.',
     treg: 'treg had a problem. Resume in a few minutes.',
   };
+  const sharedReasons = {
+    balance: 'The treg balance is empty. Ask the owner to add credit.',
+    budget: "This month's budget is used up. Ask the owner or wait for next month.",
+    token: 'Ask the owner to reconnect treg.',
+    treg: 'treg had a problem. An Editor can resume in a few minutes.',
+  };
   const paused = $derived(run.state === 'paused');
   const resumable = $derived(paused || run.stalled || run.state === 'stopped');
   const processed = $derived(run.done + run.failed);
@@ -28,6 +34,8 @@
       store.table?.name,
       identity,
       run.state,
+      run.worker,
+      run.started_by,
       run.left,
       run.stalled,
       run.description,
@@ -66,6 +74,26 @@
         plan?.research === false
           ? ' No new Pana research.'
           : ' Pana uses your research allowance for the remaining research.';
+      const owner = store.table?.role === 'owner';
+      const actor = owner ? 'owner' : store.me?.email;
+      const worker = run.worker === 'owner' ? 'the owner' : run.worker;
+      const starter = run.started_by === 'owner' ? 'the owner' : run.started_by;
+      const assignment =
+        run.worker === actor
+          ? ''
+          : actor || run.worker === 'owner'
+            ? (owner && store.me?.email ? ' The owner’s Pana will' : ' Your Pana will') +
+              ' take over from ' +
+              worker +
+              '.'
+            : ' Current worker · ' + worker + '. Your Pana will handle the remaining work.';
+      const report = run.max_cost
+        ? ' Any paid completion notice goes to ' + starter + ' while they have access.'
+        : '';
+      const decisions =
+        run.kind === 'message_draft'
+          ? ' A changed message returns the person to Pending and removes them from the approved export. Nothing is sent.'
+          : '';
       const available =
         typeof plan?.budget_left === 'number'
           ? ' ' + money(plan.budget_left) + " of this month's budget is left after reservations."
@@ -92,8 +120,11 @@
             left +
             ' left. Original request ' +
             quotedRequest(run.description) +
+            assignment +
             research +
-            spending,
+            spending +
+            report +
+            decisions,
           cost ? 'Resume for up to ' + money(cost) : 'Resume ' + left,
           false,
         ))
@@ -151,7 +182,7 @@
       <div class="pana-banner pana-banner--neutral">
         <div class="pana-banner__content">
           <div class="pana-banner__title">
-            {reasons[run.paused_reason]}
+            {(store.table?.role === 'owner' ? reasons : sharedReasons)[run.paused_reason]}
             {labelCount(run.left)} left.
           </div>
         </div>
@@ -178,7 +209,7 @@
         <button
           type="button"
           class="pana-button pana-button--secondary pana-button--sm"
-          disabled={!!store.busy}
+          disabled={store.viewer || !!store.busy}
           aria-busy={store.busy === 'stop'}
           onclick={() => change(false)}
         >
@@ -189,7 +220,9 @@
         <button
           type="button"
           class="pana-button pana-button--secondary pana-button--sm"
-          disabled={!!store.problem || !!(store.running && store.running.id !== run.id)}
+          disabled={store.viewer ||
+            !!store.problem ||
+            !!(store.running && store.running.id !== run.id)}
           aria-disabled={!!store.busy || undefined}
           aria-busy={store.busy === 'resume' || store.busy === 'review'}
           onclick={() => change(true)}

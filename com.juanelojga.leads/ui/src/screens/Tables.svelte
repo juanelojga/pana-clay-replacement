@@ -14,8 +14,18 @@
   let dialog: HTMLDialogElement;
   let problem = $state('');
   const drafts = $derived(store.drafts.names);
+  $effect(() => {
+    if (!editing) return;
+    const latest = store.tables.find((t) => t.id === editing?.id);
+    if (!latest || latest.role === 'viewer') {
+      dialog.close();
+      store.notice = latest
+        ? 'Your role changed to Viewer.'
+        : "You don't have access to that table.";
+    }
+  });
   async function select(table: Summary, action: string) {
-    if (store.busy) return;
+    if (store.busy || table.role === 'viewer') return;
     const { name, id, rows } = table;
     focus('actions-' + id);
     if (action === 'Delete') {
@@ -82,30 +92,49 @@
 <div class="heading">
   <h1 tabindex="-1" id="screen-heading">Tables</h1>
   <div class="toolbar">
-    <button
-      id="contacts"
-      type="button"
-      class="pana-button pana-button--secondary"
-      onclick={() => store.open({ screen: 'contacts' })}
-    >
-      Do not contact
-    </button>
-    <button
-      type="button"
-      class="pana-button pana-button--secondary"
-      id="treg"
-      onclick={() => store.open({ screen: 'treg' })}
-    >
-      <Icon name="link-01" />Treg
-    </button>
-    <button
-      type="button"
-      class="pana-button pana-button--primary"
-      id="new-table"
-      onclick={() => store.open({ screen: 'new' })}
-    >
-      <Icon name="add-01" />New table
-    </button>
+    {#if store.owner}
+      <button
+        type="button"
+        id="access"
+        class="pana-button pana-button--secondary"
+        onclick={() => store.open({ screen: 'access' })}
+      >
+        Access
+      </button>
+    {/if}
+    {#if store.canBlock}
+      <button
+        id="contacts"
+        type="button"
+        class="pana-button pana-button--secondary"
+        onclick={() => {
+          if (!store.owner) store.contactDraft.open = true;
+          void store.open({ screen: 'contacts' });
+        }}
+      >
+        {store.owner ? 'Do not contact' : 'Add to Do not contact'}
+      </button>
+    {/if}
+    {#if store.owner}
+      <button
+        type="button"
+        class="pana-button pana-button--secondary"
+        id="treg"
+        onclick={() => store.open({ screen: 'treg' })}
+      >
+        <Icon name="link-01" />Treg
+      </button>
+    {/if}
+    {#if store.canCreate}
+      <button
+        type="button"
+        class="pana-button pana-button--primary"
+        id="new-table"
+        onclick={() => store.open({ screen: 'new' })}
+      >
+        <Icon name="add-01" />New table
+      </button>
+    {/if}
   </div>
 </div>
 {#if !store.tables.length}
@@ -116,10 +145,15 @@
     <div class="pana-empty-state__text">
       <h2 class="pana-empty-state__title">No tables yet</h2>
       <p class="pana-empty-state__description">
-        Create a table to collect and research companies, or bring a CSV.
+        {#if store.owner}Create a table to collect and research companies, or bring a CSV.
+        {:else if store.canCreate}No tables are shared with you yet. Ask the owner to share one, or
+          make your own.
+        {:else}No tables are shared with you yet. Ask the owner to share one.{/if}
       </p>
       <p class="pana-empty-state__description">
-        Ask Pana: Find 50 hospital software companies in Texas
+        {#if store.owner}Ask Pana “Find 50 hospital software companies in Texas”
+        {:else if store.canCreate}Ask Pana “Create a company table called Potential partners”
+        {:else}Ask Pana “Which tables can I open?”{/if}
       </p>
     </div>
   </div>
@@ -147,6 +181,9 @@
             </span>
             <span class="pana-list__content">
               <span class="pana-list__title">{table.name}</span>
+              {#if !store.owner}
+                <span class="pana-badge">{table.role === 'editor' ? 'Editor' : 'Viewer'}</span>
+              {/if}
               <span class="pana-list__description">
                 {table.kind === 'companies' ? 'Companies' : 'People'} · {labelCount(table.rows)} · {labelCount(
                   table.columns,
@@ -172,16 +209,20 @@
           {/if}
         </div>
         <span class="pana-list__end">
-          <button
-            type="button"
-            class="pana-button pana-button--ghost pana-icon-button"
-            id="actions-{table.id}"
-            aria-label="Actions for {table.name}"
-            data-pana-menu-align="end"
-            use:actionMenu={(value) => select(table, value)}
-          >
-            <Icon name="more-horizontal" />
-          </button>
+          {#key table.role}
+            <button
+              type="button"
+              class="pana-button pana-button--ghost pana-icon-button"
+              id="actions-{table.id}"
+              aria-label="Actions for {table.name}"
+              disabled={table.role === 'viewer'}
+              data-can-delete={store.owner || store.me?.email === table.created_by}
+              data-pana-menu-align="end"
+              use:actionMenu={(value) => select(table, value)}
+            >
+              <Icon name="more-horizontal" />
+            </button>
+          {/key}
         </span>
       </li>
     {/each}
@@ -194,7 +235,11 @@
   data-purpose="form"
   aria-labelledby="name-title"
   onclose={() => {
-    if (editing) focus('actions-' + editing.id);
+    if (editing) {
+      const action = document.getElementById('actions-' + editing.id);
+      if (action && !action.matches(':disabled')) action.focus();
+      else focus('table-' + editing.id);
+    }
     editing = null;
   }}
 >

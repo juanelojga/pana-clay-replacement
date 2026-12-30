@@ -8,7 +8,8 @@
   let problem = $state('');
   const saved = $derived(store.columns.filter((c) => !c.draft));
   async function update(c: Column, step: number) {
-    if (store.busy || c.position + step < 1 || c.position + step > saved.length) return;
+    if (store.viewer || store.busy || c.position + step < 1 || c.position + step > saved.length)
+      return;
     problem = '';
     store.busy = 'move';
     try {
@@ -39,6 +40,7 @@
           </span>
           <span class="pana-list__end">
             <button
+              disabled={store.viewer}
               type="button"
               id="edit-local"
               class="pana-button pana-button--ghost pana-button--sm"
@@ -61,6 +63,7 @@
           <span class="pana-list__end">
             {#if !col.builtin}
               <button
+                disabled={store.viewer}
                 type="button"
                 id="edit-column-{col.id}"
                 class="pana-button pana-button--ghost pana-button--sm"
@@ -73,28 +76,31 @@
             {/if}
             {#if !col.draft}
               <button
+                disabled={store.viewer}
                 type="button"
                 class="pana-button pana-button--ghost pana-button--sm"
                 aria-label="{col.hidden ? 'Show' : 'Hide'} {col.name}"
-                aria-disabled={!!store.busy}
+                aria-disabled={store.viewer || !!store.busy}
                 onclick={() => update(col, 0)}
               >
                 {col.hidden ? 'Show' : 'Hide'}
               </button>
               <button
+                disabled={store.viewer}
                 type="button"
                 class="pana-button pana-button--ghost pana-icon-button"
                 aria-label="Move {col.name} earlier"
-                aria-disabled={col.position === 1 || !!store.busy}
+                aria-disabled={store.viewer || col.position === 1 || !!store.busy}
                 onclick={() => update(col, -1)}
               >
                 <Icon name="arrow-up-01" />
               </button>
               <button
+                disabled={store.viewer}
                 type="button"
                 class="pana-button pana-button--ghost pana-icon-button"
                 aria-label="Move {col.name} later"
-                aria-disabled={col.position === saved.length || !!store.busy}
+                aria-disabled={store.viewer || col.position === saved.length || !!store.busy}
                 onclick={() => update(col, 1)}
               >
                 <Icon name="arrow-down-01" />

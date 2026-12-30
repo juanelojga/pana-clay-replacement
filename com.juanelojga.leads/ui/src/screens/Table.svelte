@@ -25,6 +25,7 @@
       (c) =>
         c.type === 'find_people' ||
         c.type === 'fit_score' ||
+        c.type === 'formula' ||
         (c.type === 'ai' && c.id === store.runs[0]?.column_id),
     ),
   );
@@ -37,7 +38,11 @@
   let width = $state(window.innerWidth);
   let problem = $state('');
   const cellText = (cell: Cell | undefined, col: Column) =>
-    cell?.state === 'done' ? display(cell, col.type) : stateText[cell?.state ?? 'empty'];
+    cell?.state === 'failed' && cell.note
+      ? 'Failed · ' + cell.note
+      : cell?.state === 'done'
+        ? display(cell, col.type)
+        : stateText[cell?.state ?? 'empty'];
   function openLabel(row: LeadRow, col: Column) {
     const label = 'Open ' + rowName(row, name);
     return col.id === name.id ? label : label + ' · ' + cellText(row.cells[col.id], col);
@@ -82,7 +87,7 @@
       <EmailBadge {cell} />{#if cell?.value}<span>{text}</span>{/if}
     </span>
   {:else if cell?.state === 'done'}
-    {#if col.type === 'text' || col.type === 'ai'}
+    {#if col.type === 'text' || col.type === 'ai' || col.type === 'formula' || col.type === 'message_draft'}
       <span class="value-preview">{text}</span>
     {:else}{text}{/if}
   {:else}<span class="secondary">{text}</span>{/if}
@@ -100,7 +105,7 @@
     type="checkbox"
     class="pana-checkbox"
     aria-label="Select {rowName(row, name)}"
-    disabled={store.changing || !!store.busy}
+    disabled={store.viewer || store.changing || !!store.busy}
     checked={store.selectedIds.includes(row.id)}
     onchange={(e) => select([row], e.currentTarget)}
   />
@@ -108,6 +113,14 @@
 <div class="heading">
   <div>
     <h1 id="screen-heading" tabindex="-1">{table.name}</h1>
+    {#if table.role !== 'owner'}
+      <div class="toolbar">
+        <span class="pana-badge">{store.viewer ? 'Viewer' : 'Editor'}</span>
+        {#if store.viewer}<span class="secondary" id="viewer-notice">
+            You can view this table
+          </span>{/if}
+      </div>
+    {/if}
     <p class="secondary">
       {table.kind === 'companies' ? 'Companies' : 'People'} · {hasFilters
         ? page.matching.toLocaleString() + ' of '
@@ -130,6 +143,8 @@
       type="button"
       class="pana-button pana-button--secondary"
       id="import"
+      disabled={store.viewer}
+      aria-describedby={store.viewer ? 'viewer-notice' : undefined}
       onclick={() => store.open({ screen: 'new', table: table.id })}
     >
       Import
@@ -138,6 +153,8 @@
       type="button"
       class="pana-button pana-button--secondary"
       id="add-column"
+      disabled={store.viewer}
+      aria-describedby={store.viewer ? 'viewer-notice' : undefined}
       onclick={() => store.open({ screen: 'column', table: table.id })}
     >
       Add column
@@ -146,6 +163,8 @@
       type="button"
       class="pana-button pana-button--primary"
       id="add-row"
+      disabled={store.viewer}
+      aria-describedby={store.viewer ? 'viewer-notice' : undefined}
       onclick={() => store.open({ screen: 'add', table: table.id })}
     >
       <Icon name="add-01" />Add row
@@ -164,7 +183,7 @@
       class="pana-button pana-button--secondary pana-button--sm"
       aria-expanded={v.runOpen && !store.running}
       aria-controls={v.runOpen && !store.running ? 'run-setup' : undefined}
-      disabled={!!store.busy || !!store.running}
+      disabled={store.viewer || !!store.busy || !!store.running}
       onclick={() => {
         v.runOpen = !v.runOpen;
         if (v.runOpen) v.columnsOpen = false;
@@ -172,7 +191,7 @@
     >
       Run <Icon name="arrow-down-01" />
     </button>
-    {#if v.runOpen && !store.running}<RunSetup {store} />{/if}
+    {#if !store.viewer && v.runOpen && !store.running}<RunSetup {store} />{/if}
     <Columns {store} />
     <Export {store} />
     {#if store.runs.length}
@@ -217,7 +236,7 @@
       </details>
     {/if}
   </div>
-  {#if v.selected.length}
+  {#if v.selected.length && !store.viewer}
     <div class="toolbar">
       <span role="status">
         {v.selected.length} selected{table.kind === 'people' && page.matching > 100
@@ -256,9 +275,11 @@
         <p class="pana-empty-state__description">
           {hasFilters
             ? 'Try another search or clear your filters.'
-            : table.kind === 'companies'
-              ? 'Ask Pana: Add Atlas at atlas.example to ' + table.name
-              : 'Ask Pana: Add Alex to ' + table.name}
+            : store.viewer
+              ? 'Rows will appear here when an Editor adds them. Ask Pana “Which columns are in this table?”'
+              : table.kind === 'companies'
+                ? 'Ask Pana: Add Atlas at atlas.example to ' + table.name
+                : 'Ask Pana: Add Alex to ' + table.name}
         </p>
       </div>
     </div>
@@ -288,7 +309,7 @@
                     type="checkbox"
                     class="pana-checkbox"
                     aria-label="Select all rows on this page"
-                    disabled={!page.items.length || store.changing || !!store.busy}
+                    disabled={store.viewer || !page.items.length || store.changing || !!store.busy}
                     checked={!!page.items.length && onPage === page.items.length}
                     indeterminate={!!onPage && onPage < page.items.length}
                     onchange={(e) => select(page.items, e.currentTarget)}

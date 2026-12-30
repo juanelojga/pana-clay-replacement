@@ -27,6 +27,8 @@ function target(name: string | undefined, col: Column | undefined) {
 
 export function researchRequest(column: Column) {
   const { settings } = column;
+  if (column.type === 'message_draft')
+    return settings.instructions + ' · Up to ' + settings.max_words + ' words';
   if (column.type === 'work_email') return 'Find work emails';
   if (column.type === 'find_people')
     return 'Find up to ' + settings.max_people + ' per company for ' + settings.titles?.join(', ');
@@ -101,19 +103,21 @@ export async function launch(store: Leads, input: RunInput, preview: RunPreviewR
     if (!preview.rows)
       throw new HandlerError('No rows need this column right now. ' + skippedText(preview));
     const rows =
-      type === 'work_email'
+      type === 'work_email' || type === 'message_draft'
         ? preview.rows + (preview.rows === 1 ? ' person' : ' people')
         : type === 'find_people'
           ? preview.rows + (preview.rows === 1 ? ' company' : ' companies')
           : labelCount(preview.rows);
     const research =
-      preview.stored === preview.rows
-        ? 'Check the stored candidates. No new Pana research. '
-        : preview.stored
-          ? 'Check stored candidates for ' +
-            labelCount(preview.stored) +
-            '. Pana uses your research allowance for the rest. '
-          : 'Pana does the research using saved row values and your allowance. ';
+      type === 'message_draft'
+        ? 'Pana drafts from sourced facts only. Changed messages return people to Pending. Nothing is sent. '
+        : preview.stored === preview.rows
+          ? 'Check the stored candidates. No new Pana research. '
+          : preview.stored
+            ? 'Check stored candidates for ' +
+              labelCount(preview.stored) +
+              '. Pana uses your research allowance for the rest. '
+            : 'Pana does the research using saved row values and your allowance. ';
     const sharing = preview.max_cost
       ? sharingNotice(type, !!preview.calls?.lookups, preview.mock)
       : '';
@@ -128,7 +132,9 @@ export async function launch(store: Leads, input: RunInput, preview: RunPreviewR
           '”. ' +
           (type === 'work_email'
             ? ''
-            : 'Research ' + quotedRequest(researchRequest(column)) + ' ') +
+            : (type === 'message_draft' ? 'Draft ' : 'Research ') +
+              quotedRequest(researchRequest(column)) +
+              ' ') +
           skippedText(preview) +
           ' ' +
           (input.redo ? 'Replace earlier research. ' : '') +

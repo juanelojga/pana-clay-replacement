@@ -33,51 +33,51 @@ class LeadsTest(unittest.TestCase):
 
 class Tables(LeadsTest):
     def test_new_install_and_guest_access(self) -> None:
-        self.assertEqual(self.query("list_tables"), {"ok": True, "items": []})
-        self.assertEqual(self.query("overview"), {"ok": True, "count": 0, "tables": 0})
-        guest = {"TRICK_CALLER_ROLE": "guest"}
         self.assertEqual(
-            trick.call("overview", app_support=self.data, env=guest), self.query("overview")
+            self.query("list_tables"),
+            {"ok": True, "items": [], "me": {"role": "owner", "email": ""}, "can_create": True},
         )
-        self.error(
-            trick.call("list_tables", app_support=self.data, env=guest),
-            "Only the owner can use Pana Leads for now.",
-        )
+        self.assertEqual(self.query("overview"), {"ok": True, "count": 0, "tables": 0})
+        for name in ("overview", "list_tables"):
+            self.error(
+                trick.call(name, app_support=self.data, env={"TRICK_CALLER_ROLE": "guest"}),
+                "You don't have access to that table.",
+            )
 
     def test_full_access_fails_closed(self) -> None:
-        listed = {"TRICK_CALLER_ROLE": "guest", "TRICK_CALLER_EMAIL": "ana@example.com"}
+        listed = {
+            "TRICK_CALLER_ROLE": "guest",
+            "TRICK_CALLER_EMAIL": "ana@example.com",
+            "TRICK_CALLER_PERMISSION": "write",
+        }
         file = Path(self.data) / "full_access.json"
-        refusal = "Only the owner can use Pana Leads for now."
+        self.event("table_created", name="Private", kind="companies")
 
         def ask(env: dict[str, str]) -> dict[str, Any]:
             return trick.call("list_tables", app_support=self.data, env=env)
 
-        self.error(ask(listed), refusal)
+        self.assertEqual(ask(listed)["items"], [])
         for content in [
             b"",
             b"not json",
-            b"\xff",
+            bytes([255]),
             b'"ana@example.com"',
-            b'{"ana@example.com": true}',
-            b'["bob@example.com", null, 3]',
+            b'{"ana@example.com":true}',
+            b'["bob@example.com",null,3]',
             b"[]",
         ]:
             with self.subTest(content=content):
                 file.write_bytes(content)
-                self.error(ask(listed), refusal)
-
-        file.write_text('[null, "", "ana@example.com"]')
-        self.assertEqual(ask(listed), {"ok": True, "items": []})
-        for change in [
-            {"TRICK_CALLER_EMAIL": ""},
-            {"TRICK_CALLER_EMAIL": "ana@example.com.evil.example"},
-            {"TRICK_CALLER_ROLE": ""},
-        ]:
-            with self.subTest(change=change):
-                self.error(ask({**listed, **change}), refusal)
-
-        file.write_text("[]")  # removing someone applies on their next call
-        self.error(ask(listed), refusal)
+                self.assertEqual(ask(listed)["items"], [])
+        file.write_text('[null,"","ana@example.com"]')
+        self.assertEqual(ask(listed)["items"][0]["role"], "owner")
+        self.assertEqual(
+            ask({**listed, "TRICK_CALLER_EMAIL": "ana@example.com.evil.example"})["items"], []
+        )
+        for key in listed:
+            self.error(ask({**listed, key: ""}), "You don't have access to that table.")
+        file.write_text("[]")
+        self.assertEqual(ask(listed)["items"], [])
 
     def test_migration_retries_as_a_unit(self) -> None:
         old = Trick(trick.migrations[:1], env={"TRICK_APP_SUPPORT": self.data})
@@ -100,6 +100,8 @@ class Tables(LeadsTest):
                 "id": 1,
                 "name": "Companies",
                 "kind": "companies",
+                "created_by": "owner",
+                "role": "owner",
                 "rows": 2,
                 "columns": 2,
                 "last_run": None,
@@ -690,7 +692,7 @@ class Research(CompanyTable):
 
 class Searches(Research):
     def test_start_and_wake(self) -> None:
-        self.assertEqual(self.query("pending_work"), {"ok": True, "items": []})
+        self.assertEqual(self.query("pending_work"), {"ok": True, "items": [], "finished": []})
         self.notify.side_effect = OSError
         self.assertEqual(self.search(), {"ok": True, "run_id": 1})
         self.assertEqual(self.runs()[0]["description"], "Hospital software")

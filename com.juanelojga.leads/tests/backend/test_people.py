@@ -430,5 +430,8 @@ class Upgrade(LeadsTest):
         self.assertEqual(row["company"], {"name": "Example", "row_id": None})
         self.assertEqual(row["cells"][1]["value"], "Director")
         self.assertEqual(row["cells"][1]["source"], "https://example.org/bio")
-        self.assertEqual(self.query("list_runs", table_id=1)["items"][0]["done"], 1)
+        run = self.query("list_runs", table_id=1)["items"][0]
+        self.assertEqual((run["done"], run["started_by"], run["worker"]), (1, "owner", "owner"))
+        self.error(self.event("run_reported", run_id=run["id"]), "That run was already reported.")
+        self.assertEqual(self.query("list_access")["tables"][0]["people"], [])
         self.assertEqual(self.query("get_table", id=1)["columns"], cols)

@@ -4,6 +4,7 @@
 // In the browser console:
 //   localStorage.mockMode = 'empty' | 'error' | 'slow' | ''   then reload
 //   mock.add('Atlas', 'atlas.example')
+//   mock.asGuest('ed@team.example', 'write') or mock.asOwner()   local fixture only
 //   mock.reset()             back to the seed data
 import type { QueryParams, TrickSdk, Result } from '../lib/sdk';
 type Input = Record<string, unknown>;
@@ -14,7 +15,11 @@ async function request(name: string, input: Input = {}): Promise<Result> {
   const response = await fetch('/__leads_mock', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, input }),
+    body: JSON.stringify({
+      name,
+      input,
+      guest: JSON.parse(sessionStorage.getItem('leadsMockGuest') ?? 'null'),
+    }),
   });
   if (!response.ok) throw new Error('Request failed: ' + response.status);
   return response.json();
@@ -34,6 +39,8 @@ const handlers: { query: Record<string, Handler>; event: Record<string, Handler>
     treg_status: (invoke, input) => invoke('treg_status', input),
     list_do_not_contact: (invoke, input) => invoke('list_do_not_contact', input),
     export_table: (invoke, input) => invoke('export_table', input),
+    formula_preview: (invoke, input) => invoke('formula_preview', input),
+    list_access: (invoke, input) => invoke('list_access', input),
     // pana:mock-query (npm run trick:add inserts query handlers above this line)
   },
   event: {
@@ -70,6 +77,9 @@ const handlers: { query: Record<string, Handler>; event: Record<string, Handler>
     person_deleted: (invoke, input) => invoke('person_deleted', input),
     person_approved: (invoke, input) => invoke('person_approved', input),
     people_approved: (invoke, input) => invoke('people_approved', input),
+    access_granted: (invoke, input) => invoke('access_granted', input),
+    access_removed: (invoke, input) => invoke('access_removed', input),
+    run_reported: (invoke, input) => invoke('run_reported', input),
     // pana:mock-event (npm run trick:add inserts event handlers above this line)
   },
 };
@@ -125,6 +135,14 @@ export function Trick({ id, invoke = request }: { id: string; invoke?: Invoke })
     await initialize();
     changed();
   }
-  Object.assign(window, { mock: { add, reset, sdk } });
+  function asGuest(email: string, permission: 'read' | 'write' = 'write') {
+    sessionStorage.setItem('leadsMockGuest', JSON.stringify({ email, permission }));
+    location.reload();
+  }
+  function asOwner() {
+    sessionStorage.removeItem('leadsMockGuest');
+    location.reload();
+  }
+  Object.assign(window, { mock: { add, reset, sdk, asGuest, asOwner } });
   return Object.assign(sdk, { initialize });
 }

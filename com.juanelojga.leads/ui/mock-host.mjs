@@ -12,14 +12,21 @@ const runner = join(import.meta.dirname, '../scripts/run.sh');
 
 export function mockHost() {
   const folder = mkdtempSync(join(tmpdir(), 'leads-mock-'));
-  const invoke = async (name, input = {}) => {
+  const asGuest =
+    (email, permission = 'write') =>
+    (name, input) =>
+      invoke(name, input, { email, permission });
+  const invoke = async (name, input = {}, guest) => {
     const event = Object.hasOwn(manifest.events, name);
     if (!event && !Object.hasOwn(manifest.queries, name)) throw new Error('Unknown handler');
     const spec = event ? manifest.events[name].schema : manifest.queries[name].params;
     const env = {
       PATH: process.env.PATH,
       TRICK_APP_SUPPORT: folder,
-      TRICK_CALLER_ROLE: 'owner',
+      TRICK_CALLER_ROLE: guest ? 'guest' : 'owner',
+      ...(guest
+        ? { TRICK_CALLER_EMAIL: guest.email, TRICK_CALLER_PERMISSION: guest.permission }
+        : {}),
       [event ? 'TRICK_EVENT' : 'TRICK_QUERY']: name,
     };
     for (const key of Object.keys(spec)) {
@@ -35,7 +42,7 @@ export function mockHost() {
     });
     return JSON.parse(stdout);
   };
-  return { invoke, close: () => rmSync(folder, { recursive: true, force: true }) };
+  return { invoke, asGuest, close: () => rmSync(folder, { recursive: true, force: true }) };
 }
 
 export function mockPlugin() {
@@ -62,7 +69,7 @@ export function mockPlugin() {
             if (size > 2 * 1024 * 1024) return res.writeHead(413).end();
             chunks.push(chunk);
           }
-          const { name, input } = JSON.parse(Buffer.concat(chunks).toString());
+          const { name, input, guest } = JSON.parse(Buffer.concat(chunks).toString());
           if (name === 'initialize') {
             const seed = !initialized;
             initialized = true;
@@ -74,7 +81,7 @@ export function mockPlugin() {
             initialized = false;
             return res.end('{"ok":true}');
           }
-          const result = await host.invoke(name, input);
+          const result = await host.invoke(name, input, guest);
           res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(result));
         } catch {
           res.writeHead(500).end();

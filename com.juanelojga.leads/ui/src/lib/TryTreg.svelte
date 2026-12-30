@@ -1,12 +1,14 @@
 <script lang="ts">
-  import type { TregStatusReply } from './api';
+  import type { Pricing } from './api';
   let {
     status,
+    owner,
     checked = $bindable(),
     disabled = false,
     error = '',
   }: {
-    status: TregStatusReply | null;
+    status: Pricing | null;
+    owner: boolean;
     checked: boolean;
     disabled?: boolean;
     error?: string;
@@ -36,9 +38,8 @@
     >
       {error ||
         (!available
-          ? checked
-            ? 'Connect treg to use this. Turn this off to continue without treg.'
-            : 'Connect treg to use this'
+          ? (owner ? 'Connect treg to use this' : 'Ask the owner to connect treg to use this') +
+            (checked ? '. Turn this off to continue without treg.' : '')
           : status?.mock
             ? 'Offline preview. Lookup costs are simulated.'
             : 'Lookups can cost money, even without a match.')}

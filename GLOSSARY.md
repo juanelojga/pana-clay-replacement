@@ -76,6 +76,12 @@ _Avoid_: list, sheet, workbook
 One typed attribute of every row in a **Table**. It either holds data or does work, such as research, to fill its cells.
 _Avoid_: field, enrichment
 
+**Formula**
+A **Column** that calculates its value from the current row. It has no **Run** or source of its own.
+
+**Message draft**
+A **Column** on a people **Table** for a first message and the sourced facts behind it. Changing its text returns a decided **Person** to Pending. Pana Leads cannot send it.
+
 **treg**
 The only paid data provider Pana Leads uses, for checking emails and for lookups **Pana** could not answer.
 _Avoid_: enrichment provider, waterfall
@@ -83,6 +89,12 @@ _Avoid_: enrichment provider, waterfall
 **Run**
 One request to fill cells or find rows in a **Table**, started by a person and carried out by that person's **Pana**, by **treg** or by both.
 _Avoid_: job, enrichment, workflow
+
+**Starter**
+The person who started a **Run**. The completion report goes to the starter even after someone else resumes the run.
+
+**Worker**
+The person whose **Pana** can claim and save the remaining work in a **Run**. The **Starter** is the first worker. An **Editor** who resumes the run takes over.
 
 **Person**
 Someone at a **Company** who may be contacted. Each **Person** is Pending, Approved or Rejected, and only a human decides.

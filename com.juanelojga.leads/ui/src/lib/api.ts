@@ -2,10 +2,24 @@
 import type { Result, TrickSdk } from './sdk';
 
 export class HandlerError extends Error {}
+export type TableRole = 'owner' | 'editor' | 'viewer';
+export type GrantRole = Exclude<TableRole, 'owner'>;
+export type Identity = { role: 'owner' | 'teammate'; email: string };
+export type Pricing = {
+  connected: boolean;
+  mock: boolean;
+  left: number | null;
+  limits: Pick<Limits, 'max_per_lookup'> | null;
+  problem?: 'token' | 'unreachable' | null;
+};
+export const privateTable = "You don't have access to that table.";
+export const viewerOnly =
+  'You can view this table but not change it. Ask the owner for Editor access.';
+export const ownerOnly = 'Only the owner can do that.';
 export type Kind = 'companies' | 'people';
 export type RunSummary = {
   id: number;
-  kind: 'company_search' | 'column' | 'find_people' | 'work_email';
+  kind: 'company_search' | 'column' | 'find_people' | 'work_email' | 'message_draft';
   state: 'running' | 'stopped' | 'paused' | 'finished';
   done: number;
   candidates?: number;
@@ -24,6 +38,7 @@ export type Run = RunSummary & {
   left: number;
   stalled: boolean;
   started_by: string;
+  worker: string;
   created_at: string;
   finished_at: string | null;
   max_cost: number;
@@ -41,6 +56,8 @@ export type Run = RunSummary & {
   mock?: boolean;
 };
 export type LeadTable = {
+  role: TableRole;
+  created_by: string;
   company_table_id?: number | null;
   people_table_id?: number | null;
   id: number;
@@ -56,12 +73,16 @@ export type Summary = LeadTable & {
 };
 export type DataType = 'text' | 'number' | 'link' | 'email' | 'date' | 'choice' | 'checkbox';
 export type Answer = 'text' | 'number' | 'yes_no' | 'choice';
-export type ColumnType = DataType | 'ai' | 'fit_score' | 'find_people' | 'work_email';
+export type ColumnType =
+  DataType | 'formula' | 'ai' | 'fit_score' | 'find_people' | 'work_email' | 'message_draft';
 export type Column = {
   id: number;
   name: string;
   type: ColumnType;
   settings: {
+    formula?: string;
+    instructions?: string;
+    max_words?: number;
     question?: string;
     answer?: Answer;
     choices?: string[];
@@ -70,7 +91,7 @@ export type Column = {
     titles?: string[];
     max_people?: number;
   };
-  only_run_if: '' | Filter;
+  only_run_if: '' | Filter | { op: 'approval_is'; value: 'approved' };
   builtin: 'name' | 'domain' | 'role' | 'company' | 'profile_link' | '';
   draft: boolean;
   hidden: boolean;
@@ -78,6 +99,7 @@ export type Column = {
 };
 export type EmailStatus = 'verified' | 'risky' | 'probable' | 'not_found';
 export type Cell = {
+  facts_used?: { id: string; column: string; value: string; date: string; source: string }[];
   company_match?: 'candidate' | 'confirmed';
   search_run?: number | null;
   checks?: { criterion: string; met: boolean; evidence: string; source: string }[];
@@ -94,6 +116,7 @@ export type Cell = {
 };
 export type Approval = 'pending' | 'approved' | 'rejected';
 export type DecisionEntry = {
+  changed?: 'message';
   action: 'approved' | 'rejected' | 'undone' | 'reset_by_edit' | 'reset_by_do_not_contact';
   by: string;
   at: string;
@@ -127,9 +150,15 @@ export type Mapping =
   { column_id: number } | { new: { name: string; type: DataType } } | { skip: true };
 export type Counts = { reason: string; count: number }[];
 export type ImportResult = Result & { imported: number; skipped: Counts; dropped_values: number };
-export type ListTablesReply = Result & { items: Summary[] };
+export type ListTablesReply = Result & {
+  items: Summary[];
+  me: Identity;
+  can_create: boolean;
+  pricing?: Pricing;
+};
 export type GetTableReply = Result & {
-  table: LeadTable & { created_by: string };
+  table: LeadTable;
+  pricing?: Pricing;
   columns: Column[];
 };
 export type ListRowsReply = Result & {
@@ -215,6 +244,17 @@ export type ExportTableReply = Result & {
   revision?: string;
 };
 
+export type FormulaPreviewReply = Result & {
+  items: { row_id: number; name: string; result: string; error: string }[];
+};
+
+export type Grant = { email: string; role: GrantRole; seen: boolean };
+export type AccessTable = { id: number; name: string; created_by: string; people: Grant[] };
+export type ListAccessReply = Result & {
+  tables: AccessTable[];
+  teammates: { email: string; last_seen: string; permission: 'write' | 'read' }[];
+};
+
 // pana:types (npm run trick:add inserts reply types above this line)
 
 /** A handler can fail two ways: the SDK throws (non-2xx), or it returns { ok: false }. */
@@ -235,6 +275,26 @@ const fold = (text: string) =>
     .replaceAll('ς', 'σ');
 
 export function createApi(trick: TrickSdk) {
+  // Events and queries (including previews and exports) must retire a revoked view.
+  let accessChanged: ((why: string, shareGone?: boolean) => void) | undefined;
+  async function request<T extends Result>(pending: Promise<T>): Promise<T> {
+    try {
+      return await call(pending);
+    } catch (error) {
+      if (
+        error instanceof HandlerError &&
+        [privateTable, viewerOnly, ownerOnly].includes(error.message)
+      )
+        accessChanged?.(error.message);
+      if (
+        error instanceof Error &&
+        /\b410\b/.test(error.message) &&
+        !(error instanceof HandlerError)
+      )
+        accessChanged?.(privateTable, true);
+      throw error;
+    }
+  }
   async function listDoNotContact(
     { search, before }: { search: string; before: string },
     current = () => true,
@@ -242,7 +302,7 @@ export function createApi(trick: TrickSdk) {
     const term = fold(search.trim());
     const items: ContactEntry[] = [];
     while (current()) {
-      const page = await call(
+      const page = await request(
         trick.query<ListDoNotContactReply>('list_do_not_contact', { search: '', before }),
       );
       if (!term) return page;
@@ -259,22 +319,29 @@ export function createApi(trick: TrickSdk) {
 
   return {
     trickId: trick.id,
-    listTables: () => call(trick.query<ListTablesReply>('list_tables')),
+    watchAccess(listener: (why: string, shareGone?: boolean) => void) {
+      accessChanged = listener;
+      return () => {
+        if (accessChanged === listener) accessChanged = undefined;
+      };
+    },
+    listTables: () => request(trick.query<ListTablesReply>('list_tables')),
     tableCreated: (input: { name: string; kind: string }) =>
-      call(trick.sendEvent<Result & { id: number }>('table_created', input)),
-    getTable: (input: { id: number }) => call(trick.query<GetTableReply>('get_table', input)),
+      request(trick.sendEvent<Result & { id: number }>('table_created', input)),
+    getTable: (input: { id: number }) => request(trick.query<GetTableReply>('get_table', input)),
     tableRenamed: (input: { id: number; name: string }) =>
-      call(trick.sendEvent<Result>('table_renamed', input)),
-    tableRemoved: (input: { id: number }) => call(trick.sendEvent<Result>('table_removed', input)),
+      request(trick.sendEvent<Result>('table_renamed', input)),
+    tableRemoved: (input: { id: number }) =>
+      request(trick.sendEvent<Result>('table_removed', input)),
     columnAdded: (input: {
       table_id: number;
       name: string;
       type: string;
       settings: string;
       only_run_if: string;
-    }) => call(trick.sendEvent<Result & { id: number; draft: boolean }>('column_added', input)),
+    }) => request(trick.sendEvent<Result & { id: number; draft: boolean }>('column_added', input)),
     rowAdded: (input: { table_id: number; values: string }) =>
-      call(trick.sendEvent<Result & { id: number }>('row_added', input)),
+      request(trick.sendEvent<Result & { id: number }>('row_added', input)),
     listRows: (input: {
       table_id: number;
       search: string;
@@ -282,43 +349,44 @@ export function createApi(trick: TrickSdk) {
       sort: string;
       direction: string;
       offset: number | `row:${number}`;
-    }) => call(trick.query<ListRowsReply>('list_rows', input)),
-    getRow: (input: { id: number }) => call(trick.query<GetRowReply>('get_row', input)),
+    }) => request(trick.query<ListRowsReply>('list_rows', input)),
+    getRow: (input: { id: number }) => request(trick.query<GetRowReply>('get_row', input)),
     cellEdited: (input: { row_id: number; column_id: number; value: string }) =>
-      call(trick.sendEvent<Result>('cell_edited', input)),
+      request(trick.sendEvent<Result>('cell_edited', input)),
     rowsRemoved: (input: { table_id: number; row_ids: string }) =>
-      call(trick.sendEvent<Result & { removed: number }>('rows_removed', input)),
+      request(trick.sendEvent<Result & { removed: number }>('rows_removed', input)),
     columnChanged: (input: { id: number; name: string; settings: string; only_run_if: string }) =>
-      call(trick.sendEvent<Result>('column_changed', input)),
+      request(trick.sendEvent<Result>('column_changed', input)),
     columnMoved: (input: { id: number; position: number }) =>
-      call(trick.sendEvent<Result>('column_moved', input)),
+      request(trick.sendEvent<Result>('column_moved', input)),
     columnHidden: (input: { id: number; hidden: boolean }) =>
-      call(trick.sendEvent<Result>('column_hidden', input)),
+      request(trick.sendEvent<Result>('column_hidden', input)),
     columnRemoved: (input: { id: number }) =>
-      call(trick.sendEvent<Result>('column_removed', input)),
+      request(trick.sendEvent<Result>('column_removed', input)),
     importStarted: (input: { table_id: number }) =>
-      call(trick.sendEvent<Result & { import_id: number }>('import_started', input)),
+      request(trick.sendEvent<Result & { import_id: number }>('import_started', input)),
     importChunkAdded: (input: { import_id: number; position: number; text: string }) =>
-      call(trick.sendEvent<Result>('import_chunk_added', input)),
+      request(trick.sendEvent<Result>('import_chunk_added', input)),
     importPreview: (input: { import_id: number }) =>
-      call(trick.query<ImportPreviewReply>('import_preview', input)),
+      request(trick.query<ImportPreviewReply>('import_preview', input)),
     importFinished: (input: { import_id: number; mapping: string; dedupe_by: string }) =>
-      call(trick.sendEvent<ImportResult>('import_finished', input)),
+      request(trick.sendEvent<ImportResult>('import_finished', input)),
     companySearchStarted: (input: {
       table_id: number;
       description: string;
       max_rows: number;
       try_treg: boolean;
       expected_cost: number;
-    }) => call(trick.sendEvent<Result & { run_id: number }>('company_search_started', input)),
-    listRuns: (input: { table_id: number }) => call(trick.query<ListRunsReply>('list_runs', input)),
+    }) => request(trick.sendEvent<Result & { run_id: number }>('company_search_started', input)),
+    listRuns: (input: { table_id: number }) =>
+      request(trick.query<ListRunsReply>('list_runs', input)),
     runStopped: (input: { id: number }) =>
-      call(trick.sendEvent<Result & { left: number }>('run_stopped', input)),
+      request(trick.sendEvent<Result & { left: number }>('run_stopped', input)),
     runResumed: async ({ id, review }: { id: number; review?: Run }) => {
       // The shipped run_resumed event only takes a numeric id. For a column the
       // existing run_started fields also carry the approval back to the same queue.
       if (review?.column_id) {
-        const result = await call(
+        const result = await request(
           trick.sendEvent<Result & { run_id: number; rows: number }>('run_started', {
             column_id: review.column_id,
             scope: review.scope,
@@ -330,46 +398,54 @@ export function createApi(trick: TrickSdk) {
         );
         return { ok: true, left: result.rows };
       }
-      return call(trick.sendEvent<Result & { left: number }>('run_resumed', { id }));
+      return request(trick.sendEvent<Result & { left: number }>('run_resumed', { id }));
     },
-    columnSaved: (input: { id: number }) => call(trick.sendEvent<Result>('column_saved', input)),
+    columnSaved: (input: { id: number }) => request(trick.sendEvent<Result>('column_saved', input)),
     runPreview: (input: RunInput) =>
-      call(
+      request(
         trick.query<RunPreviewReply>('run_preview', {
           ...input,
           row_ids: JSON.stringify({ ids: JSON.parse(input.row_ids) as number[] }),
         }),
       ),
     runStarted: (input: RunInput & { expected_rows: number; expected_cost: number }) =>
-      call(trick.sendEvent<Result & { run_id: number; rows: number }>('run_started', input)),
+      request(trick.sendEvent<Result & { run_id: number; rows: number }>('run_started', input)),
     tableDuplicated: (input: { id: number; name: string }) =>
-      call(trick.sendEvent<Result & { id: number }>('table_duplicated', input)),
-    tregStatus: () => call(trick.query<TregStatusReply>('treg_status')),
+      request(trick.sendEvent<Result & { id: number }>('table_duplicated', input)),
+    tregStatus: () => request(trick.query<TregStatusReply>('treg_status')),
     tregConnected: (input: { token: string }) =>
-      call(trick.sendEvent<Result & { balance: number }>('treg_connected', input)),
-    tregLimitsSet: (input: Limits) => call(trick.sendEvent<Result>('treg_limits_set', input)),
-    tregDisconnected: () => call(trick.sendEvent<Result & { paused: number }>('treg_disconnected')),
+      request(trick.sendEvent<Result & { balance: number }>('treg_connected', input)),
+    tregLimitsSet: (input: Limits) => request(trick.sendEvent<Result>('treg_limits_set', input)),
+    tregDisconnected: () =>
+      request(trick.sendEvent<Result & { paused: number }>('treg_disconnected')),
     personRejected: (input: { revision: string; row_id: number }) =>
-      call(trick.sendEvent<Result>('person_rejected', input)),
+      request(trick.sendEvent<Result>('person_rejected', input)),
     decisionUndone: (input: { revision: string; row_id: number }) =>
-      call(trick.sendEvent<Result>('decision_undone', input)),
+      request(trick.sendEvent<Result>('decision_undone', input)),
     listDoNotContact,
     doNotContactAdded: (input: { entries: string; reason: string }) =>
-      call(trick.sendEvent<AddedContacts>('do_not_contact_added', input)),
+      request(trick.sendEvent<AddedContacts>('do_not_contact_added', input)),
     doNotContactRemoved: (input: { id: number }) =>
-      call(trick.sendEvent<Result>('do_not_contact_removed', input)),
+      request(trick.sendEvent<Result>('do_not_contact_removed', input)),
     personDeleted: (input: { revision: string; row_id: number }) =>
-      call(
+      request(
         trick.sendEvent<Result & { removed: number; blocked: boolean }>('person_deleted', input),
       ),
     personApproved: (input: { revision: string; row_id: number; accept_risk: boolean }) =>
-      call(trick.sendEvent<Result>('person_approved', input)),
+      request(trick.sendEvent<Result>('person_approved', input)),
     peopleApproved: (input: { table_id: number; row_ids: string }) =>
-      call(
+      request(
         trick.sendEvent<Result & { approved: number; left_out: Counts }>('people_approved', input),
       ),
     exportTable: (input: { table_id: string; scope: ExportScope; offset: string }) =>
-      call(trick.query<ExportTableReply>('export_table', input)),
+      request(trick.query<ExportTableReply>('export_table', input)),
+    formulaPreview: (input: { table_id: string; formula: string }) =>
+      request(trick.query<FormulaPreviewReply>('formula_preview', input)),
+    listAccess: () => request(trick.query<ListAccessReply>('list_access')),
+    accessGranted: (input: { table_id: number; email: string; role: GrantRole }) =>
+      request(trick.sendEvent<Result & { seen: boolean }>('access_granted', input)),
+    accessRemoved: (input: { table_id: number; email: string }) =>
+      request(trick.sendEvent<Result & { stopped: number }>('access_removed', input)),
     // pana:api (npm run trick:add inserts methods above this line)
   };
 }

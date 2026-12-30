@@ -1,7 +1,8 @@
 // Run the built GUI and real handlers in a private install. Only local fakes
 // receive notifications. Never accept a target URL or a credential from the caller.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -23,6 +24,25 @@ export async function until(check, description) {
     await delay(180);
   }
   throw new Error('Timed out waiting for ' + description);
+}
+
+export async function readDownload(page, trigger) {
+  const [download] = await Promise.all([page.waitForEvent('download'), trigger.click()]);
+  assert.equal(await download.failure(), null);
+  const result = execFileSync(
+    'python3',
+    [
+      '-c',
+      [
+        'import sys,csv,json',
+        'with open(sys.argv[1],encoding="utf-8-sig",newline="") as f:',
+        '    print(json.dumps(list(csv.reader(f,strict=True))))',
+      ].join('\n'),
+      await download.path(),
+    ],
+    { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 },
+  );
+  return JSON.parse(result);
 }
 
 export async function preview(test, { minConnections = 2 } = {}) {
@@ -47,6 +67,46 @@ export async function preview(test, { minConnections = 2 } = {}) {
     detached: true,
     stdio: ['ignore', 'pipe', 'inherit'],
   });
+  // Simulate Pana's signed guest environment in this private fixture only.
+  // Never change the preview server or accept the identity from the page.
+  const asGuest =
+    (email, permission = 'write') =>
+    async (name, input = {}, query = false) => {
+      assert.match(name, /^\w+$/);
+      const env = {
+        PATH: process.env.PATH,
+        HOME: home,
+        TMPDIR: home,
+        WEBHOOK_PORT: String(hook),
+        TRICK_ID: id,
+        PANA_TRICK_PREVIEW: '1',
+        TRICK_APP_SUPPORT: join(home, 'pana-preview', id),
+        TRICK_CALLER_ROLE: 'guest',
+        TRICK_CALLER_EMAIL: email,
+        TRICK_CALLER_PERMISSION: permission,
+        [query ? 'TRICK_QUERY' : 'TRICK_EVENT']: name,
+      };
+      for (const [key, value] of Object.entries(input)) {
+        assert.match(key, /^\w+$/);
+        env[(query ? 'TRICK_PARAM_' : 'TRICK_PAYLOAD_') + key.toUpperCase()] = query
+          ? String(value)
+          : JSON.stringify(value);
+      }
+      const { stdout } = await promisify(execFile)(
+        'bash',
+        [join(import.meta.dirname, '../../scripts/run.sh')],
+        {
+          env,
+          timeout: 30000,
+          maxBuffer: 160 * 1024 * 1024,
+        },
+      );
+      return JSON.parse(stdout);
+    };
+  let caller;
+  const useCaller = (guest) => {
+    caller = guest;
+  };
   let ready = false;
   child.stdout.on('data', (data) => {
     if (data.toString().includes('Preview of the built')) ready = true;
@@ -135,6 +195,15 @@ export async function preview(test, { minConnections = 2 } = {}) {
         connections++;
       else safe(req.postData() || '');
       if (req.url().includes('/_api/')) {
+        if (caller) {
+          const url = new URL(req.url());
+          const query = req.method() === 'GET';
+          const input = query ? Object.fromEntries(url.searchParams) : req.postDataJSON();
+          const json = await caller(url.pathname.split('/').at(-1), input, query);
+          safe(JSON.stringify(json));
+          inspected++;
+          return route.fulfill({ json });
+        }
         // Inspect while the response is available even on a fast navigation.
         const response = await route.fetch();
         safe(await response.text());
@@ -178,7 +247,7 @@ export async function preview(test, { minConnections = 2 } = {}) {
       );
       assert.deepEqual(failures, []);
     };
-    await test({ page, root, event, query, notifications, check, nextStatus });
+    await test({ page, root, event, query, notifications, check, nextStatus, asGuest, useCaller });
 
     assert.ok(connections >= minConnections);
     assert.deepEqual(failures, []);
