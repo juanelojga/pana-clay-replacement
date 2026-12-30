@@ -190,7 +190,8 @@ th .cell-link:hover {
 .cell-link {
   min-width: var(--pana-space-6);
 }
-.evidence {
+.evidence,
+.pana-list--wrap .pana-list__title.evidence {
   white-space: pre-wrap;
 }
 @media (max-width: 360px) {

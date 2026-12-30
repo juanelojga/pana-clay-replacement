@@ -6,6 +6,7 @@ import re
 import sqlite3
 from typing import Any
 
+import formulas
 from contacts import ContactList
 from pana_trick import Fail
 
@@ -32,6 +33,7 @@ def export_page(
     scope: str,
     start: str,
 ) -> dict[str, Any]:
+    formulas.prepare_values(conn, columns)
     people = table["kind"] == "people"
     if scope not in {"approved", "all"}:
         raise Fail("Choose all or approved.")
@@ -64,7 +66,7 @@ def export_page(
     # the same revision for every page, streaming the saved values without retaining them.
     signature = hashlib.sha256(json.dumps([scope, headers, [tuple(r) for r in eligible]]).encode())
     for row_id, column_id, value, status in conn.execute(
-        """SELECT v.row_id,v.column_id,v.value,v.email_status FROM cells v
+        """SELECT v.row_id,v.column_id,v.value,v.email_status FROM current_values v
            JOIN columns c ON c.id=v.column_id WHERE (c.draft=0 OR c.type='work_email')
            AND v.row_id IN (SELECT value FROM json_each(?)) ORDER BY v.row_id,v.column_id""",
         (json.dumps([r["id"] for r in eligible]),),

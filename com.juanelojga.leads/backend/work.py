@@ -10,16 +10,25 @@ from pana_trick import Fail
 MAX_ATTEMPTS = 3
 
 
-def review_revision(conn: sqlite3.Connection, rows: list[int], request: object) -> str:
+def review_revision(
+    conn: sqlite3.Connection, table_id: int, rows: list[int], request: object, *, company: bool
+) -> str:
     """Identify the actual work, including saved inputs, without sending them to the UI."""
     revision = hashlib.sha256(json.dumps([rows, request], sort_keys=True).encode())
+    # Calculated inputs have no stored cell. A new expression can change the work
+    # even when exactly the same rows still qualify.
+    for formula in conn.execute(
+        "SELECT name,settings FROM columns WHERE table_id=? AND type='formula' ORDER BY id",
+        (table_id,),
+    ):
+        revision.update(json.dumps(tuple(formula)).encode())
     values = conn.execute(
         """SELECT v.row_id, c.name, v.value,v.candidates,company.domain
         FROM cells v JOIN columns c ON c.id=v.column_id JOIN lead_rows r ON r.id=v.row_id
-        LEFT JOIN lead_rows company ON company.id=r.company_row_id
+        LEFT JOIN lead_rows company ON company.id=r.company_row_id AND ?
         WHERE v.row_id IN (SELECT value FROM json_each(?)) AND v.value<>''
         ORDER BY v.row_id,v.column_id""",
-        (json.dumps(rows),),
+        (company, json.dumps(rows)),
     )
     for value in values:
         revision.update(json.dumps(tuple(value), ensure_ascii=False).encode())
@@ -75,7 +84,7 @@ def claimed_cell(
 ) -> sqlite3.Row | None:
     """A previous save wins even when its acknowledgement got lost."""
     item: sqlite3.Row | None = conn.execute(
-        """SELECT w.id,w.row_id,w.column_id,w.state,w.result,w.step,w.claimed_at,c.by_hand,
+        """SELECT w.id,w.row_id,w.column_id,w.state,w.result,w.step,w.claimed_at,c.by_hand,w.data,
                json_extract(w.data,'$.review_provider') AS review_provider
         FROM work w LEFT JOIN cells c ON c.row_id=w.row_id AND c.column_id=w.column_id
         WHERE w.run_id=? AND w.id=? AND w.column_id IS NOT NULL""",
@@ -127,7 +136,8 @@ def protect_manual_answer(conn: sqlite3.Connection, row_id: int, column_id: int)
     skipped = conn.execute(
         """UPDATE work SET state='skipped',claimed_at=NULL,data='{}'
         WHERE row_id=? AND column_id=? AND state IN ('pending','claimed')
-        AND run_id IN (SELECT id FROM runs WHERE state='stopped' AND column_id=?)
+        AND run_id IN (SELECT id FROM runs WHERE (state='stopped' OR kind='message_draft')
+                       AND column_id=?)
         RETURNING run_id""",
         (row_id, column_id, column_id),
     )

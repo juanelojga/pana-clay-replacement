@@ -35,6 +35,8 @@ export const emailFilters = Object.entries(emails).map(([value, label]) => ({ va
 export const rowName = (row: LeadRow, name: Column) => row.cells[name.id]?.value || 'Row ' + row.id;
 
 export const types: Record<ColumnType, string> = {
+  formula: 'Formula',
+  message_draft: 'Message draft',
   ai: 'AI',
   find_people: 'Find people',
   work_email: 'Work email',
@@ -50,9 +52,14 @@ export const types: Record<ColumnType, string> = {
 export const options = (values: string[]) => values.map((value) => ({ value, label: value }));
 export const typeOptions = Object.entries(types).map(([value, label]) => ({ value, label }));
 export const isResearch = (type: ColumnType) =>
-  type === 'ai' || type === 'fit_score' || type === 'find_people' || type === 'work_email';
-export const isData = (c: Column) => !isResearch(c.type);
+  type === 'message_draft' ||
+  type === 'ai' ||
+  type === 'fit_score' ||
+  type === 'find_people' ||
+  type === 'work_email';
+export const isData = (c: Column) => c.type !== 'formula' && !isResearch(c.type);
 export function kind(column: Column) {
+  if (column.type === 'message_draft') return 'textarea';
   if (column.type === 'work_email') return 'email';
   if (column.type === 'ai') return column.settings.answer === 'number' ? 'number' : 'textarea';
   if (column.type === 'fit_score' || column.builtin === 'domain') return 'text';
@@ -70,6 +77,12 @@ export function fieldOptions(c: Column) {
   return undefined;
 }
 export function hint(c: Column) {
+  if (c.type === 'message_draft')
+    return (
+      'Up to ' +
+      c.settings.max_words +
+      ' words. Changing the message returns this person to Pending and clears the earlier citations. Runs keep your wording.'
+    );
   if (c.type === 'work_email')
     return 'A typed address is Probable. Runs skip it until you clear it.';
   if (isResearch(c.type))

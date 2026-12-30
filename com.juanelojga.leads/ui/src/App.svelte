@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Access from './screens/Access.svelte';
   import Contacts from './screens/Contacts.svelte';
   import Row from './screens/Row.svelte';
   import AddRow from './screens/AddRow.svelte';
@@ -47,7 +48,7 @@
   {/if}
   {#if !store.ready}
     {#if !store.problem}
-      <div class="loading" aria-busy="true" aria-label="Loading {route.screen}">
+      <div class="loading" role="region" aria-busy="true" aria-label="Loading {route.screen}">
         {#each [0, 1, 2, 3] as i (i)}<div
             class="pana-skeleton"
             aria-hidden="true"
@@ -57,6 +58,8 @@
     {/if}
   {:else if route.screen === 'tables'}
     <Tables {store} />
+  {:else if route.screen === 'access' && store.access}
+    <Access {store} />
   {:else if route.screen === 'contacts'}
     <Contacts {store} />
   {:else if route.screen === 'treg' && store.treg}

@@ -105,6 +105,7 @@ export async function deletePerson(store: Leads, row: RowDetail, name: string) {
   const approved = await store.confirm(
     'Delete ' + name + (company ? ' at ' + company : '') + '?',
     'This removes the person from every table, including copies with the same email. ' +
+      (store.table?.role === 'editor' ? 'Counts cover only tables you can see. ' : '') +
       labelCount(scope.rows) +
       ' will be deleted. ' +
       (scope.shared_rows
@@ -149,7 +150,7 @@ export async function deletePerson(store: Leads, row: RowDetail, name: string) {
       store.nextNotice =
         'Deleted ' +
         labelCount(result.removed) +
-        '. ' +
+        (store.table?.role === 'editor' ? ' in tables you can see. ' : '. ') +
         (result.blocked
           ? 'Known addresses are blocked from reimport.'
           : 'No email was known. A later import could add this person again.');

@@ -3,6 +3,11 @@ import { emailFilters } from './values';
 import { tick } from 'svelte';
 import {
   HandlerError,
+  viewerOnly,
+  type Identity,
+  type Pricing,
+  type ListTablesReply,
+  type ListAccessReply,
   type Api,
   type Column,
   type Filter,
@@ -20,7 +25,7 @@ import {
 import { newDraft, columnKey, refreshColumn, type Drafts } from './drafts';
 
 export type Route = {
-  screen: 'tables' | 'contacts' | 'treg' | 'new' | 'table' | 'column' | 'row' | 'add';
+  screen: 'tables' | 'access' | 'contacts' | 'treg' | 'new' | 'table' | 'column' | 'row' | 'add';
   table?: number;
   column?: number;
   row?: number;
@@ -48,6 +53,15 @@ export const freshView = () => ({
   selected: [] as LeadRow[],
 });
 const home: Route = { screen: 'tables' };
+const freshDrafts = (): Drafts => ({
+  runs: {},
+  filters: {},
+  create: {},
+  columns: {},
+  rows: {},
+  edits: {},
+  names: {},
+});
 const emptyPage = (): ListRowsReply => ({ ok: true, items: [], matching: 0, total: 0 });
 export const message = (err: unknown, fallback: string) =>
   err instanceof HandlerError ? err.message : fallback;
@@ -97,6 +111,12 @@ export class Leads {
   nextNotice = '';
   busy = $state('');
   changing = $state(false);
+  me = $state.raw<Identity | null>(null);
+  owner = $derived(this.me?.role === 'owner');
+  canCreate = $state(false);
+  access = $state.raw<ListAccessReply | null>(null);
+  accessDraft = $state({ table: '', email: '', role: 'viewer' });
+  pricing = $state.raw<Pricing | null>(null);
   treg = $state.raw<TregStatusReply | null>(null);
   amounts = $state<Partial<Record<keyof Limits, string>>>({});
   contactPage = $state.raw<ListDoNotContactReply>({ ok: true, items: [] });
@@ -104,6 +124,8 @@ export class Leads {
   contactDraft = $state({ open: false, text: '', reason: '', file: newDraft().csv });
   tables = $state.raw<Summary[]>([]);
   table = $state.raw<LeadTable | null>(null);
+  canBlock = $derived(this.owner || this.tables.some((t) => t.role === 'editor'));
+  viewer = $derived(this.table?.role === 'viewer');
   columns = $state.raw<Column[]>([]);
   page = $state.raw<ListRowsReply>(emptyPage());
   row = $state.raw<RowDetail | null>(null);
@@ -115,17 +137,10 @@ export class Leads {
   );
   running = $derived(this.runs.find((r) => r.state === 'running' || r.state === 'paused'));
   tableGeneration = $state(0);
+  columnRefresh = $state(0);
   view = $state(freshView());
   selectedIds = $derived(this.view.selected.map((row) => row.id));
-  drafts = $state<Drafts>({
-    runs: {},
-    filters: {},
-    create: {},
-    columns: {},
-    rows: {},
-    edits: {},
-    names: {},
-  });
+  drafts = $state<Drafts>(freshDrafts());
   #wanted = 0;
   #load: Promise<void> | null = null;
   #scroll: Position | undefined;
@@ -136,6 +151,64 @@ export class Leads {
   #keys = new SvelteMap<string, string>();
   constructor(api: Api) {
     this.api = api;
+  }
+
+  #identity(data: ListTablesReply) {
+    this.me = data.me;
+    this.canCreate = data.can_create;
+    this.pricing = data.pricing ?? null;
+    if (this.#changed('tables', data.items)) {
+      // Cancel a stale confirmation on Home even when no individual table is open.
+      if (
+        this.tables.some(
+          (old) =>
+            old.role !== 'viewer' &&
+            !data.items.some((t) => t.id === old.id && t.role === old.role),
+        )
+      ) {
+        this.decision?.resolve(false);
+      }
+      this.tables = data.items;
+    }
+    if (!this.owner) {
+      this.treg = null;
+      this.access = null;
+      this.contactPage = { ok: true, items: [] };
+    }
+  }
+  #refused(why: string) {
+    if (why === viewerOnly && this.route.table) {
+      this.notice = why;
+      void this.refresh();
+      return;
+    }
+    // Never leave a revoked record or a history selection available on Back.
+    this.#views = [];
+    this.#keys.clear();
+    this.view = freshView();
+    this.tableGeneration++;
+    this.drafts = freshDrafts();
+    this.row = null;
+    this.table = null;
+    this.columns = [];
+    this.page = emptyPage();
+    this.runs = [];
+    this.testRows = [];
+    this.tables = [];
+    this.access = null;
+    this.accessDraft = { table: '', email: '', role: 'viewer' };
+    this.contactPage = { ok: true, items: [] };
+    this.contactView = { search: '', cursors: [] };
+    this.contactDraft = { open: false, text: '', reason: '', file: newDraft().csv };
+    this.treg = null;
+    this.pricing = null;
+    this.amounts = {};
+    this.me = null;
+    this.canCreate = false;
+    // A denied home query (for example a revoked Pana share) must not retry in a loop.
+    if (this.route.screen === 'tables' && !this.ready) return;
+    this.nextNotice = why;
+    void this.open(home, true);
   }
 
   hasUnsavedEdit(row: number, column: number, saved: string) {
@@ -179,6 +252,7 @@ export class Leads {
     if (route.table !== this.route.table) {
       this.view = this.#views[position?.viewId ?? -1] ?? freshView();
       this.table = null;
+      this.row = null;
       this.columns = [];
       this.runs = [];
       this.tableSpending = undefined;
@@ -264,10 +338,22 @@ export class Leads {
       document.querySelector<HTMLElement>('#screen-heading, h1, [role=alert]');
     target?.focus({ preventScroll: true });
   }
-  async #samples(table_id: number, ids: number[], generation: number) {
+  async #samples(table_id: number, ids: number[], generation: number, messages: boolean) {
     const loaded = new SvelteMap<number, LeadRow>();
     for (const id of ids) {
       if (loaded.has(id)) continue;
+      // A message needs the cited facts from row detail. Read at most five,
+      // one at a time, without adding private evidence to every list page.
+      if (messages) {
+        const { row } = await this.api.getRow({ id });
+        if (generation !== this.#wanted) return [];
+        loaded.set(id, {
+          id,
+          revision: row.revision,
+          cells: Object.fromEntries(row.cells.map((c) => [c.column_id, c])),
+        });
+        continue;
+      }
       const page = await this.api.listRows({
         table_id,
         offset: `row:${id}`,
@@ -292,8 +378,37 @@ export class Leads {
     }
     if (!id) return;
     const table_id = id;
-    const meta = poll && this.table ? null : await this.api.getTable({ id });
+    const meta = poll && this.table?.role === 'owner' ? null : await this.api.getTable({ id });
     if (generation !== this.#wanted) return;
+    if (meta && this.table && meta.table.role !== this.table.role) {
+      // Enforce the role as soon as it arrives, even if a slower rows request fails.
+      this.#changed('table', meta.table);
+      this.table = meta.table;
+      this.decision?.resolve(false);
+      this.notice =
+        'Your role changed to ' +
+        { owner: 'Owner', editor: 'Editor', viewer: 'Viewer' }[meta.table.role] +
+        '.';
+      this.view.selected = [];
+      this.view.runOpen = false;
+      this.tableGeneration++;
+    }
+    if (meta?.table.role === 'viewer') {
+      this.view.selected = [];
+      this.view.runOpen = false;
+    }
+    if (meta?.table.role === 'viewer' && ['new', 'add', 'column'].includes(route.screen)) {
+      this.nextNotice = 'Your role changed to Viewer.';
+      void this.open({ screen: 'table', table: id }, true);
+      return;
+    }
+    if (meta) {
+      this.pricing = meta.pricing ?? null;
+      if (route.screen === 'column' && meta.table.role === 'owner') {
+        this.pricing = await this.api.tregStatus().catch(() => null);
+        if (generation !== this.#wanted) return;
+      }
+    }
     const columns = meta?.columns ?? this.columns;
     const applyMeta = () => {
       if (meta && this.#changed('table', meta.table)) this.table = meta.table;
@@ -327,7 +442,12 @@ export class Leads {
       if (route.column && !columns.some((c) => c.id === route.column))
         throw new HandlerError('That column no longer exists.');
       const test = runs.find((r) => r.column_id === route.column && r.scope === 'test');
-      const rows = await this.#samples(table_id, test?.row_ids ?? [], generation);
+      const rows = await this.#samples(
+        table_id,
+        test?.row_ids ?? [],
+        generation,
+        test?.kind === 'message_draft',
+      );
       if (generation !== this.#wanted) return;
       applyMeta();
       if (this.#changed('runs', runs)) this.runs = runs;
@@ -371,13 +491,36 @@ export class Leads {
   async #read(generation: number, poll: boolean) {
     const route = this.route;
     try {
-      if (!poll && (route.screen === 'column' || (route.screen === 'new' && !route.table))) {
-        // An unavailable integration must not block free research or CSV imports.
-        const status = await this.api.tregStatus().catch(() => null);
+      if (route.screen === 'access') {
+        const data = await this.api.listAccess();
         if (generation !== this.#wanted) return;
-        this.treg = status;
+        this.access = data;
+        if (!this.accessDraft.table && data.tables.length)
+          this.accessDraft.table = String(data.tables[0].id);
+      } else if (
+        route.screen === 'tables' ||
+        (route.screen === 'new' && !route.table) ||
+        (route.screen === 'contacts' && !this.owner)
+      ) {
+        const data = await this.api.listTables();
+        if (generation !== this.#wanted) return;
+        this.#identity(data);
+        if (
+          (route.screen === 'new' && !this.canCreate) ||
+          (route.screen === 'contacts' && !this.canBlock)
+        ) {
+          this.nextNotice = viewerOnly;
+          void this.open(home, true);
+          return;
+        }
+        if (route.screen === 'new' && this.owner) {
+          // Unavailable price information must not block free research or imports.
+          const status = await this.api.tregStatus().catch(() => null);
+          if (generation !== this.#wanted) return;
+          this.pricing = status;
+        }
       }
-      if (route.screen === 'contacts') {
+      if (route.screen === 'contacts' && this.owner) {
         const { search, cursors } = this.contactView;
         const current = () => generation === this.#wanted;
         let index = cursors.length;
@@ -401,10 +544,6 @@ export class Leads {
       } else if (route.screen === 'treg') {
         const data = await this.api.tregStatus();
         if (generation === this.#wanted) this.treg = data;
-      } else if (route.screen === 'tables') {
-        const data = await this.api.listTables();
-        if (generation === this.#wanted && this.#changed('tables', data.items))
-          this.tables = data.items;
       } else if (route.table || route.row) await this.#loadTable(route, poll, generation);
       if (generation !== this.#wanted) return;
       this.ready = true;
@@ -437,6 +576,7 @@ export class Leads {
   refresh = (poll = false): Promise<void> => {
     // Withdraw completed files before any network request, including a failed refresh.
     if (!poll && this.route.screen === 'table') this.tableGeneration++;
+    if (this.route.screen === 'column') this.columnRefresh++;
     this.#wanted++;
     if (!this.#load) this.#load = this.#drain(poll);
     return this.#load;
@@ -480,6 +620,7 @@ export class Leads {
     } else void this.refresh();
   }
   watch() {
+    const stopAccess = this.api.watchAccess((why) => this.#refused(why));
     history.scrollRestoration = 'manual';
     const entry = history.state as Entry | null;
     const params = new SvelteURLSearchParams(location.search);
@@ -536,6 +677,7 @@ export class Leads {
     window.addEventListener('message', changed);
     document.addEventListener('visibilitychange', visible);
     return () => {
+      stopAccess();
       clearInterval(timer);
       clearTimeout(this.#timer);
       window.removeEventListener('popstate', pop);

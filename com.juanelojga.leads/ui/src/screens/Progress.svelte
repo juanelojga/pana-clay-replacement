@@ -11,6 +11,12 @@
     token: 'treg no longer accepts the token. Connect treg again, then resume.',
     treg: 'treg had a problem. Resume in a few minutes.',
   };
+  const sharedReasons = {
+    balance: 'The treg balance is empty. Ask the owner to add credit.',
+    budget: "This month's budget is used up. Ask the owner or wait for next month.",
+    token: 'Ask the owner to reconnect treg.',
+    treg: 'treg had a problem. An Editor can resume in a few minutes.',
+  };
   const paused = $derived(run.state === 'paused');
   const resumable = $derived(paused || run.stalled || run.state === 'stopped');
   const processed = $derived(run.done + run.failed);
@@ -151,7 +157,7 @@
       <div class="pana-banner pana-banner--neutral">
         <div class="pana-banner__content">
           <div class="pana-banner__title">
-            {reasons[run.paused_reason]}
+            {(store.table?.role === 'owner' ? reasons : sharedReasons)[run.paused_reason]}
             {labelCount(run.left)} left.
           </div>
         </div>
@@ -178,7 +184,7 @@
         <button
           type="button"
           class="pana-button pana-button--secondary pana-button--sm"
-          disabled={!!store.busy}
+          disabled={store.viewer || !!store.busy}
           aria-busy={store.busy === 'stop'}
           onclick={() => change(false)}
         >
@@ -189,7 +195,9 @@
         <button
           type="button"
           class="pana-button pana-button--secondary pana-button--sm"
-          disabled={!!store.problem || !!(store.running && store.running.id !== run.id)}
+          disabled={store.viewer ||
+            !!store.problem ||
+            !!(store.running && store.running.id !== run.id)}
           aria-disabled={!!store.busy || undefined}
           aria-busy={store.busy === 'resume' || store.busy === 'review'}
           onclick={() => change(true)}

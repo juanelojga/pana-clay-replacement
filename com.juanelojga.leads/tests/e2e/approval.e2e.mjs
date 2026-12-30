@@ -1,9 +1,8 @@
 // Run after trick:build. See docs/clay-replacement/approval-export.md.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { id, preview, until } from './preview.mjs';
+import { id, preview, readDownload, until } from './preview.mjs';
 
 const shots = process.env.PREVIEW_SHOTS;
 if (shots) await mkdir(shots, { recursive: true });
@@ -353,24 +352,7 @@ await preview(
       await menu(scope).click();
     }
     const link = page.getByRole('link', { name: 'Download CSV' });
-    async function readCsv(trigger = link) {
-      const [download] = await Promise.all([page.waitForEvent('download'), trigger.click()]);
-      assert.equal(await download.failure(), null);
-      const result = execFileSync(
-        'python3',
-        [
-          '-c',
-          [
-            'import sys,csv,json',
-            'with open(sys.argv[1],encoding="utf-8-sig",newline="") as f:',
-            '    print(json.dumps(list(csv.reader(f,strict=True))))',
-          ].join('\n'),
-          await download.path(),
-        ],
-        { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 },
-      );
-      return JSON.parse(result);
-    }
+    const readCsv = (trigger = link) => readDownload(page, trigger);
     const note = 'Río, "Office"\n二';
     await event('cell_edited', { row_id: bea, column_id: notes, value: note });
     for (const [scope, n] of [

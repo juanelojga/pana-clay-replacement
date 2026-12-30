@@ -76,6 +76,9 @@ function columnValues(c?: Column) {
   return {
     name: c?.name ?? '',
     type: c?.type ?? ('text' as ColumnType),
+    instructions: c?.settings.instructions ?? '',
+    maxWords: String(c?.settings.max_words ?? 100),
+    formula: c?.settings.formula ?? '',
     question: c?.settings.question ?? '',
     answer: c?.settings.answer ?? ('text' as Answer),
     choices: c?.settings.choices?.join('\n') ?? '',
@@ -85,8 +88,8 @@ function columnValues(c?: Column) {
     nextTitle: '',
     maximum: String(c?.settings.max_people ?? 1),
     tryTreg: c?.settings.try_treg ?? false,
-    condition: rule ? String(rule.column_id) : '',
-    op: rule?.op ?? 'is',
+    condition: rule ? ('column_id' in rule ? String(rule.column_id) : 'approved') : '',
+    op: rule && 'column_id' in rule ? rule.op : 'is',
     value: rule?.value ?? '',
   };
 }
@@ -97,6 +100,9 @@ const groups = {
   'Job titles': ({ titles, nextTitle }: ColumnValues) => ({ titles, nextTitle }),
   'People per company': ({ maximum }: ColumnValues) => ({ maximum }),
   'Try treg': ({ tryTreg }: ColumnValues) => ({ tryTreg }),
+  Instructions: ({ instructions }: ColumnValues) => ({ instructions }),
+  'Maximum words': ({ maxWords }: ColumnValues) => ({ maxWords }),
+  Formula: ({ formula }: ColumnValues) => ({ formula }),
   Question: ({ question }: ColumnValues) => ({ question }),
   'Ideal customer': ({ ideal }: ColumnValues) => ({ ideal }),
   Answer: ({ answer, choices, typed }: ColumnValues) => ({ answer, choices, typed }),
@@ -145,6 +151,7 @@ export function resolveColumn(draft: ColumnDraft, useChat: boolean) {
 export function chatValue(draft: ColumnDraft, group: Group, columns: Column[]) {
   const saved = draft.base;
   if (group === 'Only run if') {
+    if (saved.condition === 'approved') return 'Approval is Approved';
     if (!saved.condition) return 'No condition';
     const name = columns.find((c) => String(c.id) === saved.condition)?.name;
     return [name, saved.op.replaceAll('_', ' '), saved.value].join(' ');
@@ -186,7 +193,10 @@ export function columnFields(draft: ColumnDraft) {
       answer: draft.answer,
       choices: draft.answer === 'choice' ? choices : [],
     };
-  } else if (draft.type === 'fit_score') settings = { ideal_customer: draft.ideal };
+  } else if (draft.type === 'formula') settings = { formula: draft.formula };
+  else if (draft.type === 'message_draft')
+    settings = { instructions: draft.instructions, max_words: Number(draft.maxWords) };
+  else if (draft.type === 'fit_score') settings = { ideal_customer: draft.ideal };
   else if (draft.type === 'choice') settings = { choices };
   else if (draft.type === 'work_email') settings = { try_treg: draft.tryTreg };
   else if (draft.type === 'find_people') {
@@ -194,12 +204,14 @@ export function columnFields(draft: ColumnDraft) {
     settings = { titles, max_people: Number(draft.maximum), try_treg: draft.tryTreg };
   }
   const rule =
-    isResearch(draft.type) && draft.condition
-      ? JSON.stringify({
-          column_id: Number(draft.condition),
-          op: draft.op,
-          value: draft.op.endsWith('empty') ? '' : draft.value,
-        })
-      : '';
+    draft.type === 'message_draft' && draft.condition === 'approved'
+      ? JSON.stringify({ op: 'approval_is', value: 'approved' })
+      : isResearch(draft.type) && draft.condition && draft.condition !== 'approved'
+        ? JSON.stringify({
+            column_id: Number(draft.condition),
+            op: draft.op,
+            value: draft.op.endsWith('empty') ? '' : draft.value,
+          })
+        : '';
   return { name: draft.name, settings: JSON.stringify(settings), only_run_if: rule };
 }

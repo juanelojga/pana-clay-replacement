@@ -129,7 +129,9 @@
         {#if preview}
           <strong>{labelCount(preview.rows)} to run</strong>
           <p class="secondary">{skippedText(preview)}</p>
-          {#if preview.max_cost || preview.unpaid}<p>{priceText(preview)}</p>{/if}
+          {#if preview.max_cost || preview.unpaid || column.type === 'message_draft'}<p>
+              {priceText(preview)}
+            </p>{/if}
           {#if !preview.rows}<p>No rows need this column right now.</p>{/if}
         {:else if !problem && !store.problem}Counting rows…{/if}
       </div>

@@ -16,8 +16,10 @@ from urllib.parse import urlsplit
 
 import app
 import background
+import reports
 import spending
 import treg
+from addresses import is_url, normalize_domain, validate_email
 from app import trick
 from contacts import ContactList
 from pana_trick import Fail
@@ -181,7 +183,7 @@ def email_found(conn: DB, item: sqlite3.Row, receipt: treg.Receipt) -> None:
     data = json.loads(item["data"])
     email = string_field(receipt.output, "email")
     try:
-        app.validate_email(email)
+        validate_email(email)
         # Only invalid candidates reach lookup. Do not buy another check for the same one.
         if len(email) > MAX_VALUE or any(
             c["email"].casefold() == email.casefold() for c in data["candidates"]
@@ -193,7 +195,7 @@ def email_found(conn: DB, item: sqlite3.Row, receipt: treg.Receipt) -> None:
     source = string_field(receipt.output, "source")
     data["found"] = {
         "email": email,
-        "source": source if app.is_url(source) else "",
+        "source": source if is_url(source) else "",
         "published": False,
         "provider": receipt.provider,
     }
@@ -217,7 +219,7 @@ def people_found(conn: DB, item: sqlite3.Row, receipt: treg.Receipt) -> None:
             continue
         try:
             if record.get("company_domain") and (
-                app.normalize_domain(string_field(record, "company_domain")) != domain
+                normalize_domain(string_field(record, "company_domain")) != domain
             ):
                 continue
             profile = string_field(record, "profile_url")
@@ -289,17 +291,17 @@ def company_fields(row: object) -> tuple[Record, str]:
         return {}, "no_name"
     source = string_field(row, "website") or string_field(row, "url")
     domain = string_field(row, "domain") or string_field(row, "company_domain")
-    if not domain and app.is_url(source):
+    if not domain and is_url(source):
         url = urlsplit(source)
         domain = (url.hostname or "").removesuffix(".")
         profile = any(domain == site or domain.endswith("." + site) for site in PROFILE_SITES)
         if profile and url.path not in {"", "/"}:
             return {}, "profile_link"
     try:
-        app.normalize_domain(domain)
+        normalize_domain(domain)
     except Fail:
         return {}, "no_website"
-    if not app.is_url(source) or len(source) > MAX_VALUE:
+    if not is_url(source) or len(source) > MAX_VALUE:
         source = "https://" + domain
     return {"name": name, "source": source, "domain": domain}, ""
 
@@ -350,36 +352,7 @@ def summary(conn: DB, run: sqlite3.Row) -> str:
             f"{run['done'] - candidates} of {run['total']} confirmed. "
             f"{candidates} {label} to review. {note}It cost {spending.money(run['real_cost'])}."
         )
-    counts = Counter(
-        r[0]
-        for r in conn.execute(
-            "SELECT result FROM work WHERE run_id=? AND state='done'", (run["id"],)
-        )
-    )
-    col = json.loads(run["request"])["column"]["name"]
-    names = conn.execute(
-        """SELECT v.value FROM lead_tables t JOIN columns c ON t.id=c.table_id
-        JOIN cells v ON v.column_id=c.id WHERE t.kind='people' AND c.builtin='name'
-        AND (t.id=? OR t.company_table_id=?) AND v.value<>''""",
-        (run["table_id"], run["table_id"]),
-    )
-    if (
-        "@" in col
-        or not col.isprintable()
-        or any(name.casefold() in col.casefold() for (name,) in names)
-    ):
-        col = "Find people" if run["kind"] == "find_people" else "Work email"
-    if run["kind"] == "find_people":
-        people = sum(int(n) * rows for n, rows in counts.items() if n)
-        return (
-            f'Pana Leads finished "{col}" on {run["done"]} companies. Found {people} people. '
-            f"It cost {spending.money(run['real_cost'])}."
-        )
-    return (
-        f'Pana Leads finished "{col}" on {run["done"]} people: '
-        f"{counts['verified']} Verified, {counts['risky']} Risky, "
-        f"{counts['not_found']} Not found. It cost {spending.money(run['real_cost'])}."
-    )
+    return reports.column_summary(conn, run)
 
 
 def freeze_charges(conn: DB, run_id: int, actual: int, maximum: int) -> str:
@@ -519,12 +492,26 @@ def drain(lock_fd: int) -> None:
                     (run_id,),
                 ).fetchone()
             )
-        if review:
+            current = conn.execute(
+                "SELECT worker,started_by,state FROM runs WHERE id=?", (run_id,)
+            ).fetchone()
+            if review and current and current["worker"] != "owner":
+                # A background step cannot use the teammate's self event. Make the
+                # source review immediately resumable, without waking the owner.
+                conn.execute(
+                    """UPDATE runs SET request=json_set(request,'$.wake_failed',1)
+                             WHERE id=?""",
+                    (run_id,),
+                )
+        if review and current and current["worker"] == "owner":
             app.wake(run_id)
         if message:
             # Never repeat completed work because a notification failed.
-            with suppress(OSError, HTTPException, ValueError):
-                app.notify_owner(message)
+            if current and current["state"] == "finished":
+                app.report_finished(run_id, current["started_by"], message)
+            else:
+                with suppress(OSError, HTTPException, ValueError):
+                    app.notify_owner(message)
 
 
 if __name__ == "__main__":

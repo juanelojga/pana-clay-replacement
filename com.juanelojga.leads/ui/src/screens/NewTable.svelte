@@ -1,7 +1,7 @@
 <script lang="ts">
   import TryTreg from '../lib/TryTreg.svelte';
   import { sharingNotice, costChanged, priceText, runFor } from '../lib/run';
-  import { HandlerError, type TregStatusReply } from '../lib/api';
+  import { HandlerError, type Pricing } from '../lib/api';
   import Import from './Import.svelte';
   import { tick } from 'svelte';
   import { message, type Leads } from '../lib/leads.svelte';
@@ -26,7 +26,7 @@
   let problem = $state('');
   let invalid = $state('');
   const finding = $derived(draft.method === 'Find companies');
-  function quote(status: TregStatusReply | null, count: number) {
+  function quote(status: Pricing | null, count: number) {
     if (!status?.connected || status.problem === 'token' || !status.limits) return null;
     const unit = status.limits.max_per_lookup;
     return {
@@ -37,7 +37,7 @@
       mock: status.mock,
     };
   }
-  const estimate = $derived(quote(store.treg, Number(draft.maximum)));
+  const estimate = $derived(quote(store.pricing, Number(draft.maximum)));
   const importing = $derived(draft.method === 'Import CSV' || draft.method === 'Paste rows');
   const kinds = [
     { value: 'companies', label: 'Companies' },
@@ -152,7 +152,7 @@
       if (paid && !estimate)
         return fail(
           'try-treg',
-          store.treg?.connected
+          store.pricing?.connected
             ? 'Set all four spending limits on the treg screen before starting a paid run.'
             : 'Connect treg before using it to fill gaps.',
         );
@@ -280,7 +280,8 @@
       error={invalid === 'maximum' ? problem : ''}
     />
     <TryTreg
-      status={store.treg}
+      status={store.pricing}
+      owner={store.owner}
       bind:checked={draft.tryTreg}
       disabled={!!store.busy || draft.checkRun}
       error={invalid === 'try-treg' ? problem : ''}

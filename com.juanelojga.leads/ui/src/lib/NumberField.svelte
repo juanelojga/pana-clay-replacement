@@ -9,6 +9,8 @@
     disabled = false,
     error = '',
     usd = false,
+    min = 1,
+    max = 10,
     onchange,
   }: {
     id: string;
@@ -17,6 +19,8 @@
     disabled?: boolean;
     error?: string;
     usd?: boolean;
+    min?: number;
+    max?: number;
     onchange: (value: string) => void;
   } = $props();
   const numeric = $derived(
@@ -25,7 +29,13 @@
   const update = (e: Event & { currentTarget: HTMLInputElement }) =>
     onchange(e.currentTarget.value);
   function keepInput(e: FocusEvent) {
-    if (usd || numeric === undefined || !Number.isInteger(numeric) || numeric < 1 || numeric > 10)
+    if (
+      usd ||
+      numeric === undefined ||
+      !Number.isInteger(numeric) ||
+      numeric < min ||
+      numeric > max
+    )
       e.stopPropagation();
   }
 </script>
@@ -45,8 +55,8 @@
         type="text"
         inputmode={usd ? 'decimal' : 'numeric'}
         role="spinbutton"
-        aria-valuemin={usd ? 0.000001 : 1}
-        aria-valuemax={usd ? undefined : 10}
+        aria-valuemin={usd ? 0.000001 : min}
+        aria-valuemax={usd ? undefined : max}
         aria-valuenow={numeric}
         data-step={usd ? '0.000001' : '1'}
         aria-invalid={error ? true : undefined}

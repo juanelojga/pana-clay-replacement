@@ -10,18 +10,22 @@ import sqlite3
 import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from http import HTTPStatus
 from http.client import HTTPConnection, HTTPException
-from ipaddress import IPv4Address
 from typing import Any
 from urllib.parse import urlsplit
 
+import access
 import background
+import formulas
+import messages
+import reports
 import spending
 import treg
+from addresses import is_url, normalize_domain, validate_email
 from contacts import (
     ContactList,
     Deletion,
@@ -59,7 +63,6 @@ from work import (
 PAGE_SIZE = 100
 ACCENTS = re.compile("[\u0300-\u036f]")
 MAX_ROW_ID = 2**63 - 1
-MAX_DOMAIN_LENGTH = 253
 MAX_NAME_LENGTH = 200
 
 MIGRATIONS = [
@@ -360,6 +363,29 @@ MIGRATIONS = [
         PRIMARY KEY(row_id,address_key)
     ) WITHOUT ROWID;
     """,
+    # Keep the evidence the reviewer saw. All pre-sharing runs belong to the owner.
+    """
+    ALTER TABLE cells ADD COLUMN facts_used TEXT NOT NULL DEFAULT '[]';
+    ALTER TABLE decisions ADD COLUMN changed TEXT;
+    ALTER TABLE runs ADD COLUMN worker TEXT NOT NULL DEFAULT 'owner';
+    ALTER TABLE runs ADD COLUMN reported INTEGER NOT NULL DEFAULT 0 CHECK(reported IN (0,1));
+    UPDATE runs SET worker=started_by,reported=(state='finished');
+    CREATE TABLE access(
+        table_id INTEGER NOT NULL REFERENCES lead_tables ON DELETE CASCADE,
+        email TEXT NOT NULL,
+        role TEXT NOT NULL CHECK(role IN ('viewer','editor')),
+        granted_by TEXT NOT NULL,
+        granted_at TEXT NOT NULL,
+        PRIMARY KEY(table_id,email)
+    ) WITHOUT ROWID;
+    CREATE INDEX access_by_email ON access(email,table_id);
+    CREATE TABLE teammates(
+        email TEXT PRIMARY KEY,
+        first_seen TEXT NOT NULL,
+        last_seen TEXT NOT NULL,
+        permission TEXT NOT NULL CHECK(permission IN ('read','write'))
+    ) WITHOUT ROWID;
+    """,
 ]
 
 
@@ -367,35 +393,39 @@ Handler = Callable[[], Result]
 
 
 class Leads(Trick):
-    """Gate every entry point before reading its parameters or opening the database."""
+    """Check the signed caller on entry and the current role under each transaction lock."""
 
-    def full_access(self) -> bool:
-        """Guests the owner lists by email in full_access.json. Pana sets the caller's email."""
-        email = self.env.get("TRICK_CALLER_EMAIL", "").strip().casefold()
-        if self.env.get("TRICK_CALLER_ROLE") != "guest" or not email:
-            return False
-        try:
-            allowed = json.loads((self.data_dir / "full_access.json").read_text("utf-8"))
-        except (OSError, ValueError):
-            return False
-        return isinstance(allowed, list) and any(
-            isinstance(entry, str) and entry.strip().casefold() == email for entry in allowed
-        )
+    caller = access.Caller()
+    action = ""
 
     def handler(self, name: str) -> Callable[[Handler], Handler]:
         register = super().handler(name)
-        if name == "overview":
-            return register
 
-        def owner_only(fn: Handler) -> Handler:
+        def guard(fn: Handler) -> Handler:
             def checked() -> Result:
-                if self.env.get("TRICK_CALLER_ROLE") != "owner" and not self.full_access():
-                    raise Fail("Only the owner can use Pana Leads for now.")
-                return fn()
+                caller = access.Caller.identify(self)
+                if caller.actor != "owner":
+                    # Remember visits even when the following operation is refused or rolled back.
+                    with super(Leads, self).db() as conn:
+                        caller.visit(conn, now())
+                caller.check_handler(name)
+                previous = self.action, self.caller
+                self.action, self.caller = name, caller
+                try:
+                    return fn()
+                finally:
+                    self.action, self.caller = previous
 
             return register(checked)
 
-        return owner_only
+        return guard
+
+    @contextmanager
+    def db(self) -> Iterator[sqlite3.Connection]:
+        with super().db() as conn:
+            if self.action:
+                self.caller.authorize(conn, self, self.action)
+            yield conn
 
 
 trick = Leads(MIGRATIONS)
@@ -405,16 +435,22 @@ trick = Leads(MIGRATIONS)
 def overview() -> Result:
     with trick.db() as conn:
         return dict(
-            conn.execute("""SELECT (SELECT count(*) FROM lead_rows) AS count,
-                           (SELECT count(*) FROM lead_tables) AS tables""").fetchone()
+            conn.execute(
+                """SELECT count(*) AS tables,coalesce(sum(
+            (SELECT count(*) FROM lead_rows WHERE table_id=t.id)),0) AS count
+            FROM lead_tables t WHERE ? OR t.id IN
+            (SELECT table_id FROM access WHERE email=?)""",
+                (trick.caller.full, actor()),
+            ).fetchone()
         )
 
 
 @trick.handler("list_tables")
 def list_tables() -> Result:
     with work_db(query=True) as conn:
-        rows = conn.execute("""
-            SELECT t.id,t.name,t.kind,t.created_at,t.company_table_id,
+        rows = conn.execute(
+            """
+            SELECT t.id,t.name,t.kind,t.created_at,t.created_by,t.company_table_id,
                 (SELECT id FROM lead_tables WHERE company_table_id=t.id) AS people_table_id,
                 (SELECT count(*) FROM lead_rows WHERE table_id=t.id) AS rows,
                 (SELECT count(*) FROM columns WHERE table_id=t.id AND draft=0) AS columns,
@@ -425,10 +461,16 @@ def list_tables() -> Result:
                  FROM runs WHERE table_id=t.id
                  ORDER BY (state IN ('running','paused')) DESC,activity DESC,id DESC
                  LIMIT 1) AS last_run
-            FROM lead_tables t ORDER BY t.id DESC""")
+            FROM lead_tables t WHERE ? OR t.id IN (SELECT table_id FROM access WHERE email=?)
+            ORDER BY t.id DESC""",
+            (trick.caller.full, actor()),
+        )
         items = []
         for row in rows:
-            item = {**row, "last_run": json.loads(row["last_run"] or "null")}
+            item = {
+                **trick.caller.table(conn, row),
+                "last_run": json.loads(row["last_run"] or "null"),
+            }
             if item["kind"] != "people":
                 del item["approved"]
             if last := item["last_run"]:
@@ -437,7 +479,15 @@ def list_tables() -> Result:
                 else:
                     last["confirmed"] = last["done"] - last["candidates"]
             items.append(item)
-        return {"items": items}
+        return {
+            "items": items,
+            "me": {
+                "role": "owner" if trick.caller.admin else "teammate",
+                "email": "" if actor() == "owner" else actor(),
+            },
+            "can_create": trick.caller.permission == "write",
+            **(editor_pricing(conn) if any(t["role"] == "editor" for t in items) else {}),
+        }
 
 
 type Record = dict[str, Any]
@@ -501,13 +551,22 @@ def table_created() -> Result:
         return {"id": create_table(conn, name, kind)}
 
 
-def create_table(conn: DB, name: str, kind: str, company_id: int | None = None) -> int:
+def new_table(conn: DB, name: str, kind: str, company_id: int | None, creator: str) -> int:
     table_id = new_id(
         conn.execute(
-            "INSERT INTO lead_tables(name,kind,company_table_id) VALUES (?,?,?)",
-            (name, kind, company_id),
+            "INSERT INTO lead_tables(name,kind,company_table_id,created_by) VALUES (?,?,?,?)",
+            (name, kind, company_id, creator),
         )
     )
+    if creator != "owner":
+        access.grant(conn, table_id, creator, "editor", by=creator, stamp=now())
+    return table_id
+
+
+def create_table(
+    conn: DB, name: str, kind: str, company_id: int | None = None, *, creator: str | None = None
+) -> int:
+    table_id = new_table(conn, name, kind, company_id, creator or trick.caller.principal)
     names = (
         ["Name", "Domain"] if kind == "companies" else ["Name", "Role", "Company", "Profile link"]
     )
@@ -528,11 +587,12 @@ def create_table(conn: DB, name: str, kind: str, company_id: int | None = None) 
     return table_id
 
 
-def people_table(conn: DB, table_id: int) -> int:
+def people_table(conn: DB, table_id: int, *, worker: str | None = None) -> int:
     company = table(conn, table_id)
     if company["people_table_id"]:
+        trick.caller.require(conn, company["people_table_id"], write=True)
         return int(company["people_table_id"])
-    return create_table(conn, company["name"] + " people", "people", table_id)
+    return create_table(conn, company["name"] + " people", "people", table_id, creator=worker)
 
 
 @trick.handler("get_table")
@@ -540,8 +600,9 @@ def get_table() -> Result:
     table_id = trick.param("id", int)
     with trick.db() as conn:
         return {
-            "table": dict(table(conn, table_id)),
+            "table": trick.caller.table(conn, table(conn, table_id)),
             "columns": [describe_column(col) for col in columns(conn, table_id)],
+            **(editor_pricing(conn) if trick.caller.role(conn, table_id) == "editor" else {}),
         }
 
 
@@ -562,6 +623,8 @@ def table_removed() -> Result:
         table_id = trick.payload("id", int)
         target = table(conn, table_id)
         if target["people_table_id"]:
+            if not trick.caller.role(conn, target["people_table_id"]):
+                raise Fail("Ask the owner to remove this table.")
             linked = table(conn, target["people_table_id"])
             raise Fail(f'Remove "{linked["name"]}" first.')
         conn.execute("DELETE FROM lead_tables WHERE id=?", (table_id,))
@@ -631,20 +694,30 @@ def column_definition(
 ) -> tuple[str, str, str]:
     name = checked_name(name, "column")
     existing = columns(conn, table_id)
-    if kind == "work_email" and any(
-        c["id"] != editing and c["type"] == "work_email" for c in existing
-    ):
-        raise Fail("A people table can have one Work email column.")
+    unique = {"message_draft": "Message draft", "work_email": "Work email"}
+    if kind in unique and any(c["id"] != editing and c["type"] == kind for c in existing):
+        raise Fail(f"A people table can have one {unique[kind]} column.")
     if any(c["id"] != editing and c["name"].casefold() == name.casefold() for c in existing):
         raise Fail("This table already has a column with that name.")
     if editing is None and len(existing) >= MAX_COLUMNS:
         raise Fail("A table can have up to 50 columns.")
     if not isinstance(settings, dict):
         raise Fail("That column type is not available.")
+    if kind == "formula":
+        if condition:
+            raise Fail("Formula columns have no Only run if.")
+        text = settings.get("formula")
+        if not isinstance(text, str):
+            raise Fail("Write a formula.")
+        return name, json.dumps({"formula": text}), ""
     if kind in RESEARCH_TYPES:
         settings = research_settings(
             kind, settings, table(conn, table_id)["kind"], connected=connected(conn)
         )
+        if kind == "message_draft" and condition:
+            rule = decode(condition, "That Only run if condition is not valid.")
+            if rule == {"op": "approval_is", "value": "approved"}:
+                return name, json.dumps(settings), json.dumps(rule)
         return name, json.dumps(settings), only_run_if(condition, existing, editing)
     if kind not in DATA_TYPES:
         raise Fail("That column type is not available.")
@@ -684,65 +757,13 @@ def column_added() -> Result:
             column_settings(),
             condition=trick.payload("only_run_if"),
         )
+        if trick.payload("type") == "formula":
+            formulas.expressions(columns(conn, table_id))
         return {"id": col_id, "draft": trick.payload("type") in RESEARCH_TYPES}
 
 
 DUPLICATE = "That domain is already in this table."
 MAX_SELECTION = 500
-
-
-HOST_LABEL = re.compile("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
-
-
-def normalize_domain(raw: str) -> str:
-    domain = raw.strip().lower().removesuffix(".").removeprefix("www.")
-    labels = domain.split(".")
-    if (
-        len(domain) > MAX_DOMAIN_LENGTH
-        or "." not in domain
-        or labels[-1].isdigit()
-        or any(not HOST_LABEL.fullmatch(label) for label in labels)
-    ):
-        raise Fail("Enter a domain like example.com.")
-    return domain
-
-
-def is_url(text: str) -> bool:
-    try:
-        url = urlsplit(text)
-        if not url.hostname:
-            return False
-        # urlsplit validates bracketed IPv6 but accepts malformed DNS names.
-        if ":" not in url.hostname:
-            host = url.hostname.removesuffix(".").encode("idna").decode("ascii").lower()
-            if host.split(".")[-1].isdigit():
-                IPv4Address(host)
-            if len(host) > MAX_DOMAIN_LENGTH or not all(
-                HOST_LABEL.fullmatch(part) for part in host.split(".")
-            ):
-                return False
-        return (
-            url.scheme in {"http", "https"}
-            and url.username is None
-            and url.password is None
-            and (url.port is None or url.port > 0)
-            and not re.search(r"[\s\\\x00-\x1f]", text)
-        )
-    except ValueError:
-        return False
-
-
-def validate_email(value: str) -> None:
-    local, _, host = value.partition("@")
-    if (
-        not re.fullmatch(r"[^@\s,;<>]+", local)
-        or local.startswith(".")
-        or local.endswith(".")
-        or ".." in local
-        or "." not in host
-        or not all(HOST_LABEL.fullmatch(part.lower()) for part in host.split("."))
-    ):
-        raise Fail("Enter an email like name@example.com.")
 
 
 def data_value(col: sqlite3.Row, value: str) -> str:
@@ -887,7 +908,10 @@ def valid_condition(item: object, ops: set[str]) -> bool:
 
 
 def numeric_column(col: sqlite3.Row) -> bool:
-    return bool(col["type"] == "number" or json.loads(col["settings"]).get("answer") == "number")
+    return bool(
+        col["type"] in {"number", "formula"}
+        or json.loads(col["settings"]).get("answer") == "number"
+    )
 
 
 def matches(actual: str | None, op: str, want: str, numeric: bool = False) -> bool:
@@ -949,12 +973,16 @@ def visible_rows(conn: DB, parent: sqlite3.Row, cols: dict[int, sqlite3.Row]) ->
     filters = decode(trick.param("filters", default="[]") or "[]", FILTER_ERROR)
     if not isinstance(filters, list) or len(filters) > MAX_FILTERS:
         raise Fail(FILTER_ERROR)
+    # A plain page needs computed values only for the rows being displayed.
+    needed = search or filters or trick.param("sort", default="")
+    formulas.prepare_values(conn, list(cols.values()) if needed else [])
     conn.create_function("fold", 1, fold)
     conn.create_function("matches", 4, matches)
     conn.execute("CREATE TEMP TABLE matching(id INTEGER PRIMARY KEY)")
     conn.execute(
         """INSERT INTO matching SELECT r.id FROM lead_rows r WHERE table_id=?
-        AND (?='' OR EXISTS(SELECT 1 FROM cells c WHERE c.row_id=r.id AND instr(fold(value),?)))""",
+        AND (?='' OR EXISTS(SELECT 1 FROM current_values c
+            WHERE c.row_id=r.id AND instr(fold(value),?)))""",
         (table_id, search, search),
     )
     for item in filters:
@@ -972,7 +1000,7 @@ def visible_rows(conn: DB, parent: sqlite3.Row, cols: dict[int, sqlite3.Row]) ->
             conn.execute(
                 """DELETE FROM matching WHERE
                 EXISTS(SELECT 1 FROM cell_progress WHERE row_id=matching.id AND column_id=?)
-                OR coalesce((SELECT email_status FROM cells
+                OR coalesce((SELECT email_status FROM current_values
                     WHERE row_id=matching.id AND column_id=?),'never')
                     NOT IN (SELECT value FROM json_each(?))""",
                 (col_id, col_id, json.dumps(statuses)),
@@ -981,12 +1009,13 @@ def visible_rows(conn: DB, parent: sqlite3.Row, cols: dict[int, sqlite3.Row]) ->
             conn.execute(
                 """DELETE FROM matching WHERE coalesce(
                 (SELECT state FROM cell_progress WHERE row_id=matching.id AND column_id=?),
-                (SELECT state FROM cells WHERE row_id=matching.id AND column_id=?),'empty')<>?""",
+                (SELECT state FROM current_values
+                 WHERE row_id=matching.id AND column_id=?),'empty')<>?""",
                 (col_id, col_id, want),
             )
         else:
             conn.execute(
-                """DELETE FROM matching WHERE NOT matches((SELECT value FROM cells
+                """DELETE FROM matching WHERE NOT matches((SELECT value FROM current_values
                 WHERE row_id=matching.id AND column_id=?),?,?,?)""",
                 (col_id, item["op"], want, numeric_column(cols[col_id])),
             )
@@ -1007,16 +1036,18 @@ def page_ids(
             raise Fail(FILTER_ERROR) from None
         if direction not in {"asc", "desc"}:
             raise Fail(FILTER_ERROR)
-        numeric = numeric_column(col)
+        numeric = numeric_column(col) and col["type"] != "formula"
         conn.create_function("as_number", 1, lambda s: float(s) if finite(s) else None)
         rows = conn.execute(
             """SELECT id FROM (
             SELECT m.id,CASE WHEN c.value IS NULL OR c.value='' THEN NULL
-                WHEN ? THEN as_number(c.value) ELSE fold(c.value) END AS sort_key
-            FROM matching m LEFT JOIN cells c ON c.row_id=m.id AND c.column_id=?)
+                WHEN ? THEN as_number(c.value)
+                WHEN ? THEN coalesce(as_number(c.value),fold(c.value))
+                ELSE fold(c.value) END AS sort_key
+            FROM matching m LEFT JOIN current_values c ON c.row_id=m.id AND c.column_id=?)
             ORDER BY sort_key IS NULL,CASE WHEN ?='desc' THEN sort_key END DESC,
             sort_key ASC, id ASC LIMIT ? OFFSET ?""",
-            (numeric, col["id"], direction, limit, offset),
+            (numeric, col["type"] == "formula", col["id"], direction, limit, offset),
         )
     return [r["id"] for r in rows]
 
@@ -1031,8 +1062,18 @@ def page_cells(conn: DB, ids: list[int]) -> dict[int, dict[str, Record]]:
         data = dict(cell)
         data["by_hand"] = bool(data["by_hand"])
         data.pop("candidates")
+        data.pop("facts_used")
         data["cost"] = spending.dollars(data["cost"])
         result[data.pop("row_id")][str(data.pop("column_id"))] = data
+    if ids:
+        cols = columns(conn, row_table(conn, ids[0]))
+        for row_id, col_id, value, state, note in formulas.calculated_rows(conn, cols, ids):
+            result[row_id][str(col_id)] = {
+                **EMPTY_CELL,
+                "value": value,
+                "state": state,
+                "note": note,
+            }
     for row in conn.execute(
         """SELECT r.id,r.company_match,r.search_run,r.match_checks,c.id AS name
            FROM lead_rows r JOIN columns c ON c.table_id=r.table_id AND c.builtin='name'
@@ -1178,10 +1219,30 @@ def people_status(conn: DB, ids: list[int]) -> dict[int, Record]:
             "blocked": r["id"] in blocked,
         }
         for r in conn.execute(
-            """SELECT id,company_row_id,company_name,approval,decided_by,decided_at FROM lead_rows
-               WHERE id IN (SELECT value FROM json_each(?))""",
-            (json.dumps(ids),),
+            """SELECT id,company_name,approval,decided_by,decided_at,
+                CASE WHEN ? OR (SELECT company_table_id FROM lead_tables t WHERE t.id=r.table_id)
+                    IN (SELECT table_id FROM access WHERE email=?)
+                    THEN company_row_id END AS company_row_id
+               FROM lead_rows r WHERE id IN (SELECT value FROM json_each(?))""",
+            (trick.caller.full, actor(), json.dumps(ids)),
         )
+    }
+
+
+def deletion_review(conn: DB, scope: Deletion, revision: str) -> Record:
+    # Global deletion still needs a fresh confirmation if a private match changes.
+    # Include the visible subset too, so a permission change invalidates the review.
+    rows = trick.caller.visible_rows(conn, set(scope.rows) | {r.row for r in scope.redactions})
+    jobs = trick.caller.visible_jobs(conn, {job for job, _ in scope.work} | set(scope.blocked_jobs))
+    shared = {r.row for r in scope.redactions if r.row in rows}
+    blocked = {r.row for r in scope.redactions if r.block and r.row in rows}
+    return {
+        "rows": len(rows.intersection(scope.rows)),
+        "shared_rows": len(shared),
+        "blocked_rows": len(blocked),
+        "pending": len(jobs),
+        "company_lookups": sum(kind == "find_people" and job in jobs for job, kind in scope.work),
+        "revision": scope.revision(json.dumps([revision, sorted(rows), sorted(jobs)])),
     }
 
 
@@ -1201,6 +1262,20 @@ def get_row() -> Result:
             for c in columns(conn, table_id)
         ]
         for cell in detail:
+            if cell["type"] == "message_draft":
+                evidence = conn.execute(
+                    "SELECT facts_used FROM cells WHERE row_id=? AND column_id=?",
+                    (row_id, cell["column_id"]),
+                ).fetchone()
+                cell["facts_used"] = (
+                    [
+                        messages.public(f)
+                        for f in json.loads(evidence[0])
+                        if "company_table" not in f or trick.caller.role(conn, f["company_table"])
+                    ]
+                    if evidence and cell["value"]
+                    else []
+                )
             if cell["type"] == "work_email":
                 saved = conn.execute(
                     "SELECT candidates FROM cells WHERE row_id=? AND column_id=?",
@@ -1219,29 +1294,25 @@ def get_row() -> Result:
             row.update(person)
             scope = deletion_scope(conn, row_id, trick.data_dir)
             row["has_address"] = scope.blocked
-            row["deletion"] = {
-                "rows": len(scope.rows),
-                "shared_rows": scope.shared_rows,
-                "blocked_rows": scope.blocked_rows,
-                "pending": len(scope.work) + len(scope.blocked_jobs),
-                "company_lookups": sum(kind == "find_people" for _, kind in scope.work),
-                "revision": scope.revision(row["revision"]),
-            }
+            row["deletion"] = deletion_review(conn, scope, row["revision"])
             row["decisions"] = [
-                dict(entry)
+                {k: v for k, v in dict(entry).items() if v is not None}
                 for entry in conn.execute(
-                    "SELECT action,actor AS 'by',at FROM decisions WHERE row_id=? ORDER BY id DESC",
+                    """SELECT action,actor AS 'by',at,changed FROM decisions
+                       WHERE row_id=? ORDER BY id DESC""",
                     (row_id,),
                 )
             ]
         return {"row": row}
 
 
-def reset_email_decision(conn: DB, row_id: int, stamp: str | None = None) -> None:
+def reset_decision(
+    conn: DB, row_id: int, stamp: str | None = None, *, message: bool = False
+) -> None:
     if conn.execute(
         "SELECT 1 FROM lead_rows WHERE id=? AND approval<>'pending'", (row_id,)
     ).fetchone():
-        decide(conn, row_id, "reset_by_edit", stamp)
+        decide(conn, row_id, "reset_by_edit", stamp, changed="message" if message else None)
 
 
 def check_identity_edit(conn: DB, col: sqlite3.Row, row_id: int, value: str) -> None:
@@ -1252,7 +1323,7 @@ def check_identity_edit(conn: DB, col: sqlite3.Row, row_id: int, value: str) -> 
         if col["type"] == "work_email":
             if contacts.matches(value):
                 raise Fail("That address is on Do not contact.")
-            reset_email_decision(conn, row_id)
+            reset_decision(conn, row_id)
     if col["builtin"] in {"name", "domain"}:
         conn.execute(
             """UPDATE lead_rows SET company_match=NULL,search_run=NULL,match_checks='[]'
@@ -1271,18 +1342,28 @@ def cell_edited() -> Result:
     row_id = trick.payload("row_id", int)
     with work_db(query=False) as conn:
         col = column(conn, trick.payload("column_id", int), row_table(conn, row_id))
-        if conn.execute(
-            "SELECT 1 FROM in_flight WHERE row_id=? AND column_id=?", (row_id, col["id"])
-        ).fetchone():
+        if (
+            col["type"] != "message_draft"
+            and conn.execute(
+                "SELECT 1 FROM in_flight WHERE row_id=? AND column_id=?", (row_id, col["id"])
+            ).fetchone()
+        ):
             raise Fail("Wait for the run to finish this cell, or stop the run.")
         if col["builtin"] == "company":
             raise Fail("Company cannot be edited.")
+        if col["type"] == "formula":
+            raise Fail("A formula works this value out. Change the formula instead.")
         if col["type"] == "find_people":
             raise Fail("Run Find people to update this count.")
         raw = trick.payload("value").strip()
         if col["builtin"] == "name" and not raw:
             raise Fail("Name cannot be empty.")
         value = checked_value(col, raw)
+        if col["type"] == "message_draft":
+            if not messages.changed(conn, row_id, col["id"], value):
+                return None
+            messages.validate_length(value, json.loads(col["settings"])["max_words"])
+            reset_decision(conn, row_id, message=True)
         check_identity_edit(conn, col, row_id, value)
         conn.execute("DELETE FROM cells WHERE row_id=? AND column_id=?", (row_id, col["id"]))
         if value:
@@ -1349,6 +1430,13 @@ def rows_removed() -> Result:
     with work_db(query=False) as conn:
         parent = table(conn, table_id)
         if reviewed:
+            present = conn.execute(
+                """SELECT count(*) FROM lead_rows WHERE table_id=?
+                AND id IN (SELECT value FROM json_each(?))""",
+                (table_id, json.dumps(ids)),
+            ).fetchone()[0]
+            if present != len(set(ids)):
+                raise Fail("The selection changed. Review the rows and try again.")
             cells = page_cells(conn, ids)
             people = people_status(conn, ids) if parent["kind"] == "people" else {}
             for r in reviewed:
@@ -1407,6 +1495,9 @@ def column_changed() -> Result:
             "UPDATE columns SET name=?,settings=?,only_run_if=?,address_field=? WHERE id=?",
             (*values, address_field(col["type"], col["name"], col["address_field"]), col["id"]),
         )
+        if values[0] != col["name"]:
+            formulas.rename(conn, col, values[0])
+        formulas.expressions(columns(conn, col["table_id"]))
     return None
 
 
@@ -1466,18 +1557,20 @@ def column_removed() -> Result:
             "SELECT 1 FROM runs WHERE column_id=? AND state IN ('running','paused')", (col["id"],)
         ).fetchone():
             raise Fail("Stop this column's run before removing it.")
+        cols = columns(conn, col["table_id"])
+        formulas.protect(cols, col)
         if any(
-            c["only_run_if"] and json.loads(c["only_run_if"])["column_id"] == col["id"]
-            for c in columns(conn, col["table_id"])
+            c["only_run_if"] and json.loads(c["only_run_if"]).get("column_id") == col["id"]
+            for c in cols
         ):
             raise Fail("Another column's Only run if uses this column. Change that first.")
-        if col["type"] == "work_email":
+        if col["type"] in {"work_email", "message_draft"}:
             for (row_id,) in conn.execute(
                 """SELECT row_id FROM cells JOIN lead_rows ON lead_rows.id=cells.row_id
                    WHERE column_id=? AND approval<>'pending'""",
                 (col["id"],),
             ).fetchall():
-                decide(conn, row_id, "reset_by_edit")
+                reset_decision(conn, row_id, message=col["type"] == "message_draft")
         # Keep receipts attributable to a run even after the owner removes the
         # column. Its answers and pending inputs still disappear with the column.
         conn.execute(
@@ -1515,13 +1608,14 @@ def import_started() -> Result:
     with trick.db() as conn:
         table(conn, table_id)
         conn.execute(
-            "DELETE FROM imports WHERE created_by='owner' AND created_at<?",
-            (ago(timedelta(days=1)),),
+            "DELETE FROM imports WHERE created_by=? AND created_at<?",
+            (actor(), ago(timedelta(days=1))),
         )
         return {
             "import_id": new_id(
                 conn.execute(
-                    "INSERT INTO imports(table_id,created_at) VALUES (?,?)", (table_id, now())
+                    "INSERT INTO imports(table_id,created_at,created_by) VALUES (?,?,?)",
+                    (table_id, now(), actor()),
                 )
             )
         }
@@ -1529,7 +1623,7 @@ def import_started() -> Result:
 
 def import_table(conn: DB, upload: int) -> int:
     row = conn.execute(
-        "SELECT table_id FROM imports WHERE id=? AND created_by='owner'", (upload,)
+        "SELECT table_id FROM imports WHERE id=? AND created_by=?", (upload, actor())
     ).fetchone()
     if not row:
         raise Fail(MISSING_IMPORT)
@@ -1804,7 +1898,7 @@ WAKE = (
 )
 
 
-def notify_owner(message: str) -> None:
+def post_local(path: str, body: Record) -> None:
     trick_id = trick.env.get("TRICK_ID")
     if not trick_id or (treg.mocked(trick.env) and not trick.env.get("WEBHOOK_PORT")):
         return  # A local preview has no host unless a test supplies a notification listener.
@@ -1813,14 +1907,33 @@ def notify_owner(message: str) -> None:
     try:
         client.request(
             "POST",
-            f"/tricks/{trick_id}/_api/notify",
-            body=json.dumps({"msg": message, "spawn_session": True}),
+            f"/tricks/{trick_id}/_api/{path}",
+            body=json.dumps(body),
             headers={"Content-Type": "application/json"},
         )
-        if client.getresponse().status != HTTPStatus.NO_CONTENT:
+        if client.getresponse().status not in {HTTPStatus.OK, HTTPStatus.NO_CONTENT}:
             raise OSError("Wake-up not delivered")
     finally:
         client.close()
+
+
+def notify_owner(message: str) -> None:
+    post_local("notify", {"msg": message, "spawn_session": True})
+
+
+def report_guest(run_id: int) -> None:
+    # The local host fixture exercises this route. Verify the real host contract
+    # with a consenting guest before rollout (#131). The handler chooses the target.
+    with suppress(OSError, HTTPException, ValueError):
+        post_local("events/run_reported", {"run_id": run_id})
+
+
+def report_finished(run_id: int, starter: str, message: str) -> None:
+    if starter == "owner":
+        with suppress(OSError, HTTPException, ValueError):
+            notify_owner(message)
+    else:
+        report_guest(run_id)
 
 
 def wake(run_id: int) -> None:
@@ -1854,7 +1967,7 @@ def dispatch(run_id: int, *, notify: bool = True) -> None:
         )
     if paid:
         background.start(trick, run_id)
-    if research:
+    if research and run["worker"] == "owner":
         wake(run_id)
 
 
@@ -1872,18 +1985,19 @@ def start_run(
     ensure_idle(conn, table_id)
     stamp = now()
     kind = request.get("column", {}).get("type")
-    if kind not in {"find_people", "work_email"}:
+    if kind not in {"find_people", "work_email", "message_draft"}:
         kind = "column" if column_id else "company_search"
+    trick.caller.require_links(conn, table_id, kind)
     maximum = request.get("price", {}).get("maximum", 0)
     if maximum:
         request["nonce"] = secrets.token_hex(16)
     spending.confirm_cost(trick.payload("expected_cost", float), maximum)
-    spending.approve(conn, stamp[:7], maximum)
+    spending.approve(conn, stamp[:7], maximum, admin=trick.caller.admin)
     return new_id(
         conn.execute(
             """INSERT INTO runs(table_id,column_id,kind,scope,request,total,
-                      created_at,activity,max_cost)
-                VALUES(?,?,?,?,?,?,?,?,?)""",
+                      created_at,activity,max_cost,started_by,worker)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 table_id,
                 column_id,
@@ -1894,6 +2008,8 @@ def start_run(
                 stamp,
                 stamp,
                 maximum,
+                trick.caller.principal,
+                trick.caller.principal,
             ),
         )
     )
@@ -1932,31 +2048,61 @@ def company_search_started() -> Result:
             total=maximum,
         )
         conn.execute("INSERT INTO work(run_id,work_key) VALUES(?,?)", (run_id, f"search:{run_id}"))
-    wake(run_id)
+    if trick.caller.admin:
+        wake(run_id)
     return {"run_id": run_id}
 
 
 @trick.handler("pending_work")
 def pending_work() -> Result:
     with work_db(query=True) as conn:
-        runs = conn.execute("""SELECT r.id AS run_id,r.table_id,t.name AS table_name,r.kind,
+        principal = trick.caller.principal
+        runs = conn.execute(
+            """SELECT r.id AS run_id,r.table_id,t.name AS table_name,r.kind,
             coalesce(json_extract(r.request,'$.column.name'),'') AS column_name,
             r.total-r.done-r.failed AS 'left'
             FROM runs r JOIN lead_tables t ON t.id=r.table_id
-            WHERE r.started_by='owner' AND r.state='running' AND r.total>r.done+r.failed
+            WHERE r.worker=? AND r.state='running' AND r.total>r.done+r.failed
+            AND (? OR (r.table_id IN (SELECT table_id FROM access
+                WHERE email=? AND role='editor') AND ?))
             AND EXISTS(SELECT 1 FROM work w WHERE w.run_id=r.id AND w.step='pana'
                        AND w.state IN ('pending','claimed') AND
                        (w.row_id IS NOT NULL OR r.kind='company_search'))
-            ORDER BY r.id""")
-        return {"items": [dict(r) for r in runs]}
+            ORDER BY r.id""",
+            (principal, trick.caller.admin, actor(), trick.caller.permission == "write"),
+        )
+        finished = conn.execute(
+            """SELECT r.id AS run_id,r.table_id,t.name AS table_name,
+            r.kind,r.finished_at,r.total,r.done,r.failed,r.real_cost,r.checks,r.lookups,
+            json_extract(r.request,'$.candidates') AS candidates,
+            coalesce(json_extract(r.request,'$.column.name'),'') AS column_name
+            FROM runs r JOIN lead_tables t ON t.id=r.table_id
+            WHERE r.started_by=? AND r.state='finished' AND r.finished_at BETWEEN ? AND ?
+            AND (? OR r.table_id IN (SELECT table_id FROM access WHERE email=?))
+            ORDER BY r.finished_at DESC,r.id DESC""",
+            (principal, ago(timedelta(hours=1)), now(), trick.caller.full, actor()),
+        )
+        return {
+            "items": [dict(r) for r in runs],
+            "finished": [finished_counts(conn, r) for r in finished],
+        }
+
+
+def finished_counts(conn: DB, run: sqlite3.Row) -> Record:
+    item = dict(run)
+    item["real_cost"] = spending.dollars(run["real_cost"])
+    candidates = item.pop("candidates") or 0
+    if run["kind"] == "company_search":
+        item.update(candidates=candidates, confirmed=run["done"] - candidates)
+    if run["kind"] in {"find_people", "work_email"}:
+        item.update(reports.column_counts(conn, run["run_id"], run["kind"]))
+    return item
 
 
 def get_run(conn: DB, run_id: int) -> sqlite3.Row:
     run: sqlite3.Row | None = conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
     if not run:
-        raise Fail(MISSING_RUN)
-    if run["started_by"] != "owner":
-        raise Fail("That run belongs to someone else.")
+        raise Fail(MISSING_RUN if trick.caller.admin else access.PRIVATE)
     return run
 
 
@@ -2032,9 +2178,9 @@ def work_db(*, query: bool) -> Iterator[DB]:
             end = datetime.fromisoformat(claimed) + CLAIM_TIME
             stamp = end.isoformat(timespec="milliseconds").replace("+00:00", "Z")
             failed = expire_claims(conn, run_id, claimed, stamp)
-            if kind == "work_email":
+            if kind in {"work_email", "message_draft"}:
                 for row_id in failed:
-                    reset_email_decision(conn, row_id, stamp)
+                    reset_decision(conn, row_id, stamp, message=kind == "message_draft")
             deadlines[run_id] = stamp
         for run_id, stamp in deadlines.items():
             recount(conn, run_id, finished_at=stamp)
@@ -2094,6 +2240,38 @@ def claim_search(conn: DB, run: sqlite3.Row) -> Record:
     }
 
 
+def screen_messages(conn: DB, run: sqlite3.Row) -> sqlite3.Row:
+    """Withdraw anyone no longer eligible, before revealing facts and before saving."""
+    pending = {
+        r[0]
+        for r in conn.execute(
+            """SELECT row_id FROM work WHERE run_id=? AND row_id IS NOT NULL
+           AND state IN ('pending','claimed')""",
+            (run["id"],),
+        )
+    }
+    if not pending:
+        return run
+    plan = plan_run(
+        conn,
+        run["column_id"],
+        "all",
+        "[]",
+        True,
+        pending=pending,
+        condition=json.loads(run["request"])["condition"],
+    )
+    excluded = pending.difference(plan.rows)
+    if excluded:
+        conn.executemany(
+            """UPDATE work SET state='skipped',data='{}',claimed_at=NULL
+                              WHERE run_id=? AND row_id=?""",
+            ((run["id"], row) for row in excluded),
+        )
+        return recount(conn, run["id"])
+    return run
+
+
 @trick.handler("work_claimed")
 def work_claimed() -> Result:
     run_id = trick.payload("run_id", int)
@@ -2113,32 +2291,51 @@ def work_claimed() -> Result:
         if run["kind"] in {"work_email", "find_people"}:
             skip_blocked(conn, ContactList(conn, trick.data_dir), run_id)
             run = get_run(conn, run_id)
+        if run["kind"] == "message_draft":
+            run = screen_messages(conn, run)
         items = claim_rows(conn, run_id, limit, now())
         if items:
             activity(conn, run_id)
-        if run["kind"] == "work_email":
-            for item in items:
-                values = item.pop("values")
-                company = conn.execute(
-                    """SELECT c.domain FROM lead_rows p
-                    LEFT JOIN lead_rows c ON c.id=p.company_row_id WHERE p.id=?""",
-                    (item["row_id"],),
-                ).fetchone()
-                item.update(
-                    name=values["Name"],
-                    role=values.get("Role", ""),
-                    company=values.get("Company", ""),
-                    domain=company["domain"] or "",
-                )
-        if run["kind"] == "find_people":
-            for item in items:
-                item.update(name=item["values"]["Name"], domain=item["values"]["Domain"])
+        describe_claims(conn, run, items)
         return {
             "kind": run["kind"],
             "column": json.loads(run["request"])["column"],
             "items": items,
             "left": remaining(run),
         }
+
+
+def describe_claims(conn: DB, run: sqlite3.Row, items: list[Record]) -> None:
+    if not items:
+        return
+    if run["kind"] == "column":
+        by_row = {item["row_id"]: item["values"] for item in items}
+        cols = columns(conn, run["table_id"])
+        names = {col["id"]: col["name"] for col in cols}
+        for row, key, value, state, _ in formulas.calculated_rows(conn, cols, list(by_row)):
+            if value and state == "done":
+                by_row[row][names[key]] = value
+    if run["kind"] == "message_draft":
+        company = trick.caller.can_read_company(conn, run["table_id"])
+        for item in items:
+            messages.offer(conn, item, company=company)
+    if run["kind"] == "work_email":
+        for item in items:
+            values = item.pop("values")
+            company = conn.execute(
+                """SELECT c.domain FROM lead_rows p
+                LEFT JOIN lead_rows c ON c.id=p.company_row_id WHERE p.id=?""",
+                (item["row_id"],),
+            ).fetchone()
+            item.update(
+                name=values["Name"],
+                role=values.get("Role", ""),
+                company=values.get("Company", ""),
+                domain=company["domain"] or "",
+            )
+    if run["kind"] == "find_people":
+        for item in items:
+            item.update(name=item["values"]["Name"], domain=item["values"]["Domain"])
 
 
 SOURCE_ERROR = "Give a source link that starts with http:// or https://."
@@ -2406,7 +2603,13 @@ def resume_revision(conn: DB, run: sqlite3.Row) -> str:
         table(conn, run["table_id"])["name"],
         column(conn, run["column_id"])["name"],
     ]
-    return review_revision(conn, waiting, request)
+    return review_revision(
+        conn,
+        run["table_id"],
+        waiting,
+        request,
+        company=trick.caller.can_read_company(conn, run["table_id"]),
+    )
 
 
 def resume_plan(conn: DB, run: sqlite3.Row, left: int | None) -> Record:
@@ -2445,7 +2648,7 @@ def list_runs() -> Result:
             item = {
                 k: r[k]
                 for k in dict(r)
-                if k not in {"table_id", "activity", "request", "dispatched"}
+                if k not in {"table_id", "activity", "request", "dispatched", "reported"}
             }
             request = json.loads(r["request"])
             original = request.get("column", {})
@@ -2456,6 +2659,7 @@ def list_runs() -> Result:
                 mock=treg.mocked(trick.env),
                 column_name=original.get("name", ""),
                 description=original.get("question")
+                or original.get("instructions")
                 or original.get("ideal_customer")
                 or ", ".join(original.get("titles", []))
                 or (
@@ -2478,18 +2682,24 @@ def list_runs() -> Result:
                 item["start_revision"] = request["start_revision"]
             item["resume_cost"] = spending.dollars(resume_cost(r))
             if item["stalled"] or r["state"] in {"stopped", "paused"}:
-                if left is None and item["resume_cost"]:
+                if (
+                    left is None
+                    and item["resume_cost"]
+                    and trick.caller.role(conn, table_id) != "viewer"
+                ):
                     _, _, left = spending.amounts(conn, month)
                 plan = resume_plan(conn, r, left)
                 item["resume_plan"] = plan
                 if original:
                     item["resume_revision"] = resume_revision(conn, r)
                 if item["resume_cost"]:
-                    issue = spending.lower_limit(config, request["price"], plan["lookup"])
+                    issue = spending.lower_limit(
+                        config, request["price"], plan["lookup"], admin=trick.caller.admin
+                    )
                     if issue:
                         item["limit_issue"] = issue
-                    if config["cost_warning"]:
-                        item["cost_warning"] = config["cost_warning"]
+                    if warning := spending.charge_warning(config, admin=trick.caller.admin):
+                        item["cost_warning"] = warning
             if r["scope"] == "test":
                 # The first five qualifying rows can span several pages.
                 item["row_ids"] = [
@@ -2565,21 +2775,32 @@ def approve_resume(conn: DB, run: sqlite3.Row) -> None:
             "This month's budget is still used up. Raise it on the treg screen, then resume."
         )
     plan = resume_plan(conn, run, left)
-    if issue := spending.lower_limit(config, json.loads(run["request"])["price"], plan["lookup"]):
+    if issue := spending.lower_limit(
+        config, json.loads(run["request"])["price"], plan["lookup"], admin=trick.caller.admin
+    ):
         raise Fail(issue)
     spending.approve(
-        conn, now()[:7], run["max_cost"], exclude=run["id"], spent=run["real_cost"] + unknown
+        conn,
+        now()[:7],
+        run["max_cost"],
+        admin=trick.caller.admin,
+        exclude=run["id"],
+        spent=run["real_cost"] + unknown,
     )
 
 
 def resume(run_id: int, review: Record | None = None) -> int:
     """Both the original id-only event and a reviewed column restart reuse this queue."""
     with trick.db() as conn:
-        paid = resume_cost(get_run(conn, run_id)) > 0
+        run = get_run(conn, run_id)
+        trick.caller.require(conn, run["table_id"], write=True)
+        paid = resume_cost(run) > 0
     if paid:
         refresh_balance()
     with work_db(query=False) as conn:
         run = get_run(conn, run_id)
+        trick.caller.require(conn, run["table_id"], write=True)
+        trick.caller.require_links(conn, run["table_id"], run["kind"])
         if run["state"] == "finished":
             raise Fail(FINISHED)
         if run["state"] == "running" and not stalled(conn, run):
@@ -2610,7 +2831,17 @@ def resume(run_id: int, review: Record | None = None) -> int:
             run = recount(conn, run_id)
             if run["state"] == "finished":
                 return 0
-        conn.execute("UPDATE runs SET state='running',paused_reason=NULL WHERE id=?", (run_id,))
+        if run["worker"] != trick.caller.principal:
+            # Do not let a new worker cash in the prior worker's unexpired claim.
+            conn.execute(
+                """UPDATE work SET state='pending',claimed_at=NULL
+                WHERE run_id=? AND state IN ('pending','claimed')""",
+                (run_id,),
+            )
+        conn.execute(
+            "UPDATE runs SET state='running',paused_reason=NULL,worker=? WHERE id=?",
+            (trick.caller.principal, run_id),
+        )
         conn.execute("UPDATE work SET attempts=0 WHERE run_id=? AND step<>'pana'", (run_id,))
         activity(conn, run_id)
     dispatch(run_id)
@@ -2656,6 +2887,8 @@ def price_run(conn: DB, plan: RunPlan, *, paid: bool, email: bool) -> None:
 def run_selection(col: sqlite3.Row, scope: str, row_ids: str) -> set[int] | None:
     if scope not in {"test", "selected", "all"}:
         raise Fail("Choose test, selected or all.")
+    if col["type"] == "formula":
+        raise Fail("Formula columns update by themselves.")
     if col["type"] not in RESEARCH_TYPES:
         raise Fail("Data columns have nothing to run.")
     if col["draft"] and scope != "test":
@@ -2670,16 +2903,53 @@ def run_selection(col: sqlite3.Row, scope: str, row_ids: str) -> set[int] | None
     return selected
 
 
-def plan_run(conn: DB, col_id: int, scope: str, row_ids: str, redo: bool) -> RunPlan:
+def passes_condition(row: sqlite3.Row, rule: Record, numeric: bool) -> bool:
+    if rule["op"] == "approval_is":
+        return bool(row["approval"] == rule["value"])
+    return row["input_state"] != "failed" and matches(
+        row["value"], rule["op"], rule["value"], numeric
+    )
+
+
+def skip_reason(conn: DB, row: sqlite3.Row, *, kind: str, blocked: set[int], company: bool) -> str:
+    if row["id"] in blocked:
+        return "Do not contact"
+    if kind == "message_draft" and row["approval"] == "rejected":
+        return "Rejected"
+    if row["by_hand"]:
+        return "Changed by hand"
+    if kind == "work_email" and (not company or not row["company_row_id"]):
+        return "No company linked"
+    if kind == "message_draft" and not messages.facts(conn, row["id"], company=company):
+        return "No sourced facts"
+    return ""
+
+
+def plan_run(
+    conn: DB,
+    col_id: int,
+    scope: str,
+    row_ids: str,
+    redo: bool,
+    *,
+    pending: set[int] | None = None,
+    condition: str | None = None,
+) -> RunPlan:
     col = column(conn, col_id)
-    selected = run_selection(col, scope, row_ids)
-    rule = json.loads(col["only_run_if"] or "{}")
-    numeric = bool(rule) and numeric_column(column(conn, rule["column_id"], col["table_id"]))
+    selected = pending if pending is not None else run_selection(col, scope, row_ids)
+    rule = json.loads((col["only_run_if"] if condition is None else condition) or "{}")
+    input_col = column(conn, rule["column_id"], col["table_id"]) if "column_id" in rule else None
+    numeric = input_col is not None and numeric_column(input_col)
+    formulas.prepare_values(
+        conn, columns(conn, col["table_id"]) if input_col and input_col["type"] == "formula" else []
+    )
     plan = RunPlan(col, [], Counter())
     paid = connected(conn)
     email = col["type"] == "work_email"
     blocked = set[int]()
-    if email or col["type"] == "find_people":
+    drafting = col["type"] == "message_draft"
+    company = (email or drafting) and trick.caller.can_read_company(conn, col["table_id"])
+    if email or drafting or col["type"] == "find_people":
         contacts = ContactList(conn, trick.data_dir)
         blocked = contacts.blocked_rows(
             conn,
@@ -2691,9 +2961,10 @@ def plan_run(conn: DB, col_id: int, scope: str, row_ids: str, redo: bool) -> Run
             ),
         )
     rows = conn.execute(
-        """SELECT r.id,r.company_row_id,c.by_hand,c.state,c.candidates,c.email_status,input.value
+        """SELECT r.id,r.company_row_id,r.approval,c.by_hand,c.state,c.candidates,c.email_status,
+            input.value,input.state AS input_state
         FROM lead_rows r LEFT JOIN cells c ON c.row_id=r.id AND c.column_id=?
-        LEFT JOIN cells input ON input.row_id=r.id AND input.column_id=?
+        LEFT JOIN current_values input ON input.row_id=r.id AND input.column_id=?
         WHERE r.table_id=? ORDER BY r.id""",
         (col_id, rule.get("column_id"), col["table_id"]),
     )
@@ -2701,13 +2972,10 @@ def plan_run(conn: DB, col_id: int, scope: str, row_ids: str, redo: bool) -> Run
         if selected is not None and row["id"] not in selected:
             continue
         stored = paid and email and row["email_status"] == "probable" and row["candidates"] != "[]"
-        if row["id"] in blocked:
-            plan.skipped["Do not contact"] += 1
-        elif row["by_hand"]:
-            plan.skipped["Changed by hand"] += 1
-        elif col["type"] == "work_email" and not row["company_row_id"]:
-            plan.skipped["No company linked"] += 1
-        elif rule and not matches(row["value"], rule["op"], rule["value"], numeric):
+        reason = skip_reason(conn, row, kind=col["type"], blocked=blocked, company=company)
+        if reason:
+            plan.skipped[reason] += 1
+        elif rule and not passes_condition(row, rule, numeric):
             plan.skipped["Only run if not met"] += 1
         elif row["state"] in {"done", "not_found"} and not redo and not stored:
             plan.skipped["Already answered"] += 1
@@ -2730,7 +2998,12 @@ def reviewed_plan(
     # qualify. Every screened run must echo the revision returned by its preview.
     if not row_ids.lstrip().startswith("{"):
         plan = plan_run(conn, col_id, scope, row_ids, redo)
-        if plan.column["type"] not in {"find_people", "work_email"}:
+        condition = json.loads(plan.column["only_run_if"] or "{}")
+        if (
+            trick.caller.admin
+            and plan.column["type"] not in {"find_people", "work_email", "message_draft"}
+            and not (condition and column(conn, condition["column_id"])["type"] == "formula")
+        ):
             return plan
         review = {"ids": decode(row_ids, ROWS_CHANGED) if scope == "selected" else []}
     else:
@@ -2748,9 +3021,20 @@ def reviewed_plan(
         plan.skipped,
         plan.price,
     ]
+    if col["type"] == "message_draft":
+        company = trick.caller.can_read_company(conn, col["table_id"])
+        request.append(
+            [[f["id"] for f in messages.facts(conn, row, company=company)] for row in plan.rows]
+        )
     if starting:
         spending.confirm_cost(trick.payload("expected_cost", float), plan.price["maximum"])
-    revision = review_revision(conn, plan.rows, request)
+    revision = review_revision(
+        conn,
+        col["table_id"],
+        plan.rows,
+        request,
+        company=trick.caller.can_read_company(conn, col["table_id"]),
+    )
     if starting and review.get("revision") != revision:
         raise Fail(ROWS_CHANGED)
     plan.revision = revision
@@ -2772,6 +3056,8 @@ def run_preview() -> Result:
             starting=False,
         )
         _, _, left = spending.amounts(conn, now()[:7])
+        if trick.caller.role(conn, plan.column["table_id"]) == "viewer":
+            left = None
         return {
             "rows": len(plan.rows),
             "skipped": counts(plan.skipped),
@@ -2803,7 +3089,7 @@ def run_started() -> Result:
         if isinstance(review, dict) and "resume" in review:
             run_id = review["resume"]
             if type(run_id) is not int or not 1 <= run_id <= MAX_ROW_ID:
-                raise Fail(MISSING_RUN)
+                raise Fail(MISSING_RUN if trick.caller.admin else access.PRIVATE)
             return {"run_id": run_id, "rows": resume(run_id, review)}
     if trick.payload("expected_cost", float) > 0:
         refresh_balance()
@@ -2829,6 +3115,7 @@ def run_started() -> Result:
             request={
                 "column": plan.instructions(),
                 "start_revision": plan.revision,
+                "condition": plan.column["only_run_if"],
                 "price": plan.price,
             },
             total=total,
@@ -2931,7 +3218,7 @@ def save_people(
     matched: set[int] = set()
     if people:
         # A draft test can be the first time someone wants to review the people found.
-        target = people_table(conn, run["table_id"])
+        target = people_table(conn, run["table_id"], worker=run["worker"])
         fields = {c["builtin"]: c["id"] for c in columns(conn, target)}
         company = conn.execute(
             """SELECT v.value FROM cells v JOIN columns c ON v.column_id=c.id
@@ -3062,7 +3349,7 @@ def store_email(
     ).fetchone()
     value = chosen["email"] if chosen else ""
     if (previous and tuple(previous) != (value, status)) or (not previous and chosen):
-        reset_email_decision(conn, item["row_id"])
+        reset_decision(conn, item["row_id"])
     conn.execute(
         """INSERT OR REPLACE INTO cells(row_id,column_id,value,state,
                  source,email_status,candidates,date,provider,cost) VALUES(?,?,?,?,?,?,?,?,?,?)""",
@@ -3114,6 +3401,29 @@ class DeletedPersonError(Exception):
 MAX_REASON = 200
 
 
+def save_message(
+    conn: DB, run: sqlite3.Row, item: sqlite3.Row, answer: Record, max_words: int
+) -> None:
+    value, facts = messages.answer(
+        conn, item, answer, max_words, company=trick.caller.can_read_company(conn, run["table_id"])
+    )
+    if messages.changed(conn, item["row_id"], item["column_id"], value):
+        reset_decision(conn, item["row_id"], message=True)
+    conn.execute(
+        """INSERT OR REPLACE INTO cells(row_id,column_id,value,state,facts_used,date)
+                     VALUES(?,?,?,?,?,?)""",
+        (
+            item["row_id"],
+            item["column_id"],
+            value,
+            "not_found" if answer.get("not_found") is True else "done",
+            json.dumps(facts),
+            now(),
+        ),
+    )
+    conn.execute("UPDATE work SET state='done',claimed_at=NULL,data='{}' WHERE id=?", (item["id"],))
+
+
 def save_answer(
     conn: DB, run: sqlite3.Row, work_id: int, answer: Record, contacts: ContactList | None
 ) -> bool:
@@ -3124,6 +3434,9 @@ def save_answer(
     col = request["column"]
     paid = run["max_cost"] and not request.get("unpaid")
     missing = answer.get("not_found") is True
+    if run["kind"] == "message_draft":
+        save_message(conn, run, item, answer, col["max_words"])
+        return True
     if run["kind"] == "work_email":
         candidates = [] if missing else validated_candidates(answer.get("candidates"))
         if candidates and contacts:
@@ -3201,6 +3514,16 @@ def save_answer(
     return True
 
 
+def screen_answers(conn: DB, run: sqlite3.Row) -> ContactList | None:
+    if run["kind"] in {"find_people", "work_email"}:
+        contacts = ContactList(conn, trick.data_dir)
+        skip_blocked(conn, contacts, run["id"])
+        return contacts
+    if run["kind"] == "message_draft":
+        screen_messages(conn, run)
+    return None
+
+
 @trick.handler("answers_saved")
 def answers_saved() -> Result:
     run_id = trick.payload("run_id", int)
@@ -3214,10 +3537,8 @@ def answers_saved() -> Result:
         # Pana can claim every row at once. Saving those answers would finish a stopped run.
         if run["state"] in {"paused", "stopped"}:
             raise Fail(f"That run is {run['state']}.")
-        contacts = None
-        if run["kind"] in {"find_people", "work_email"}:
-            contacts = ContactList(conn, trick.data_dir)
-            skip_blocked(conn, contacts, run_id)
+        was_running = run["state"] == "running"
+        contacts = screen_answers(conn, run)
         for raw in answers:
             answer = raw if isinstance(raw, dict) else {}
             key = answer.get("work_id")
@@ -3250,8 +3571,21 @@ def answers_saved() -> Result:
             "left": remaining(run),
             "finished": run["state"] == "finished",
         }
+        # When Pana completes a paid run itself it already has the result.
+        # After handoff the initiating Pana still needs that one report.
+        handoff = (
+            was_running
+            and reply["finished"]
+            and run["started_by"] != run["worker"]
+            and (run["checks"] or run["lookups"])
+        )
+        message = (
+            reports.column_summary(conn, run) if handoff and run["started_by"] == "owner" else ""
+        )
     if waiting:
         dispatch(run_id, notify=False)
+    elif handoff:
+        report_finished(run_id, run["started_by"], message)
     return reply
 
 
@@ -3275,7 +3609,8 @@ def copy_columns(conn: DB, source: int, target: int) -> None:
     for col in cols:
         if col["only_run_if"]:
             rule = json.loads(col["only_run_if"])
-            rule["column_id"] = ids[rule["column_id"]]
+            if "column_id" in rule:
+                rule["column_id"] = ids[rule["column_id"]]
             conn.execute(
                 "UPDATE columns SET only_run_if=? WHERE id=?", (json.dumps(rule), ids[col["id"]])
             )
@@ -3310,14 +3645,19 @@ def copy_rows(conn: DB, source: int, target: int) -> None:
     )
     conn.execute(
         """INSERT INTO cells(row_id,column_id,value,state,source,note,by_hand,date,
-                    email_status,candidates,provider,cost)
+                    email_status,candidates,provider,cost,facts_used)
         SELECT r.copy, n.id, v.value, v.state, v.source, v.note, v.by_hand, v.date,
-               v.email_status,v.candidates,v.provider,v.cost
+               v.email_status,v.candidates,v.provider,v.cost,
+               CASE WHEN v.facts_used='[]' OR ? THEN v.facts_used ELSE
+                   (SELECT json_group_array(json(f.value)) FROM json_each(v.facts_used) f
+                    WHERE json_extract(f.value,'$.company_table') IS NULL OR
+                          json_extract(f.value,'$.company_table') IN
+                            (SELECT table_id FROM access WHERE email=?)) END
         FROM copies r JOIN cells v ON v.row_id=r.original
         JOIN columns c ON c.id=v.column_id JOIN columns n ON n.table_id=? AND n.name=c.name
         WHERE c.type<>'find_people' AND NOT EXISTS (SELECT 1 FROM cell_progress w
                      WHERE w.row_id=v.row_id AND w.column_id=v.column_id)""",
-        (target,),
+        (trick.caller.full, actor(), target),
     )
 
 
@@ -3327,9 +3667,7 @@ def table_duplicated() -> Result:
     name = checked_name(trick.payload("name"), "table")
     with work_db(query=False) as conn:
         kind = table(conn, source)["kind"]
-        target = new_id(
-            conn.execute("INSERT INTO lead_tables(name,kind) VALUES(?,?)", (name, kind))
-        )
+        target = new_table(conn, name, kind, None, trick.caller.principal)
         copy_columns(conn, source, target)
         copy_rows(conn, source, target)
         return {"id": target}
@@ -3376,6 +3714,23 @@ def refresh_balance() -> None:
 
 def connected(conn: DB) -> bool:
     return bool(spending.settings(conn)["connected_at"]) and treg.secret(trick).is_file()
+
+
+def editor_pricing(conn: DB) -> Record:
+    # Company search is priced before a new table or column exists. Do not
+    # expose credentials, the balance, monthly settings or other runs.
+    config = spending.settings(conn)
+    _, _, left = spending.amounts(conn, now()[:7])
+    return {
+        "pricing": {
+            "connected": connected(conn) and config["problem"] != "token",
+            "mock": treg.mocked(trick.env),
+            "limits": {"max_per_lookup": spending.dollars(config["max_per_lookup"])}
+            if left is not None
+            else None,
+            "left": spending.dollars(max(0, left)) if left is not None else None,
+        }
+    }
 
 
 @trick.handler("treg_status")
@@ -3456,9 +3811,7 @@ def treg_disconnected() -> Result:
 
 
 def actor() -> str:
-    if trick.env.get("TRICK_CALLER_ROLE") == "guest":
-        return trick.env["TRICK_CALLER_EMAIL"].strip().lower()
-    return "owner"
+    return trick.caller.actor
 
 
 def reviewed_person(
@@ -3479,13 +3832,15 @@ def reviewed_person(
         person = people_status(conn, [row_id])[row_id]
         revision = row_revision(parent, row_id, cells, person)
         if deletion:
-            revision = deletion.revision(revision)
+            revision = deletion_review(conn, deletion, revision)["revision"]
         if trick.payload("revision") != revision:
             raise Fail("This person changed. Review the row and try again.")
     return row
 
 
-def decide(conn: DB, row_id: int, action: str, stamp: str | None = None) -> None:
+def decide(
+    conn: DB, row_id: int, action: str, stamp: str | None = None, *, changed: str | None = None
+) -> None:
     direct = action in ("approved", "rejected")
     by, stamp = actor(), stamp or now()
     conn.execute(
@@ -3498,8 +3853,8 @@ def decide(conn: DB, row_id: int, action: str, stamp: str | None = None) -> None
         ),
     )
     conn.execute(
-        "INSERT INTO decisions(row_id,action,actor,at) VALUES(?,?,?,?)",
-        (row_id, action, by, stamp),
+        "INSERT INTO decisions(row_id,action,actor,at,changed) VALUES(?,?,?,?,?)",
+        (row_id, action, by, stamp, changed),
     )
 
 
@@ -3616,7 +3971,8 @@ def skip_blocked(conn: DB, contacts: ContactList, run_id: int | None = None) -> 
     pending = conn.execute(
         """SELECT w.id,w.row_id,coalesce(json_extract(w.data,'$.lookup.domain'),'')
            FROM work w JOIN runs r ON r.id=w.run_id
-           WHERE r.kind IN ('work_email','find_people') AND w.state IN ('pending','claimed')
+           WHERE r.kind IN ('work_email','find_people','message_draft')
+           AND w.state IN ('pending','claimed')
            AND w.row_id IS NOT NULL AND (? IS NULL OR r.id=?)""",
         (run_id, run_id),
     ).fetchall()
@@ -3647,7 +4003,7 @@ def reset_blocked(conn: DB, contacts: ContactList) -> int:
     blocked = contacts.blocked_rows(conn, ids)
     for row_id in blocked:
         decide(conn, row_id, "reset_by_do_not_contact")
-    return len(blocked)
+    return len(trick.caller.visible_rows(conn, blocked))
 
 
 MAX_ENTRIES = 1000
@@ -3735,7 +4091,8 @@ def person_deleted() -> Result:
             "Only people can be deleted this way. Remove a company with Remove rows.",
             deletion=scope,
         )
-        removed = forget_people(conn, scope.rows, scope.work)
+        removed = len(trick.caller.visible_rows(conn, set(scope.rows)))
+        forget_people(conn, scope.rows, scope.work)
         if scope.blocked:
             remember_deletion(conn, trick.data_dir, scope, actor(), now())
             reset_blocked(conn, ContactList(conn, trick.data_dir))
@@ -3756,6 +4113,17 @@ def approval_email(conn: DB, table_id: int) -> str:
     return next((str(c["id"]) for c in columns(conn, table_id) if c["type"] == "work_email"), "")
 
 
+def drafting(conn: DB, ids: list[int]) -> set[int]:
+    return {
+        row[0]
+        for row in conn.execute(
+            """SELECT f.row_id FROM in_flight f JOIN columns c ON c.id=f.column_id
+        WHERE c.type='message_draft' AND f.row_id IN (SELECT value FROM json_each(?))""",
+            (json.dumps(ids),),
+        )
+    }
+
+
 @trick.handler("person_approved")
 def person_approved() -> Result:
     row_id = trick.payload("row_id", int)
@@ -3766,6 +4134,8 @@ def person_approved() -> Result:
             return None
         if ContactList(conn, trick.data_dir).blocked_rows(conn, [row_id]):
             raise Fail("This person is on Do not contact.")
+        if drafting(conn, [row_id]):
+            raise Fail("Wait for the message to finish before approving.")
         col = approval_email(conn, person["table_id"])
         email = page_cells(conn, [row_id])[row_id].get(col, EMPTY_CELL)
         status = email["email_status"]
@@ -3795,6 +4165,12 @@ def people_approved() -> Result:
                 (table_id, json.dumps(ids)),
             )
         ]
+        # Preserve the original owner's id-only shortcut only for pre-message workflows.
+        if not reviewed and (
+            actor() != "owner" or any(c["type"] == "message_draft" for c in columns(conn, table_id))
+        ):
+            raise Fail("The selection changed. Review the rows and try again.")
+        writing = drafting(conn, present)
         people = people_status(conn, present)
         cells = page_cells(conn, present)
         col = approval_email(conn, table_id)
@@ -3815,6 +4191,8 @@ def people_approved() -> Result:
                 left_out["Do not contact"] += 1
             elif person["approval"] == "approved":
                 left_out["Already approved"] += 1
+            elif i in writing:
+                left_out["Message in progress"] += 1
             elif (
                 cells[i].get(col, EMPTY_CELL)["email_status"] != "verified"
                 or not cells[i][col]["value"]
@@ -3838,6 +4216,73 @@ def export_table() -> Result:
             scope=trick.param("scope"),
             start=trick.param("offset", default="0"),
         )
+
+
+@trick.handler("formula_preview")
+def formula_preview() -> Result:
+    table_id = trick.param("table_id", int)
+    with trick.db() as conn:
+        table(conn, table_id)
+        return {
+            "items": formulas.preview(
+                conn, table_id, columns(conn, table_id), trick.param("formula")
+            )
+        }
+
+
+@trick.handler("list_access")
+def list_access() -> Result:
+    with trick.db() as conn:
+        return access.inventory(conn)
+
+
+@trick.handler("access_granted")
+def access_granted() -> Result:
+    table_id = trick.payload("table_id", int)
+    email = trick.payload("email").strip().casefold()
+    role = trick.payload("role")
+    with trick.db() as conn:
+        table(conn, table_id)
+        access.grant(conn, table_id, email, role, by=actor(), stamp=now())
+        if role == "viewer":
+            access.stop_work(conn, table_id, email, now())
+        seen = conn.execute("SELECT 1 FROM teammates WHERE email=?", (email,)).fetchone()
+        return {"seen": bool(seen)}
+
+
+@trick.handler("access_removed")
+def access_removed() -> Result:
+    table_id = trick.payload("table_id", int)
+    email = trick.payload("email").strip().casefold()
+    with trick.db() as conn:
+        table(conn, table_id)
+        if not conn.execute(
+            "DELETE FROM access WHERE table_id=? AND email=?", (table_id, email)
+        ).rowcount:
+            raise Fail("That person has no access to this table.")
+        return {"stopped": access.stop_work(conn, table_id, email, now())}
+
+
+@trick.handler("run_reported")
+def run_reported() -> Result:
+    run_id = trick.payload("run_id", int)
+    with trick.db() as conn:
+        run = get_run(conn, run_id)
+        if run["state"] != "finished":
+            raise Fail("That run has not finished.")
+        if run["reported"]:
+            raise Fail("That run was already reported.")
+        conn.execute("UPDATE runs SET reported=1 WHERE id=?", (run_id,))
+        starter = run["started_by"]
+        # A removed teammate must receive neither the notice nor table details.
+        if (
+            starter == "owner"
+            or not conn.execute(
+                "SELECT 1 FROM access WHERE table_id=? AND email=?", (run["table_id"], starter)
+            ).fetchone()
+        ):
+            return None
+        return {"notify_targets": [starter]}
 
 
 # pana:handlers (npm run trick:add inserts new handlers above this line)

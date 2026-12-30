@@ -92,98 +92,110 @@
   <AddContacts {store} bind:feedback />
 {/if}
 {#if feedback}<p role="status">{feedback}</p>{/if}
-<div class="stack">
-  <div class="search">
-    <Field
-      id="contact-search"
-      kind="search"
-      label="Search entries"
-      placeholder="Email, domain or reason"
-      value={view.search}
-      onchange={(text) => search(text, 180)}
-    />
-    {#if view.search}
-      <button class="pana-button pana-button--secondary" type="button" onclick={() => search('')}>
-        Clear search
-      </button>
-    {/if}
-  </div>
-  {#if problem}<p role="alert">{problem}</p>{/if}
-  <section class="stack" id="entries" aria-label="Entries" tabindex="-1" aria-busy={store.changing}>
-    {#if store.changing}
-      {#if !store.problem}<div
-          class="pana-skeleton"
-          aria-hidden="true"
-          style="--pana-skeleton-height: 48px"
-        ></div>{/if}
-    {:else if page.items.length}
-      <ul
-        class="pana-list pana-list--divided pana-list--wrap"
-        role="list"
-        aria-label="Do not contact entries"
-      >
-        {#each page.items as entry (entry.id)}
-          <li class="pana-list__item">
-            <div class="pana-list__content">
-              <span class="pana-list__title">{label(entry)}</span>
-              {#if entry.reason}<span class="pana-list__description">{entry.reason}</span>{/if}
-              <span class="pana-list__description">
-                {entry.added_by} · <time datetime={entry.added_at}>{when(entry.added_at)}</time>
+{#if store.owner}
+  <div class="stack">
+    <div class="search">
+      <Field
+        id="contact-search"
+        kind="search"
+        label="Search entries"
+        placeholder="Email, domain or reason"
+        value={view.search}
+        onchange={(text) => search(text, 180)}
+      />
+      {#if view.search}
+        <button class="pana-button pana-button--secondary" type="button" onclick={() => search('')}>
+          Clear search
+        </button>
+      {/if}
+    </div>
+    {#if problem}<p role="alert">{problem}</p>{/if}
+    <section
+      class="stack"
+      id="entries"
+      aria-label="Entries"
+      tabindex="-1"
+      aria-busy={store.changing}
+    >
+      {#if store.changing}
+        {#if !store.problem}<div
+            class="pana-skeleton"
+            aria-hidden="true"
+            style="--pana-skeleton-height: 48px"
+          ></div>{/if}
+      {:else if page.items.length}
+        <ul
+          class="pana-list pana-list--divided pana-list--wrap"
+          role="list"
+          aria-label="Do not contact entries"
+        >
+          {#each page.items as entry (entry.id)}
+            <li class="pana-list__item">
+              <div class="pana-list__content">
+                <span class="pana-list__title">{label(entry)}</span>
+                {#if entry.reason}<span class="pana-list__description">{entry.reason}</span>{/if}
+                <span class="pana-list__description">
+                  {entry.added_by} · <time datetime={entry.added_at}>{when(entry.added_at)}</time>
+                </span>
+              </div>
+              <span class="pana-list__end">
+                <button
+                  type="button"
+                  class="pana-button pana-button--secondary pana-button--sm"
+                  id="remove-{entry.id}"
+                  aria-label="Remove {label(entry)}"
+                  disabled={!!store.busy}
+                  aria-busy={store.busy === 'remove-' + entry.id}
+                  onclick={() => remove(entry)}
+                >
+                  {store.busy === 'remove-' + entry.id ? 'Removing…' : 'Remove'}
+                </button>
               </span>
-            </div>
-            <span class="pana-list__end">
-              <button
-                type="button"
-                class="pana-button pana-button--secondary pana-button--sm"
-                id="remove-{entry.id}"
-                aria-label="Remove {label(entry)}"
-                disabled={!!store.busy}
-                aria-busy={store.busy === 'remove-' + entry.id}
-                onclick={() => remove(entry)}
-              >
-                {store.busy === 'remove-' + entry.id ? 'Removing…' : 'Remove'}
-              </button>
-            </span>
-          </li>
-        {/each}
-      </ul>
-    {:else}
-      <div class="pana-empty-state" role="status">
-        <div class="pana-empty-state__text">
-          <h2 class="pana-empty-state__title">
-            {view.search ? 'No matching entries' : 'No entries yet'}
-          </h2>
-          <p class="pana-empty-state__description">
-            {view.search
-              ? 'Try another search or clear your search.'
-              : 'Ask Pana: ana@acme.example asked us to stop'}
-          </p>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <div class="pana-empty-state" role="status">
+          <div class="pana-empty-state__text">
+            <h2 class="pana-empty-state__title">
+              {view.search ? 'No matching entries' : 'No entries yet'}
+            </h2>
+            <p class="pana-empty-state__description">
+              {view.search
+                ? 'Try another search or clear your search.'
+                : 'Ask Pana: ana@acme.example asked us to stop'}
+            </p>
+          </div>
         </div>
-      </div>
-    {/if}
-    {#if !store.changing && (page.next || view.cursors.length)}
-      <nav class="heading" aria-label="Entry pages">
-        <button
-          class="pana-button pana-button--secondary"
-          type="button"
-          disabled={!view.cursors.length || !!store.busy}
-          onclick={() => pageTo(view.cursors.slice(0, -1))}
-        >
-          Previous
-        </button>
-        <span class="secondary">Page {view.cursors.length + 1}</span>
-        <button
-          class="pana-button pana-button--secondary"
-          type="button"
-          disabled={!page.next || !!store.busy}
-          onclick={() => pageTo([...view.cursors, page.next!])}
-        >
-          Next
-        </button>
-      </nav>
-    {/if}
-  </section>
-</div>
+      {/if}
+      {#if !store.changing && (page.next || view.cursors.length)}
+        <nav class="heading" aria-label="Entry pages">
+          <button
+            class="pana-button pana-button--secondary"
+            type="button"
+            disabled={!view.cursors.length || !!store.busy}
+            onclick={() => pageTo(view.cursors.slice(0, -1))}
+          >
+            Previous
+          </button>
+          <span class="secondary">Page {view.cursors.length + 1}</span>
+          <button
+            class="pana-button pana-button--secondary"
+            type="button"
+            disabled={!page.next || !!store.busy}
+            onclick={() => pageTo([...view.cursors, page.next!])}
+          >
+            Next
+          </button>
+        </nav>
+      {/if}
+    </section>
+  </div>
+{:else}
+  <p class="secondary">
+    You can add entries. Only the owner can view the full list or remove an entry.
+  </p>
+{/if}
 
 <style>
   time {

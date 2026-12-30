@@ -20,32 +20,41 @@
     const counts: Counts = [];
     let eligible = 0;
     let unsaved = false;
+    let unsavedMessage = false;
+    const draft = store.columns.find((c) => c.type === 'message_draft');
     for (const row of store.view.selected) {
       const cell = email && row.cells[email.id];
+      const text = draft && row.cells[draft.id];
       const reason = row.blocked
         ? 'Do not contact'
         : row.approval === 'approved'
           ? 'Already approved'
-          : !cell?.value || cell.email_status !== 'verified'
-            ? 'Email is not Verified'
-            : '';
+          : text && ['queued', 'working', 'paused'].includes(text.state)
+            ? 'Message in progress'
+            : !cell?.value || cell.email_status !== 'verified'
+              ? 'Email is not Verified'
+              : '';
       if (reason) {
         const group = counts.find((x) => x.reason === reason);
         if (group) group.count++;
         else counts.push({ reason, count: 1 });
       } else {
         eligible++;
+        if (draft && store.hasUnsavedEdit(row.id, draft.id, text?.value ?? ''))
+          unsavedMessage = true;
         if (email && cell && store.hasUnsavedEdit(row.id, email.id, cell.value)) unsaved = true;
       }
     }
-    return { eligible, counts, unsaved };
+    return { eligible, counts, unsaved, unsavedMessage };
   });
   const unavailable = $derived(
-    plan.unsaved
-      ? 'Save or cancel the email edits on selected rows before approving.'
-      : !plan.eligible
-        ? 'Nobody can be approved.' + reasons(plan.counts)
-        : '',
+    plan.unsavedMessage
+      ? 'Save or cancel the message edits on selected rows before approving.'
+      : plan.unsaved
+        ? 'Save or cancel the email edits on selected rows before approving.'
+        : !plan.eligible
+          ? 'Nobody can be approved.' + reasons(plan.counts)
+          : '',
   );
   async function approve() {
     if (store.busy || store.changing || unavailable || store.decision) return;

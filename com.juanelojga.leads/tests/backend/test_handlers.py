@@ -126,7 +126,10 @@ class Handlers(unittest.TestCase):
         )
 
     def test_tables_and_rows(self) -> None:
-        self.assertEqual(self.run_handler("QUERY", "list_tables"), {"ok": True, "items": []})
+        self.assertEqual(
+            self.run_handler("QUERY", "list_tables"),
+            {"ok": True, "items": [], "me": {"role": "owner", "email": ""}, "can_create": True},
+        )
         self.create_table()
         ok = {"ok": True}
         self.assertEqual(self.run_handler("EVENT", "table_renamed", id=1, name="Texas"), ok)
@@ -224,37 +227,38 @@ class Handlers(unittest.TestCase):
         del self.env["TRICK_CALLER_ROLE"]
         self.assertEqual(
             self.run_handler("QUERY", "list_tables"),
-            {"ok": False, "error": "Only the owner can use Pana Leads for now."},
+            {"ok": False, "error": "You don't have access to that table."},
         )
 
-    def test_owner_only_except_overview(self) -> None:
+    def test_unidentified_guest_is_denied_every_handler(self) -> None:
         self.env["TRICK_CALLER_ROLE"] = "guest"
         for section in ["queries", "events"]:
             for handler in MANIFEST[section]:
-                if handler != "overview":
-                    with self.subTest(handler=handler):
-                        self.assertEqual(
-                            self.run_handler("QUERY" if section == "queries" else "EVENT", handler),
-                            {"ok": False, "error": "Only the owner can use Pana Leads for now."},
-                        )
-        self.assertEqual(
-            self.run_handler("QUERY", "overview"), {"ok": True, "count": 0, "tables": 0}
-        )
+                with self.subTest(handler=handler):
+                    self.assertEqual(
+                        self.run_handler("QUERY" if section == "queries" else "EVENT", handler),
+                        {"ok": False, "error": "You don't have access to that table."},
+                    )
 
     def test_full_access_reaches_every_handler(self) -> None:
         # The owner writes this file by hand, so capitals and spaces must not lock anyone out.
         (self.data / "full_access.json").write_text('[" Ana@Example.com "]')
         self.run_script(ROOT / "install.sh")  # an update keeps the list
-        refused = {"ok": False, "error": "Only the owner can use Pana Leads for now."}
+        refused = {"ok": False, "error": "You don't have access to that table."}
         for email in ["ana@example.com", "ANA@example.com"]:
-            self.env.update(TRICK_CALLER_ROLE="guest", TRICK_CALLER_EMAIL=email)
+            self.env.update(
+                TRICK_CALLER_ROLE="guest", TRICK_CALLER_PERMISSION="write", TRICK_CALLER_EMAIL=email
+            )
             for section, kind in [("queries", "QUERY"), ("events", "EVENT")]:
                 for handler in MANIFEST[section]:
                     with self.subTest(handler=handler, email=email):
                         self.assertNotEqual(self.run_handler(kind, handler), refused)
         self.env["TRICK_CALLER_EMAIL"] = "bob@example.com"
-        self.assertEqual(self.run_handler("QUERY", "list_tables"), refused)
-        self.assertEqual(self.run_handler("QUERY", "treg_status"), refused)
+        self.assertEqual(self.run_handler("QUERY", "list_tables")["items"], [])
+        self.assertEqual(
+            self.run_handler("QUERY", "treg_status"),
+            {"ok": False, "error": "Only the owner can do that."},
+        )
 
     def test_no_outreach_handler(self) -> None:
         for name in (*MANIFEST["events"], *MANIFEST["queries"]):
@@ -262,7 +266,13 @@ class Handlers(unittest.TestCase):
 
     def test_notify(self) -> None:
         for name, entry in MANIFEST["events"].items():
-            expected = "self" if name == "company_search_started" else "none"
+            expected = (
+                "self"
+                if name in {"company_search_started", "run_started", "run_resumed"}
+                else "none"
+            )
+            if name == "run_reported":
+                expected = "targets"
             self.assertEqual(entry["notify"], expected, name)
 
     def test_search_on_host(self) -> None:
@@ -648,7 +658,11 @@ class Handlers(unittest.TestCase):
     def test_person_rejected_replies(self) -> None:
         self.create_person()
         (self.data / "full_access.json").write_text('["editor@team.example"]')
-        self.env.update(TRICK_CALLER_ROLE="guest", TRICK_CALLER_EMAIL="Editor@team.example")
+        self.env.update(
+            TRICK_CALLER_ROLE="guest",
+            TRICK_CALLER_PERMISSION="write",
+            TRICK_CALLER_EMAIL="Editor@team.example",
+        )
         self.assertEqual(
             self.run_handler(
                 "EVENT",
@@ -679,7 +693,11 @@ class Handlers(unittest.TestCase):
             reply, {"ok": True, "added": 1000, "already_listed": 0, "invalid": [], "unapproved": 0}
         )
         (self.data / "full_access.json").write_text('["editor@team.example"]')
-        self.env.update(TRICK_CALLER_ROLE="guest", TRICK_CALLER_EMAIL="editor@team.example")
+        self.env.update(
+            TRICK_CALLER_ROLE="guest",
+            TRICK_CALLER_PERMISSION="write",
+            TRICK_CALLER_EMAIL="editor@team.example",
+        )
         page = self.run_handler("QUERY", "list_do_not_contact", search="unit-999.", before="")
         self.assertEqual(len(page["items"]), 1)
         self.assertEqual(page["items"][0]["id"], 1000)
@@ -784,6 +802,177 @@ class Handlers(unittest.TestCase):
         self.assertEqual(reply["rows"], expected)
         self.assertEqual((reply["exported"], reply["left_out"]), (500, 0))
         self.assertNotIn("next", reply)
+
+    def test_formula_preview_replies(self) -> None:
+        self.create_table()
+        self.run_handler(
+            "EVENT", "row_added", table_id=1, values='{"1":"Atlas","2":"atlas.example"}'
+        )
+        reply = self.run_handler(
+            "QUERY", "formula_preview", table_id="1", formula='JOIN({Name}, " · ", {Domain})'
+        )
+        self.assertEqual(
+            reply,
+            {
+                "ok": True,
+                "items": [
+                    {"row_id": 1, "name": "Atlas", "result": "Atlas · atlas.example", "error": ""}
+                ],
+            },
+        )
+
+    def share(self, email: str = "ed@team.example") -> dict[str, Any]:
+        return self.run_handler("EVENT", "access_granted", table_id=1, email=email, role="editor")
+
+    def guest(self, email: str = "ed@team.example", permission: str = "write") -> None:
+        self.env.update(
+            TRICK_CALLER_ROLE="guest", TRICK_CALLER_EMAIL=email, TRICK_CALLER_PERMISSION=permission
+        )
+
+    def test_list_access_replies(self) -> None:
+        self.create_table()
+        self.share()
+        self.guest(permission="read")
+        self.assertEqual(self.run_handler("QUERY", "get_table", id=1)["table"]["role"], "viewer")
+        self.env["TRICK_CALLER_ROLE"] = "owner"
+        reply = self.run_handler("QUERY", "list_access")
+        self.assertEqual(reply["teammates"][0]["permission"], "read")
+        self.assertTrue(reply["tables"][0]["people"][0]["seen"])
+
+    def test_access_granted_replies(self) -> None:
+        self.create_table()
+        self.assertEqual(self.share(" ED@Team.example "), {"ok": True, "seen": False})
+        self.guest()
+        self.assertEqual(self.run_handler("QUERY", "list_tables")["items"][0]["role"], "editor")
+        self.env["TRICK_CALLER_ROLE"] = "owner"
+        self.assertEqual(self.share(), {"ok": True, "seen": True})
+
+    def test_access_removed_replies(self) -> None:
+        self.create_table()
+        self.share()
+        result = self.run_handler("EVENT", "access_removed", table_id=1, email="ed@team.example")
+        self.assertEqual(result, {"ok": True, "stopped": 0})
+        self.guest()
+        self.assertEqual(
+            self.run_handler("QUERY", "get_table", id=1),
+            {"ok": False, "error": "You don't have access to that table."},
+        )
+
+    def test_simultaneous_guest_claims_are_disjoint(self) -> None:
+        self.create_table()
+        self.share()
+        self.guest()
+        for i in range(4):
+            self.run_handler(
+                "EVENT",
+                "row_added",
+                table_id=1,
+                values=json.dumps({"1": f"Company {i}", "2": f"clinic{i}.example"}),
+            )
+        col = self.run_handler(
+            "EVENT",
+            "column_added",
+            table_id=1,
+            name="Location",
+            type="ai",
+            settings='{"answer":"text","question":"Where?"}',
+            only_run_if="",
+        )["id"]
+        run = self.run_handler(
+            "EVENT",
+            "run_started",
+            column_id=col,
+            scope="test",
+            redo=False,
+            expected_cost=0,
+            expected_rows=4,
+            row_ids=self.review(col),
+        )["run_id"]
+        with ThreadPoolExecutor(3) as pool:
+            batches = list(
+                pool.map(
+                    lambda _: self.run_handler("EVENT", "work_claimed", run_id=run, limit=2)[
+                        "items"
+                    ],
+                    range(3),
+                )
+            )
+        self.assertCountEqual([len(batch) for batch in batches], [2, 2, 0])
+        self.assertEqual(len({item["work_id"] for batch in batches for item in batch}), 4)
+
+    def test_run_reported_replies(self) -> None:
+        # Model the host boundary with an isolated listener. No live Pana or real spend.
+        posts: Queue[tuple[str, dict[str, Any]]] = Queue()
+
+        class LocalHost(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                posts.put((self.path, body))
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, format: str, *args: object) -> None:
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), LocalHost)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        Thread(target=server.serve_forever, daemon=True).start()
+        self.env.update(
+            TRICK_ID=MANIFEST["id"], WEBHOOK_PORT=str(server.server_port), PANA_TRICK_PREVIEW="1"
+        )
+        self.create_table()
+        self.share()
+        self.share("peer@team.example")
+        self.run_handler("EVENT", "treg_connected", token=MOCK)
+        self.run_handler(
+            "EVENT",
+            "treg_limits_set",
+            monthly_budget=20,
+            max_per_run=1,
+            max_per_check=0.005,
+            max_per_lookup=0.03,
+        )
+        self.guest()
+        run = self.run_handler(
+            "EVENT",
+            "company_search_started",
+            table_id=1,
+            description="Clinics",
+            max_rows=1,
+            try_treg=True,
+            expected_cost=0.03,
+        )["run_id"]
+        self.env["TRICK_CALLER_ROLE"] = "owner"
+        self.assertEqual(
+            self.run_handler("EVENT", "run_reported", run_id=run),
+            {"ok": False, "error": "That run has not finished."},
+        )
+        self.guest("peer@team.example")
+        self.run_handler("EVENT", "run_stopped", id=run)
+        self.assertTrue(self.run_handler("EVENT", "run_resumed", id=run)["ok"])
+        self.run_handler("EVENT", "work_claimed", run_id=run, limit=1)
+        self.run_handler("EVENT", "companies_found", run_id=run, companies="[]", done=True)
+        path, payload = posts.get(timeout=10)
+        self.assertEqual(path, "/tricks/com.juanelojga.leads/_api/events/run_reported")
+        self.assertEqual(payload, {"run_id": run})
+        self.assertEqual(self.run_handler("QUERY", "pending_work")["finished"], [])
+        self.env["TRICK_CALLER_ROLE"] = "owner"
+        with ThreadPoolExecutor(2) as pool:
+            replies = list(
+                pool.map(lambda _: self.run_handler("EVENT", "run_reported", **payload), range(2))
+            )
+        self.assertCountEqual(
+            replies,
+            [
+                {"ok": True, "notify_targets": ["ed@team.example"]},
+                {"ok": False, "error": "That run was already reported."},
+            ],
+        )
+        self.guest()
+        completed = self.run_handler("QUERY", "pending_work")["finished"]
+        self.assertEqual((completed[0]["done"], completed[0]["real_cost"]), (1, 0.003))
+        self.assertTrue(posts.empty())
 
     # pana:tests (npm run trick:add inserts handler tests above this line)
 

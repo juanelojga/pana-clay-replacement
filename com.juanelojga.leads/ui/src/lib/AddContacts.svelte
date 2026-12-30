@@ -88,7 +88,7 @@
         result.invalid.length +
         ' invalid · ' +
         result.unapproved +
-        ' lost approval.';
+        (store.owner ? ' lost approval.' : ' lost approval in tables you can see.');
       // Keep only the lines that still need work, including across host Back.
       store.contactView.cursors = [];
       await close(result.invalid.join('\n'), result.invalid.length ? payload.reason : '');

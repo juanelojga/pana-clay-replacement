@@ -115,7 +115,7 @@
       "notify": "none"
     },
     "run_stopped": { "schema": { "id": "integer" }, "handler": "scripts/run.sh", "notify": "none" },
-    "run_resumed": { "schema": { "id": "integer" }, "handler": "scripts/run.sh", "notify": "none" },
+    "run_resumed": { "schema": { "id": "integer" }, "handler": "scripts/run.sh", "notify": "self" },
     "column_saved": {
       "schema": { "id": "integer" },
       "handler": "scripts/run.sh",
@@ -131,7 +131,7 @@
         "expected_cost": "number"
       },
       "handler": "scripts/run.sh",
-      "notify": "none"
+      "notify": "self"
     },
     "answers_saved": {
       "schema": { "run_id": "integer", "answers": "string" },
@@ -193,6 +193,21 @@
       "schema": { "row_id": "integer", "accept_risk": "boolean", "revision": "string" },
       "handler": "scripts/run.sh",
       "notify": "none"
+    },
+    "access_granted": {
+      "schema": { "table_id": "integer", "email": "string", "role": "string" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "access_removed": {
+      "schema": { "table_id": "integer", "email": "string" },
+      "handler": "scripts/run.sh",
+      "notify": "none"
+    },
+    "run_reported": {
+      "schema": { "run_id": "integer" },
+      "handler": "scripts/run.sh",
+      "notify": "targets"
     }
   },
   "queries": {
@@ -238,6 +253,12 @@
       "params": { "table_id": "string", "scope": "string", "offset": "string" },
       "handler": "scripts/run.sh",
       "returns": "object"
-    }
+    },
+    "formula_preview": {
+      "params": { "table_id": "string", "formula": "string" },
+      "handler": "scripts/run.sh",
+      "returns": "object"
+    },
+    "list_access": { "params": {}, "handler": "scripts/run.sh", "returns": "object" }
   }
 }

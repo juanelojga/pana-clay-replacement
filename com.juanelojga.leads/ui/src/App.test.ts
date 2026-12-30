@@ -63,13 +63,13 @@ it('opens one delete confirmation with safe focus, cancels and guards the submit
   await screen.findByText(/No tables yet/);
   expect(remove).toHaveBeenCalledTimes(1);
 });
-it('shows the owner restriction without exposing data', async () => {
+it('shows a refused caller without exposing data', async () => {
   const api = setup();
   vi.spyOn(api, 'listTables').mockRejectedValue(
-    new HandlerError('Only the owner can use Pana Leads for now.'),
+    new HandlerError("You don't have access to that table."),
   );
   render(App, { api });
-  await screen.findByText(/Only the owner/);
+  await screen.findByText(/have access to that table/);
   expect(screen.queryByText('New table')).toBeNull();
 });
 
@@ -1765,7 +1765,7 @@ it.each([
     await screen.findByText(/4 checks · 0 lookups · \$0.004/, {}, { timeout: 3500 });
     expect(screen.getAllByText('Verified')).toHaveLength(2);
     await fireEvent.click(screen.getByText('Run history'));
-    expect(screen.getAllByText(/Started by owner/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Started by the owner/).length).toBeGreaterThan(0);
     expect(await screen.findByText(/This table.*\$0.004.*this month/)).toBeTruthy();
     await click('Open Sam Sample');
     await screen.findByText(/Mock verifier · \$0.002/, {}, { timeout: 3500 });

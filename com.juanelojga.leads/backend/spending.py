@@ -116,7 +116,16 @@ def confirm_cost(expected: float, maximum: int) -> None:
         raise Fail(COST_CHANGED)
 
 
-def lower_limit(config: sqlite3.Row, price: dict[str, int], lookup: bool) -> str:
+def charge_warning(config: sqlite3.Row, *, admin: bool) -> str:
+    """The global pause may have been caused by a charge on a private table."""
+    if not config["cost_warning"]:
+        return ""
+    if admin:
+        return str(config["cost_warning"])
+    return "Paid runs are paused. Ask the owner to review treg before continuing."
+
+
+def lower_limit(config: sqlite3.Row, price: dict[str, int], lookup: bool, *, admin: bool) -> str:
     if price["maximum"] > config["monthly_budget"]:
         return ""  # The monthly refusal takes precedence.
     for label, limit, approved in (
@@ -125,6 +134,8 @@ def lower_limit(config: sqlite3.Row, price: dict[str, int], lookup: bool) -> str
         ("run", "max_per_run", price["maximum"]),
     ):
         if config[limit] < approved:
+            if not admin:
+                return "A spending limit changed. Ask the owner to review it before resuming."
             return (
                 f"The maximum per {label} is now {money(config[limit])}. "
                 f"Set it to at least {money(approved)} on the treg screen to resume, "
@@ -133,17 +144,21 @@ def lower_limit(config: sqlite3.Row, price: dict[str, int], lookup: bool) -> str
     return ""
 
 
-def approve(conn: DB, month: str, maximum: int, *, exclude: int = 0, spent: int = 0) -> None:
+def approve(
+    conn: DB, month: str, maximum: int, *, admin: bool, exclude: int = 0, spent: int = 0
+) -> None:
     """Called under the same IMMEDIATE transaction that creates or resumes the run."""
     if not maximum:
         return
     config = settings(conn)
-    if config["cost_warning"]:
-        raise Fail(config["cost_warning"])
+    if warning := charge_warning(config, admin=admin):
+        raise Fail(warning)
     _, _, left = amounts(conn, month, exclude)
     if left is None:
         raise Fail(LIMITS_REQUIRED)
     if maximum > config["max_per_run"]:
+        if not admin:
+            raise Fail("This exceeds the owner's limit per run. Choose fewer rows.")
         raise Fail(
             f"This run could cost up to {money(maximum)}. The maximum per run is "
             f"{money(config['max_per_run'])}. Choose fewer rows."
@@ -151,7 +166,8 @@ def approve(conn: DB, month: str, maximum: int, *, exclude: int = 0, spent: int 
     if maximum - spent > left:
         raise Fail(
             f"This run could cost up to {money(maximum - spent)} and {money(max(0, left))} "
-            "of this month's budget is left. Choose fewer rows or raise the budget."
+            "of this month's budget is left. Choose fewer rows or "
+            + ("raise the budget." if admin else "ask the owner to raise the budget.")
         )
     if config["balance"] == 0:
         raise Fail(EMPTY)

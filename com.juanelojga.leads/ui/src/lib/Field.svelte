@@ -44,7 +44,7 @@
         {#each options as option, i (i)}<option value={option.value}>{option.label}</option>{/each}
       </select>
     {:else if kind === 'textarea'}
-      <div class="pana-text-area">
+      <div class="pana-text-area" class:pana-text-area--error={!!error}>
         <textarea
           {...attrs}
           rows="4"

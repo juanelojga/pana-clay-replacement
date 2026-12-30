@@ -7,7 +7,10 @@ from typing import Any
 
 from pana_trick import Fail
 
-RESEARCH_TYPES = {"ai", "fit_score", "find_people", "work_email"}
+RESEARCH_TYPES = {"ai", "fit_score", "find_people", "work_email", "message_draft"}
+MAX_INSTRUCTIONS = 2000
+MIN_WORDS = 20
+MAX_WORDS = 300
 ANSWER_TYPES = {"text", "number", "yes_no", "choice"}
 FIT_OPTIONS = ("Fit", "Maybe", "No fit")
 MAX_QUESTION = 1000
@@ -93,6 +96,18 @@ def contact_settings(
 def research_settings(
     kind: str, settings: dict[str, Any], table_kind: str, *, connected: bool
 ) -> dict[str, Any]:
+    if kind == "message_draft":
+        if table_kind != "people":
+            raise Fail("Message draft works on people tables only.")
+        instructions = string_field(settings, "instructions")
+        if not instructions:
+            raise Fail("Say what the message should do.")
+        if len(instructions) > MAX_INSTRUCTIONS:
+            raise Fail("Use 2,000 characters or fewer for the instructions.")
+        limit = settings.get("max_words")
+        if type(limit) is not int or not MIN_WORDS <= limit <= MAX_WORDS:
+            raise Fail("Choose a length from 20 to 300 words.")
+        return {"instructions": instructions, "max_words": limit}
     if kind in {"find_people", "work_email"}:
         return contact_settings(kind, settings, table_kind, connected=connected)
     if kind == "fit_score":

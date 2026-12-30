@@ -11,8 +11,12 @@ it('keeps the last good data through a failed refresh and uses one request at a 
   const api = createApi(Trick({ id: 'test' }));
   const reply = {
     ok: true,
+    me: { role: 'owner' as const, email: '' },
+    can_create: true,
     items: [
       {
+        role: 'owner' as const,
+        created_by: 'owner',
         id: 3,
         name: 'Atlas',
         rows: 2,
@@ -53,7 +57,12 @@ it('keeps the last good data through a failed refresh and uses one request at a 
 });
 it('discards data from the old screen after navigation and handles gone table links', async () => {
   const api = createApi(Trick({ id: 'test' }));
-  vi.spyOn(api, 'listTables').mockResolvedValue({ ok: true, items: [] });
+  vi.spyOn(api, 'listTables').mockResolvedValue({
+    ok: true,
+    items: [],
+    me: { role: 'owner', email: '' },
+    can_create: true,
+  });
   const store = new Leads(api);
   vi.spyOn(api, 'getTable').mockResolvedValue({
     ok: true,
@@ -62,6 +71,7 @@ it('discards data from the old screen after navigation and handles gone table li
       name: 'Atlas',
       created_at: '',
       created_by: 'owner',
+      role: 'owner',
       kind: 'companies',
       rows: 0,
     },
@@ -93,6 +103,7 @@ it('polls the active page only while visible and stops after completion', async 
     left: 2,
     stalled: false,
     started_by: 'owner',
+    worker: 'owner',
     created_at: '',
     finished_at: null,
     real_cost: 0,
@@ -105,6 +116,7 @@ it('polls the active page only while visible and stops after completion', async 
       name: 'Market',
       created_at: '',
       created_by: 'owner',
+      role: 'owner',
       kind: 'companies',
       rows: 350,
     },
@@ -157,6 +169,7 @@ it('loads tests by row id outside the current search and page without disturbing
       rows: 5000,
       created_at: '',
       created_by: 'owner',
+      role: 'owner',
     },
     columns: [
       {
@@ -190,6 +203,7 @@ it('loads tests by row id outside the current search and page without disturbing
         description: '',
         row_ids: [101, 102, 103, 104, 5000],
         started_by: 'owner',
+        worker: 'owner',
         created_at: '',
         finished_at: '',
         max_cost: 0,

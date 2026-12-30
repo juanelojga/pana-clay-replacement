@@ -12,8 +12,10 @@
   <p>{run.unsaved_note} The lookup may still have cost money.</p>
 {/if}
 <p class="secondary">
-  Started by {run.started_by} · <time datetime={run.created_at}>{dateLabel(run.created_at)}</time>
+  Started by {run.started_by === 'owner' ? 'the owner' : run.started_by} ·
+  <time datetime={run.created_at}>{dateLabel(run.created_at)}</time>
 </p>
+<p class="secondary">Worker · {run.worker && run.worker !== 'owner' ? run.worker : 'The owner'}</p>
 <p class="secondary">
   {labelCount(run.checks ?? 0, 'check')} · {labelCount(run.lookups ?? 0, 'lookup')} · {money(
     run.real_cost,

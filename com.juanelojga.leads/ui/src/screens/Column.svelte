@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import Formula from '../lib/Formula.svelte';
   import TryTreg from '../lib/TryTreg.svelte';
   import NumberField from '../lib/NumberField.svelte';
   import Choices from '../lib/Choices.svelte';
@@ -40,8 +41,8 @@
   const people = $derived(store.table?.kind === 'people');
   const typesForTable = $derived(
     typeOptions.filter(({ value }) => {
-      if (value === 'work_email')
-        return people && !store.columns.some((c) => c.type === 'work_email');
+      if (value === 'work_email' || value === 'message_draft')
+        return people && !store.columns.some((c) => c.type === value);
       if (['fit_score', 'find_people'].includes(value)) return !people;
       return true;
     }),
@@ -79,6 +80,14 @@
     else void store.refresh();
   }
   function fieldFor(error: string) {
+    if (
+      draft.type === 'formula' &&
+      !error.includes('column name') &&
+      !error.includes('column with that name')
+    )
+      return 'formula';
+    if (error.includes('message should') || error.includes('instructions')) return 'instructions';
+    if (error.includes('words')) return 'max-words';
     if (error.includes('job title')) return 'titles';
     if (error.includes('people per company')) return 'max-people';
     if (error.includes('Connect treg')) return 'try-treg';
@@ -269,10 +278,45 @@
       options={typesForTable}
       disabled={locked}
       error={errorAt('type')}
-      onchange={() => (problem = '')}
+      onchange={() => {
+        problem = '';
+        if (draft.type !== 'message_draft' && draft.condition === 'approved') draft.condition = '';
+      }}
     />
   {/if}
-  {#if draft.type === 'ai'}
+  {#if draft.type === 'formula'}
+    <Formula
+      {store}
+      bind:value={draft.formula}
+      error={errorAt('formula')}
+      disabled={locked}
+      onchange={() => (problem = '')}
+    />
+  {:else if draft.type === 'message_draft'}
+    <Field
+      id="instructions"
+      label="Instructions"
+      kind="textarea"
+      bind:value={draft.instructions}
+      disabled={locked}
+      error={errorAt('instructions')}
+      hint="Include the language and purpose in up to 2,000 characters. Pana uses only sourced facts about each person and company."
+    />
+    <NumberField
+      id="max-words"
+      label="Maximum words"
+      min={20}
+      max={300}
+      value={draft.maxWords}
+      onchange={(v) => (draft.maxWords = v)}
+      disabled={locked}
+      error={errorAt('max-words')}
+    />
+    <p class="secondary">
+      Choose 20 to 300 words. Changing a message returns the person to Pending. Pana Leads cannot
+      send messages.
+    </p>
+  {:else if draft.type === 'ai'}
     <Field
       id="question"
       label="Question"
@@ -330,7 +374,7 @@
     </p>
   {:else if draft.type === 'work_email'}
     <p class="secondary">
-      {store.treg?.connected
+      {store.pricing?.connected
         ? 'treg checks up to three candidates per person. Checks can cost money.'
         : 'treg is not connected, so emails will stay Probable.'}
     </p>
@@ -347,7 +391,8 @@
   {/if}
   {#if draft.type === 'work_email' || draft.type === 'find_people'}
     <TryTreg
-      status={store.treg}
+      status={store.pricing}
+      owner={store.table?.role === 'owner'}
       bind:checked={draft.tryTreg}
       disabled={locked}
       error={errorAt('try-treg')}
@@ -361,6 +406,9 @@
       disabled={locked}
       options={[
         { label: 'No condition', value: '' },
+        ...(draft.type === 'message_draft'
+          ? [{ label: 'Approval is Approved', value: 'approved' }]
+          : []),
         ...sources.map((c) => ({ value: String(c.id), label: c.name })),
       ]}
       error={errorAt('only')}
@@ -369,7 +417,7 @@
         problem = '';
       }}
     />
-    {#if draft.condition}
+    {#if draft.condition && draft.condition !== 'approved'}
       <div class="fields">
         <Field
           id="condition"

@@ -47,18 +47,24 @@ export function focus(id = 'screen-heading') {
 }
 
 export function actionMenu(node: HTMLElement, select: (value: string) => void) {
+  const canDelete = node.dataset.canDelete === 'true';
   const menu = window.PanaMenu?.attach(
     node,
     [
       { label: 'Rename' },
       { label: 'Duplicate' },
       { type: 'divider' },
-      { label: 'Delete', destructive: true },
+      {
+        label: canDelete ? 'Delete' : 'Delete (creator or owner only)',
+        disabled: !canDelete,
+        destructive: true,
+      },
     ],
     select,
   );
   return {
     destroy() {
+      menu?.close();
       menu?.el.remove();
     },
   };
