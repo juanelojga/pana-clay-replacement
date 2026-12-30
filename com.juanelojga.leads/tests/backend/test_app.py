@@ -312,6 +312,23 @@ class Rows(CompanyTable):
         self.event("table_removed", id=1)
         self.assertEqual(self.query("overview")["count"], 1)
 
+    def test_company_domain_from_website_and_trailing_slash(self) -> None:
+        self.assertEqual(
+            self.add(" HTTPS://WWW.Atlas.Example.:8443/team?office=north#people "),
+            {"ok": True, "id": 1},
+        )
+        self.assertEqual(self.rows()["items"][0]["cells"]["2"]["value"], "atlas.example")
+        for duplicate in ("atlas.example/", "http://atlas.example", "https://www.atlas.example/"):
+            self.error(self.add(duplicate), "Domain: That domain is already in this table.")
+        self.assertTrue(self.add("pine.example/")["ok"])
+        self.error(
+            self.event("cell_edited", row_id=1, column_id=2, value="https://pine.example/a"),
+            "That domain is already in this table.",
+        )
+        edit = self.event("cell_edited", row_id=1, column_id=2, value="http://lab.atlas.example/a")
+        self.assertTrue(edit["ok"], edit)
+        self.assertEqual(self.rows()["items"][0]["cells"]["2"]["value"], "lab.atlas.example")
+
     def test_validation_on_add_and_edit(self) -> None:
         self.error(self.add(name=" "), "Name: Enter a name.")
         self.error(self.add(name="x" * 201), "Name: Use 200 characters or fewer for the name.")
@@ -320,7 +337,20 @@ class Rows(CompanyTable):
             "localhost",
             "a..com",
             "me@acme.com",
-            "https://acme.com/a",
+            "acme.com/a",
+            "acme.com//",
+            "https://acme.com@other.example/a",
+            "https://user:secret@acme.com/",
+            "https://acme.com:99999/a",
+            "https://acme.com:0/",
+            "https://acme.com:/",
+            "https://acme.com/bad path",
+            "https://acme.com/\\bad",
+            "https://acme.com/\tbad",
+            "ftp://acme.com/a",
+            "//acme.com/",
+            "https://1.2.3.4/",
+            "https://localhost/path",
             "-a.com",
             "a-.com",
             "1.2.3.4",
@@ -584,6 +614,36 @@ class Imports(CompanyTable):
         ]:
             upload = self.upload(text)
             self.error(self.query("import_preview", import_id=upload), message)
+
+    def test_import_uses_the_mapped_domain_for_names_and_duplicates(self) -> None:
+        self.add()
+        longest = ".".join(["a" * 63] * 3 + ["b" * 61])
+        upload = self.upload(
+            "Name,Website\nAtlas,https://www.atlas.example/about\n"
+            ",https://www.Pine.Example/team?lang=en#sales\nPine,pine.example/\n"
+            "Other,https://other.example@pine.example\nLab,lab.pine.example/\n"
+            f"Long,https://{longest}/about\nToo long,https://{longest}x/about"
+        )
+        result = self.finish(upload, [{"column_id": 1}, {"column_id": 2}], dedupe="Website")
+        self.assertEqual(result["imported"], 3)
+        self.assertEqual(
+            {item["reason"]: item["count"] for item in result["skipped"]},
+            {"Domain already in this table": 1, "Duplicate in the file": 1, "No valid domain": 2},
+        )
+        rows = [row["cells"] for row in self.rows()["items"]]
+        self.assertEqual(rows[1]["1"]["value"], "pine.example")
+        self.assertEqual(
+            [row["2"]["value"] for row in rows],
+            ["atlas.example", "pine.example", "lab.pine.example", longest],
+        )
+
+    def test_website_dedupe_compares_only_saved_hostnames(self) -> None:
+        upload = self.upload(
+            "Name,Domain\nA,https://www.www.atlas.example/team\nB,www.atlas.example"
+        )
+        self.assertEqual(self.finish(upload, dedupe="Domain")["imported"], 2)
+        domains = [row["cells"]["2"]["value"] for row in self.rows()["items"]]
+        self.assertEqual(domains, ["www.atlas.example", "atlas.example"])
 
     def test_import_and_skip_counts(self) -> None:
         self.add()

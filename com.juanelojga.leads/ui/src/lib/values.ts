@@ -91,7 +91,8 @@ export function hint(c: Column) {
     return 'A typed address is Probable. Runs skip it until you clear it.';
   if (isResearch(c.type))
     return 'Runs skip values changed by hand. Clear this value to include it again.';
-  if (c.builtin === 'domain') return 'Enter a domain like example.com.';
+  if (c.builtin === 'domain')
+    return 'Enter example.com or https://example.com/about. Only the domain is saved.';
   if (c.type === 'date') return 'Use YYYY-MM-DD.';
   if (c.type === 'link') return 'Use a domain or an HTTP or HTTPS link.';
   return '';

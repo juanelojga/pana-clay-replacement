@@ -185,6 +185,10 @@ export type ListRunsReply = Result & {
 
 export type RunScope = 'test' | 'selected' | 'all';
 export type RunInput = { column_id: number; scope: RunScope; row_ids: string; redo: boolean };
+type CompanySearchReply = Result & { run_id: number };
+type RunStart = RunInput & { expected_rows: number; expected_cost: number };
+type RunStartReply = Result & { run_id: number; rows: number };
+type ResumeReply = Result & { left: number };
 export type RunPreviewReply = Result & {
   reviewed_rows: string;
   rows: number;
@@ -317,6 +321,15 @@ export function createApi(trick: TrickSdk) {
     return { ok: true, items };
   }
 
+  // Use the table role even on a direct link where list_tables never ran.
+  // The role selects the notification route. The host supplies the caller.
+  function startColumn(input: Omit<RunStart, 'scope'> & { scope: string }, role: TableRole) {
+    return request(
+      role === 'editor'
+        ? trick.sendEvent<RunStartReply>('guest_run_started', input)
+        : trick.sendEvent<RunStartReply>('run_started', input),
+    );
+  }
   return {
     trickId: trick.id,
     watchAccess(listener: (why: string, shareGone?: boolean) => void) {
@@ -371,34 +384,47 @@ export function createApi(trick: TrickSdk) {
       request(trick.query<ImportPreviewReply>('import_preview', input)),
     importFinished: (input: { import_id: number; mapping: string; dedupe_by: string }) =>
       request(trick.sendEvent<ImportResult>('import_finished', input)),
-    companySearchStarted: (input: {
-      table_id: number;
-      description: string;
-      max_rows: number;
-      try_treg: boolean;
-      expected_cost: number;
-    }) => request(trick.sendEvent<Result & { run_id: number }>('company_search_started', input)),
+    companySearchStarted: (
+      input: {
+        table_id: number;
+        description: string;
+        max_rows: number;
+        try_treg: boolean;
+        expected_cost: number;
+      },
+      role: Identity['role'] = 'owner',
+    ) =>
+      request(
+        role === 'teammate'
+          ? trick.sendEvent<CompanySearchReply>('guest_company_search_started', input)
+          : trick.sendEvent<CompanySearchReply>('company_search_started', input),
+      ),
     listRuns: (input: { table_id: number }) =>
       request(trick.query<ListRunsReply>('list_runs', input)),
     runStopped: (input: { id: number }) =>
       request(trick.sendEvent<Result & { left: number }>('run_stopped', input)),
-    runResumed: async ({ id, review }: { id: number; review?: Run }) => {
+    runResumed: async ({ id, review }: { id: number; review?: Run }, role: TableRole = 'owner') => {
       // The shipped run_resumed event only takes a numeric id. For a column the
       // existing run_started fields also carry the approval back to the same queue.
       if (review?.column_id) {
-        const result = await request(
-          trick.sendEvent<Result & { run_id: number; rows: number }>('run_started', {
+        const result = await startColumn(
+          {
             column_id: review.column_id,
             scope: review.scope,
             row_ids: JSON.stringify({ resume: id, revision: review.resume_revision }),
             redo: false,
             expected_rows: review.left,
             expected_cost: review.resume_cost ?? 0,
-          }),
+          },
+          role,
         );
         return { ok: true, left: result.rows };
       }
-      return request(trick.sendEvent<Result & { left: number }>('run_resumed', { id }));
+      return request(
+        role === 'editor'
+          ? trick.sendEvent<ResumeReply>('guest_run_resumed', { id })
+          : trick.sendEvent<ResumeReply>('run_resumed', { id }),
+      );
     },
     columnSaved: (input: { id: number }) => request(trick.sendEvent<Result>('column_saved', input)),
     runPreview: (input: RunInput) =>
@@ -408,8 +434,7 @@ export function createApi(trick: TrickSdk) {
           row_ids: JSON.stringify({ ids: JSON.parse(input.row_ids) as number[] }),
         }),
       ),
-    runStarted: (input: RunInput & { expected_rows: number; expected_cost: number }) =>
-      request(trick.sendEvent<Result & { run_id: number; rows: number }>('run_started', input)),
+    runStarted: (input: RunStart, role: TableRole = 'owner') => startColumn(input, role),
     tableDuplicated: (input: { id: number; name: string }) =>
       request(trick.sendEvent<Result & { id: number }>('table_duplicated', input)),
     tregStatus: () => request(trick.query<TregStatusReply>('treg_status')),

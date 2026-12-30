@@ -145,7 +145,7 @@
           problem = 'The run changed. Check its progress before resuming.';
           return;
         }
-        await store.api.runResumed({ id, review: run });
+        await store.api.runResumed({ id, review: run }, store.table?.role);
       } else await store.api.runStopped({ id });
     } catch (error) {
       problem = message(error, "Couldn't update the run. Check its progress and try again.");

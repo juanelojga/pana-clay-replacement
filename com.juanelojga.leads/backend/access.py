@@ -30,6 +30,13 @@ WORKER = {"work_claimed", "answers_saved", "companies_found"}
 COLUMN = {"column_saved", "column_hidden", "column_changed", "column_moved", "column_removed"}
 ROW = {"cell_edited", "person_approved", "person_rejected", "decision_undone", "person_deleted"}
 UPLOAD = {"import_chunk_added", "import_preview", "import_finished"}
+# Only the guest variants ask the host to wake the caller. Map them to
+# the original operations for the same transaction and object checks.
+GUEST_EVENTS = {
+    "guest_company_search_started": "company_search_started",
+    "guest_run_started": "run_started",
+    "guest_run_resumed": "run_resumed",
+}
 WRITE = (
     COLUMN
     | ROW
@@ -147,11 +154,19 @@ class Caller:
         elif kind == "work_email" and not self.can_read_company(conn, table_id):
             raise Fail(PRIVATE)
 
-    def check_handler(self, name: str) -> None:
+    def check_handler(self, name: str) -> str:
+        # A stale role must not start work on a route that wakes the wrong Pana
+        # or leaves the worker asleep. Never take this decision from the payload.
+        if (self.admin and name in GUEST_EVENTS) or (
+            not self.admin and name in GUEST_EVENTS.values()
+        ):
+            raise Fail("Your access changed. Refresh and try again.")
+        name = GUEST_EVENTS.get(name, name)
         if not self.admin and name not in GENERAL | READ | WRITE | WORKER:
             raise Fail(OWNER_ONLY)
         if self.permission == "read" and name == "table_created":
             raise Fail(VIEW_ONLY)
+        return name
 
     def authorize(self, conn: DB, trick: Trick, name: str) -> None:
         if name in WORKER:

@@ -102,7 +102,7 @@
         "expected_cost": "number"
       },
       "handler": "scripts/run.sh",
-      "notify": "self"
+      "notify": "none"
     },
     "work_claimed": {
       "schema": { "run_id": "integer", "limit": "integer" },
@@ -115,7 +115,7 @@
       "notify": "none"
     },
     "run_stopped": { "schema": { "id": "integer" }, "handler": "scripts/run.sh", "notify": "none" },
-    "run_resumed": { "schema": { "id": "integer" }, "handler": "scripts/run.sh", "notify": "self" },
+    "run_resumed": { "schema": { "id": "integer" }, "handler": "scripts/run.sh", "notify": "none" },
     "column_saved": {
       "schema": { "id": "integer" },
       "handler": "scripts/run.sh",
@@ -131,7 +131,7 @@
         "expected_cost": "number"
       },
       "handler": "scripts/run.sh",
-      "notify": "self"
+      "notify": "none"
     },
     "answers_saved": {
       "schema": { "run_id": "integer", "answers": "string" },
@@ -208,6 +208,34 @@
       "schema": { "run_id": "integer" },
       "handler": "scripts/run.sh",
       "notify": "targets"
+    },
+    "guest_company_search_started": {
+      "schema": {
+        "table_id": "integer",
+        "description": "string",
+        "max_rows": "integer",
+        "try_treg": "boolean",
+        "expected_cost": "number"
+      },
+      "handler": "scripts/run.sh",
+      "notify": "self"
+    },
+    "guest_run_started": {
+      "schema": {
+        "column_id": "integer",
+        "scope": "string",
+        "row_ids": "string",
+        "redo": "boolean",
+        "expected_rows": "integer",
+        "expected_cost": "number"
+      },
+      "handler": "scripts/run.sh",
+      "notify": "self"
+    },
+    "guest_run_resumed": {
+      "schema": { "id": "integer" },
+      "handler": "scripts/run.sh",
+      "notify": "self"
     }
   },
   "queries": {

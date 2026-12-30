@@ -163,6 +163,29 @@ it('ignores a late CSV read after the file is removed and replaced', async () =>
   expect(screen.queryByText('Old.example')).toBeNull();
 }, 10000);
 
+it('explains URL handling on the source mapped to the company Domain', async () => {
+  await openTable();
+  await click('Import');
+  await fireEvent.click(await screen.findByLabelText('Paste rows'));
+  await input('Rows with headings', 'Domain,Website\npine.example,https://pine.example/team');
+  await click('Preview rows');
+  const domain = (await screen.findByLabelText(
+    'Map Domain',
+    {},
+    { timeout: 3000 },
+  )) as HTMLSelectElement;
+  const website = screen.getByLabelText('Map Website');
+  const domainId = domain.value;
+  const hint = screen.getByText(/hostname.*duplicate domains.*Link/i);
+  expect(domain.getAttribute('aria-describedby')).toBe(hint.id);
+  expect(website.hasAttribute('aria-describedby')).toBe(false);
+  await fireEvent.change(domain, { target: { value: 'skip' } });
+  expect(screen.queryByText(/hostname/i)).toBeNull();
+  await fireEvent.change(website, { target: { value: domainId } });
+  expect(website.getAttribute('aria-describedby')).toBe(screen.getByText(/hostname/i).id);
+  expect(domain.hasAttribute('aria-describedby')).toBe(false);
+});
+
 it('previews pasted rows, retains mapping after an error and imports once', async () => {
   const api = setup();
   render(App, { api });
@@ -271,13 +294,18 @@ it('keeps and corrects an invalid row through a failed save', async () => {
   const api = await openTable();
   await click('Add row');
   await input('Name', 'Pine');
-  await input('Domain', 'atlas.example');
+  const domain = screen.getByLabelText('Domain') as HTMLInputElement;
+  const hint = document.getElementById(domain.getAttribute('aria-describedby')!);
+  expect(hint?.textContent).toContain('https://example.com/about');
+  await input('Domain', 'https://www.atlas.example/team');
   await click('Save row');
   await screen.findByText('That domain is already in this table.');
+  expect(domain.value).toBe('https://www.atlas.example/team');
   expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Pine');
-  await input('Domain', 'pine.example');
+  await input('Domain', 'https://www.pine.example/about');
   await click('Save row');
   await screen.findByText('Pine', {}, { timeout: 3000 });
+  expect((await api.getRow({ id: 3 })).row.cells[1].value).toBe('pine.example');
   expect((await api.getTable({ id: 1 })).table.rows).toBe(3);
 });
 
@@ -921,14 +949,17 @@ it('previews selected and all rows with skip counts, cancels and starts just onc
   await Promise.all([fireEvent.click(yes), fireEvent.click(yes)]);
   await screen.findByText('Queued', {}, { timeout: 4000 });
   expect(start).toHaveBeenCalledTimes(1);
-  expect(start).toHaveBeenCalledWith({
-    column_id: 3,
-    scope: 'selected',
-    row_ids: expect.stringMatching(/^\{"ids":\[1,2\],"revision":"[0-9a-f]+"\}$/),
-    redo: true,
-    expected_rows: 1,
-    expected_cost: 0,
-  });
+  expect(start).toHaveBeenCalledWith(
+    {
+      column_id: 3,
+      scope: 'selected',
+      row_ids: expect.stringMatching(/^\{"ids":\[1,2\],"revision":"[0-9a-f]+"\}$/),
+      redo: true,
+      expected_rows: 1,
+      expected_cost: 0,
+    },
+    'owner',
+  );
   await host.invoke('work_claimed', { run_id: 1, limit: 1 });
   document.dispatchEvent(new Event('visibilitychange'));
   await screen.findByText('Working', {}, { timeout: 3000 });
