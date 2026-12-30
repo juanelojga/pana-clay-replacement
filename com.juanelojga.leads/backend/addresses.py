@@ -48,6 +48,17 @@ def is_url(text: str) -> bool:
         return False
 
 
+def company_domain(value: str) -> str:
+    """Accept pasted websites only for the company Domain field."""
+    if is_url(value) and "\x7f" not in value:
+        url = urlsplit(value)
+        # urlsplit accepts empty ports and bracketed IPvFuture literals.
+        if not url.netloc.endswith(":") and "[" not in url.netloc:
+            return normalize_domain(url.hostname or "")
+    bare = re.fullmatch(r"([^/\s]+)/", value)
+    return normalize_domain(bare[1] if bare else value)
+
+
 def validate_email(value: str) -> None:
     local, _, host = value.partition("@")
     if (

@@ -39,7 +39,7 @@ class Research(Shared):
         }
         plan = self.guest("run_preview", who=who, **args)
         return self.guest(
-            "run_started",
+            "guest_run_started",
             who=who,
             **{**args, "row_ids": plan["reviewed_rows"]},
             expected_rows=plan["rows"],
@@ -94,7 +94,7 @@ class Research(Shared):
         self.error(self.save_as(run, late), "That run is stopped.")
         self.grant("editor", VIEWER)
         with patch("app.notify_owner") as notify:
-            self.assertEqual(self.guest("run_resumed", id=run, who=VIEWER)["left"], 1)
+            self.assertEqual(self.guest("guest_run_resumed", id=run, who=VIEWER)["left"], 1)
             notify.assert_not_called()
         self.assertEqual(self.guest("pending_work")["items"], [])
         self.assertEqual(self.history(1)["worker"], VIEWER)
@@ -117,7 +117,7 @@ class Research(Shared):
 
     def test_guest_search_changes_hands_and_full_access_is_owner_work(self) -> None:
         with patch("app.notify_owner") as notify:
-            run = self.guest("company_search_started", **SEARCH)["run_id"]
+            run = self.guest("guest_company_search_started", **SEARCH)["run_id"]
             notify.assert_not_called()
             self.assertEqual(self.take(run)["wanted"], 2)
             self.assertEqual(self.take(run)["wanted"], 0)
@@ -142,10 +142,32 @@ class Research(Shared):
             self.assertEqual(self.history(1)["started_by"], "owner")
             self.assertEqual(self.history(1)["worker"], "owner")
 
+    def test_stale_owner_route_cannot_queue_silent_guest_work(self) -> None:
+        self.grant(who=ADMIN)
+        Path(self.data, "full_access.json").write_text("[]")
+        self.error(
+            self.guest("company_search_started", who=ADMIN, **SEARCH),
+            "Your access changed. Refresh and try again.",
+        )
+        self.assertEqual(self.guest("pending_work", who=ADMIN)["items"], [])
+        self.assertEqual(self.query("list_runs", table_id=1)["items"], [])
+
+    def test_guest_events_cannot_double_wake_owner_or_bypass_table_access(self) -> None:
+        for name in ("guest_company_search_started", "guest_run_started", "guest_run_resumed"):
+            with self.subTest(name=name):
+                for reply in (self.event(name), self.guest(name, who=ADMIN)):
+                    self.error(reply, "Your access changed. Refresh and try again.")
+        self.error(self.guest("guest_company_search_started", who=VIEWER, **SEARCH), READ_ONLY)
+        self.error(
+            self.guest("guest_company_search_started", permission="read", **SEARCH), READ_ONLY
+        )
+        self.error(self.guest("guest_company_search_started", who=UNKNOWN, **SEARCH), PRIVATE)
+        self.assertEqual(self.query("list_runs", table_id=1)["items"], [])
+
     def test_removal_stops_assigned_work_and_revokes_late_answers(self) -> None:
         run = self.column_run()
         self.guest("table_created", name="Other", kind="companies")
-        self.guest("company_search_started", **{**SEARCH, "table_id": 2})
+        self.guest("guest_company_search_started", **{**SEARCH, "table_id": 2})
         work = self.take(run)["items"][0]
         self.assertEqual(self.revoke()["stopped"], 1)
         self.error(self.take(run), PRIVATE)
@@ -154,7 +176,7 @@ class Research(Shared):
         self.assertEqual(self.history(2)["state"], "running")
         self.assertEqual([r["table_id"] for r in self.guest("pending_work")["items"]], [2])
         self.grant("editor", VIEWER)
-        self.guest("run_resumed", id=run, who=VIEWER)
+        self.guest("guest_run_resumed", id=run, who=VIEWER)
         self.assertEqual(self.history(1)["worker"], VIEWER)
         self.assertEqual(self.revoke(VIEWER)["stopped"], 1)
         self.assertEqual(self.history(1)["state"], "stopped")
@@ -200,7 +222,7 @@ class Research(Shared):
         run = self.begin_as(email)["run_id"]
         self.assertEqual(self.revoke()["stopped"], 1)
         self.assertEqual(self.history(2)["state"], "stopped")
-        self.error(self.guest("run_resumed", id=run), PRIVATE)
+        self.error(self.guest("guest_run_resumed", id=run), PRIVATE)
         self.grant()
         self.grant("viewer", table_id=2)
         col = self.add_column("More", "find_people", PEOPLE)["id"]
@@ -279,7 +301,7 @@ class Research(Shared):
             self.assertTrue(self.history(1)["stalled"])
             self.assertEqual(self.guest("pending_work")["items"][0]["run_id"], run)
             self.assertEqual(self.query("pending_work")["items"], [])
-            self.assertEqual(self.guest("run_resumed", id=run)["left"], 1)
+            self.assertEqual(self.guest("guest_run_resumed", id=run)["left"], 1)
             (review,) = self.take(run)["items"]
             self.assertTrue(review["review_people"])
             self.assertTrue(
@@ -304,7 +326,7 @@ class Research(Shared):
             self.save(run, {"work_id": job["work_id"], "not_found": True})
         self.event("run_stopped", id=run)
         with patch("app.notify_owner") as notify, patch("app.report_guest") as report:
-            self.assertEqual(self.guest("run_resumed", id=run)["left"], 1)
+            self.assertEqual(self.guest("guest_run_resumed", id=run)["left"], 1)
             (review,) = self.take(run)["items"]
             answer = {"work_id": review["work_id"], "people": review["review_people"]}
             self.assertTrue(self.save_as(run, answer)["finished"])
@@ -318,7 +340,8 @@ class Research(Shared):
     def test_editors_get_actionable_treg_recovery_without_owner_controls(self) -> None:
         args = {**SEARCH, "try_treg": True, "expected_cost": 0.06}
         self.assertIn(
-            "Ask the owner to connect treg", self.guest("company_search_started", **args)["error"]
+            "Ask the owner to connect treg",
+            self.guest("guest_company_search_started", **args)["error"],
         )
         self.assertIn(
             "Ask the owner to connect treg",
@@ -332,22 +355,27 @@ class Research(Shared):
             )["error"],
         )
         self.assertTrue(self.event("treg_connected", token=MOCK)["ok"])
-        self.assertIn("Ask the owner to set", self.guest("company_search_started", **args)["error"])
+        self.assertIn(
+            "Ask the owner to set", self.guest("guest_company_search_started", **args)["error"]
+        )
         self.connect("mock-empty")
         self.assertIn(
-            "Ask the owner to add credit", self.guest("company_search_started", **args)["error"]
+            "Ask the owner to add credit",
+            self.guest("guest_company_search_started", **args)["error"],
         )
         self.connect()
-        run = self.guest("company_search_started", **args)["run_id"]
+        run = self.guest("guest_company_search_started", **args)["run_id"]
         self.event("run_stopped", id=run)
         self.connect("mock-empty")
-        self.assertIn("Ask the owner to add credit", self.guest("run_resumed", id=run)["error"])
+        self.assertIn(
+            "Ask the owner to add credit", self.guest("guest_run_resumed", id=run)["error"]
+        )
         self.assertEqual(self.history(1)["state"], "stopped")
 
     def test_hidden_settings_do_not_leak_when_limits_change(self) -> None:
         self.connect()
         run = self.guest(
-            "company_search_started", **{**SEARCH, "try_treg": True, "expected_cost": 0.06}
+            "guest_company_search_started", **{**SEARCH, "try_treg": True, "expected_cost": 0.06}
         )["run_id"]
         self.event("run_stopped", id=run)
         self.connect(max_per_run=0.047)
@@ -356,18 +384,19 @@ class Research(Shared):
             history = self.guest("list_runs", who=who, table_id=1)
             self.assertNotIn("$0.047", json.dumps(history))
             self.assertIn("owner", history["items"][0]["limit_issue"])
-        self.assertNotIn("$0.047", self.guest("run_resumed", id=run)["error"])
+        self.assertNotIn("$0.047", self.guest("guest_run_resumed", id=run)["error"])
         self.assertNotIn(
             "$0.047",
             self.guest(
-                "company_search_started", **{**SEARCH, "try_treg": True, "expected_cost": 0.06}
+                "guest_company_search_started",
+                **{**SEARCH, "try_treg": True, "expected_cost": 0.06},
             )["error"],
         )
 
     def test_private_charges_are_absent_from_shared_resumes_and_refusals(self) -> None:
         self.connect()
         args = {**SEARCH, "try_treg": True, "expected_cost": 0.06}
-        shared = self.guest("company_search_started", **args)["run_id"]
+        shared = self.guest("guest_company_search_started", **args)["run_id"]
         self.event("run_stopped", id=shared)
         self.event("table_created", kind="companies", name="Private")
         private = self.event("company_search_started", **{**args, "table_id": 2})["run_id"]
@@ -380,5 +409,5 @@ class Research(Shared):
         self.assertIn("0.0719", self.query("treg_status")["cost_warning"])
         for who in [VIEWER, EDITOR]:
             self.assertNotIn("0.0719", json.dumps(self.guest("list_runs", who=who, table_id=1)))
-        self.assertNotIn("0.0719", self.guest("run_resumed", id=shared)["error"])
-        self.assertNotIn("0.0719", self.guest("company_search_started", **args)["error"])
+        self.assertNotIn("0.0719", self.guest("guest_run_resumed", id=shared)["error"])
+        self.assertNotIn("0.0719", self.guest("guest_company_search_started", **args)["error"])

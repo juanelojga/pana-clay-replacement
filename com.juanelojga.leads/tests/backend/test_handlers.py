@@ -268,12 +268,19 @@ class Handlers(unittest.TestCase):
         for name, entry in MANIFEST["events"].items():
             expected = (
                 "self"
-                if name in {"company_search_started", "run_started", "run_resumed"}
+                if name
+                in {"guest_company_search_started", "guest_run_started", "guest_run_resumed"}
                 else "none"
             )
             if name == "run_reported":
                 expected = "targets"
             self.assertEqual(entry["notify"], expected, name)
+
+        for action in ("company_search_started", "run_started", "run_resumed"):
+            self.assertEqual(
+                MANIFEST["events"]["guest_" + action]["schema"],
+                MANIFEST["events"][action]["schema"],
+            )
 
     def test_search_on_host(self) -> None:
         self.create_table()
@@ -880,7 +887,7 @@ class Handlers(unittest.TestCase):
         )["id"]
         run = self.run_handler(
             "EVENT",
-            "run_started",
+            "guest_run_started",
             column_id=col,
             scope="test",
             redo=False,
@@ -936,7 +943,7 @@ class Handlers(unittest.TestCase):
         self.guest()
         run = self.run_handler(
             "EVENT",
-            "company_search_started",
+            "guest_company_search_started",
             table_id=1,
             description="Clinics",
             max_rows=1,
@@ -950,7 +957,7 @@ class Handlers(unittest.TestCase):
         )
         self.guest("peer@team.example")
         self.run_handler("EVENT", "run_stopped", id=run)
-        self.assertTrue(self.run_handler("EVENT", "run_resumed", id=run)["ok"])
+        self.assertTrue(self.run_handler("EVENT", "guest_run_resumed", id=run)["ok"])
         self.run_handler("EVENT", "work_claimed", run_id=run, limit=1)
         self.run_handler("EVENT", "companies_found", run_id=run, companies="[]", done=True)
         path, payload = posts.get(timeout=10)
@@ -973,6 +980,28 @@ class Handlers(unittest.TestCase):
         completed = self.run_handler("QUERY", "pending_work")["finished"]
         self.assertEqual((completed[0]["done"], completed[0]["real_cost"]), (1, 0.003))
         self.assertTrue(posts.empty())
+
+    def test_guest_search_and_resume(self) -> None:
+        self.create_table()
+        self.share()
+        self.guest()
+        started = self.run_handler(
+            "EVENT",
+            "guest_company_search_started",
+            table_id=1,
+            description="Clinics",
+            max_rows=2,
+            try_treg=False,
+            expected_cost=0,
+        )
+        self.assertEqual(started, {"ok": True, "run_id": 1})
+        self.assertEqual(self.run_handler("EVENT", "run_stopped", id=1)["left"], 2)
+        self.assertEqual(
+            self.run_handler("EVENT", "guest_run_resumed", id=1), {"ok": True, "left": 2}
+        )
+        self.assertEqual(self.run_handler("QUERY", "pending_work")["items"][0]["run_id"], 1)
+        self.env["TRICK_CALLER_ROLE"] = "owner"
+        self.assertEqual(self.run_handler("QUERY", "pending_work")["items"], [])
 
     # pana:tests (npm run trick:add inserts handler tests above this line)
 

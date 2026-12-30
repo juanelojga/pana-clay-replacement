@@ -168,12 +168,15 @@ export async function launch(store: Leads, input: RunInput, preview: RunPreviewR
       }
       let failure: unknown;
       try {
-        await store.api.runStarted({
-          ...input,
-          row_ids: preview.reviewed_rows,
-          expected_rows: preview.rows,
-          expected_cost: preview.max_cost,
-        });
+        await store.api.runStarted(
+          {
+            ...input,
+            row_ids: preview.reviewed_rows,
+            expected_rows: preview.rows,
+            expected_cost: preview.max_cost,
+          },
+          current.table.role,
+        );
       } catch (error) {
         failure = error;
       }

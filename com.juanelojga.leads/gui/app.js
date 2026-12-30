@@ -25,51 +25,51 @@ function m(e, t) {
 	return n;
 }
 // node_modules/svelte/src/internal/client/constants.js
-var h = 1 << 24, g = 1024, _ = 2048, v = 4096, y = 8192, b = 16384, x = 32768, S = 1 << 25, C = 65536, w = 1 << 19, T = 1 << 20, E = 1 << 25, ee = 1 << 21, te = 1 << 22, ne = 1 << 23, re = 1 << 26, ie = Symbol("$state"), ae = Symbol("component"), oe = Symbol("legacy props"), se = Symbol("attributes"), ce = Symbol("class"), le = Symbol("style"), ue = Symbol("text"), de = Symbol("form reset");
+var h = 1 << 24, g = 1024, _ = 2048, v = 4096, y = 8192, b = 16384, x = 32768, S = 1 << 25, C = 65536, w = 1 << 19, T = 1 << 20, E = 1 << 25, D = 1 << 21, ee = 1 << 22, te = 1 << 23, ne = 1 << 26, re = Symbol("$state"), ie = Symbol("component"), ae = Symbol("legacy props"), oe = Symbol("attributes"), se = Symbol("class"), ce = Symbol("style"), le = Symbol("text"), ue = Symbol("form reset");
 new class extends Error {
 	name = "StaleReactionError";
 	message = "The reaction that called `getAbortSignal()` was re-run or destroyed";
 }();
-var fe = !!globalThis.document?.contentType && globalThis.document.contentType.includes("xml"), pe = {}, me = Symbol("uninitialized"), he = "http://www.w3.org/2000/svg", ge = "http://www.w3.org/1998/Math/MathML";
-function _e() {
+var de = !!globalThis.document?.contentType && globalThis.document.contentType.includes("xml"), fe = {}, pe = Symbol("uninitialized"), me = "http://www.w3.org/2000/svg", he = "http://www.w3.org/1998/Math/MathML";
+function ge() {
 	console.warn("https://svelte.dev/e/derived_inert");
 }
-function ve(e) {
+function _e(e) {
 	console.warn("https://svelte.dev/e/hydration_mismatch");
 }
-function ye() {
+function ve() {
 	console.warn("https://svelte.dev/e/select_multiple_invalid_value");
 }
-function be() {
+function ye() {
 	console.warn("https://svelte.dev/e/svelte_boundary_reset_noop");
 }
 // node_modules/svelte/src/internal/client/dom/hydration.js
-var D = !1;
+var O = !1;
+function be(e) {
+	O = e;
+}
+var k;
 function xe(e) {
-	D = e;
+	if (e === null) throw _e(), fe;
+	return k = e;
 }
-var O;
-function Se(e) {
-	if (e === null) throw ve(), pe;
-	return O = e;
+function Se() {
+	return xe(bn(k));
 }
-function Ce() {
-	return Se(bn(O));
-}
-function k(e) {
-	if (D) {
-		if (bn(O) !== null) throw ve(), pe;
-		O = e;
+function A(e) {
+	if (O) {
+		if (bn(k) !== null) throw _e(), fe;
+		k = e;
 	}
 }
-function we(e = 1) {
-	if (D) {
-		for (var t = e, n = O; t--;) n = bn(n);
-		O = n;
+function Ce(e = 1) {
+	if (O) {
+		for (var t = e, n = k; t--;) n = bn(n);
+		k = n;
 	}
 }
-function Te(e = !0) {
-	for (var t = 0, n = O;;) {
+function we(e = !0) {
+	for (var t = 0, n = k;;) {
 		if (kn(n) === 8) {
 			var r = zn(n) ?? "";
 			if (r === "]") {
@@ -81,63 +81,63 @@ function Te(e = !0) {
 		e && In(n), n = i;
 	}
 }
-function Ee(e) {
-	if (!e || kn(e) !== 8) throw ve(), pe;
+function Te(e) {
+	if (!e || kn(e) !== 8) throw _e(), fe;
 	return zn(e) ?? "";
 }
 // node_modules/svelte/src/internal/client/reactivity/equality.js
-function De(e) {
+function Ee(e) {
 	return e === this.v;
 }
-function Oe(e, t) {
+function De(e, t) {
 	return e == e ? e !== t || typeof e == "object" && !!e || typeof e == "function" : t == t;
 }
-function ke(e) {
-	return !Oe(e, this.v);
+function Oe(e) {
+	return !De(e, this.v);
 }
 // node_modules/svelte/src/internal/shared/errors.js
-function Ae(e) {
+function ke(e) {
 	throw Error("https://svelte.dev/e/lifecycle_outside_component");
 }
-function je(e, t, n) {
+function Ae(e, t, n) {
 	throw Error("https://svelte.dev/e/each_key_duplicate");
 }
-function Me(e) {
+function je(e) {
 	throw Error("https://svelte.dev/e/effect_in_teardown");
 }
-function Ne() {
+function Me() {
 	throw Error("https://svelte.dev/e/effect_in_unowned_derived");
 }
-function Pe(e) {
+function Ne(e) {
 	throw Error("https://svelte.dev/e/effect_orphan");
 }
-function Fe() {
+function Pe() {
 	throw Error("https://svelte.dev/e/effect_update_depth_exceeded");
 }
-function Ie() {
+function Fe() {
 	throw Error("https://svelte.dev/e/invalid_bundler_config");
 }
-function Le(e) {
+function Ie(e) {
 	throw Error("https://svelte.dev/e/props_invalid_value");
 }
-function Re() {
+function Le() {
 	throw Error("https://svelte.dev/e/state_descriptors_fixed");
 }
-function ze() {
+function Re() {
 	throw Error("https://svelte.dev/e/state_prototype_fixed");
 }
-function Be() {
+function ze() {
 	throw Error("https://svelte.dev/e/state_unsafe_mutation");
 }
-function Ve() {
+function Be() {
 	throw Error("https://svelte.dev/e/svelte_boundary_reset_onerror");
 }
 // node_modules/svelte/src/internal/shared/clone.js
-var He = [];
-function Ue(e, t = !1, n = !1) {
-	return We(e, new Map(), "", He, null, n);
+var Ve = [];
+function He(e, t = !1, n = !1) {
+	return Ue(e, new Map(), "", Ve, null, n);
 }
-function We(t, n, r, i, a = null, o = !1) {
+function Ue(t, n, r, i, a = null, o = !1) {
 	if (typeof t == "object" && t) {
 		var c = n.get(t);
 		if (c !== void 0) return c;
@@ -148,17 +148,17 @@ function We(t, n, r, i, a = null, o = !1) {
 			n.set(t, u), a !== null && n.set(a, u);
 			for (var d = 0; d < t.length; d += 1) {
 				var f = t[d];
-				d in t && (u[d] = We(f, n, r, i, null, o));
+				d in t && (u[d] = Ue(f, n, r, i, null, o));
 			}
 			return u;
 		}
 		if (l(t) === s) {
 			u = {}, n.set(t, u), a !== null && n.set(a, u);
-			for (var p of Object.keys(t)) u[p] = We(t[p], n, r, i, null, o);
+			for (var p of Object.keys(t)) u[p] = Ue(t[p], n, r, i, null, o);
 			return u;
 		}
 		if (t instanceof Date) return t.getTime(), structuredClone(t);
-		if (typeof t.toJSON == "function" && !o) return We(t.toJSON(), n, r, i, t);
+		if (typeof t.toJSON == "function" && !o) return Ue(t.toJSON(), n, r, i, t);
 	}
 	if (t instanceof EventTarget) return t;
 	try {
@@ -168,39 +168,39 @@ function We(t, n, r, i, a = null, o = !1) {
 	}
 }
 // node_modules/svelte/src/internal/client/dom/task.js
-var Ge = [];
-function Ke() {
-	var e = Ge;
-	Ge = [], f(e);
+var We = [];
+function Ge() {
+	var e = We;
+	We = [], f(e);
 }
-function qe(e) {
-	if (Ge.length === 0 && !Dt) {
-		var t = Ge;
+function Ke(e) {
+	if (We.length === 0 && !Dt) {
+		var t = We;
 		queueMicrotask(() => {
-			t === Ge && Ke();
+			t === We && Ge();
 		});
 	}
-	Ge.push(e);
+	We.push(e);
 }
-function Je() {
-	for (; Ge.length > 0;) Ke();
+function qe() {
+	for (; We.length > 0;) Ge();
 }
 // node_modules/svelte/src/internal/client/reactivity/status.js
-var Ye = ~(_ | v | g);
-function Xe(e, t) {
-	e.f = e.f & Ye | t;
+var Je = ~(_ | v | g);
+function Ye(e, t) {
+	e.f = e.f & Je | t;
 }
-function Ze(e) {
-	e.f & 512 || e.edges === null ? Xe(e, g) : Xe(e, v);
+function Xe(e) {
+	e.f & 512 || e.edges === null ? Ye(e, g) : Ye(e, v);
 }
 // node_modules/svelte/src/internal/client/context.js
-var Qe = null;
-function $e(e) {
-	Qe = e;
+var Ze = null;
+function Qe(e) {
+	Ze = e;
 }
-function A(e, t = !1, n) {
-	Qe = {
-		p: Qe,
+function j(e, t = !1, n) {
+	Ze = {
+		p: Ze,
 		i: !1,
 		c: null,
 		e: null,
@@ -210,16 +210,16 @@ function A(e, t = !1, n) {
 		l: null
 	};
 }
-function j(e) {
-	var t = Qe, n = t.e;
+function $e(e) {
+	var t = Ze, n = t.e;
 	if (n !== null) {
 		t.e = null;
 		for (var r of n) lr(r);
 	}
-	return e !== void 0 && (t.x = e), t.i = !0, Qe = t.p, et(e);
+	return e !== void 0 && (t.x = e), t.i = !0, Ze = t.p, et(e);
 }
 function et(e = {}) {
-	return i(e, ae, { value: !0 }), e;
+	return i(e, ie, { value: !0 }), e;
 }
 function tt() {
 	return !0;
@@ -237,17 +237,17 @@ function it(e) {
 function at(e) {
 	var t = 2 | _;
 	return V !== null && (V.f |= w), {
-		ctx: Qe,
+		ctx: Ze,
 		deps: null,
 		dv: null,
 		edges: null,
 		effects: null,
-		equals: De,
+		equals: Ee,
 		f: t,
 		fn: e,
 		reactions: null,
 		rv: 0,
-		v: me,
+		v: pe,
 		wv: 0,
 		parent: V,
 		ac: null
@@ -260,7 +260,7 @@ function M(e) {
 }
 function st(e) {
 	let t = at(e);
-	return t.equals = ke, t;
+	return t.equals = Oe, t;
 }
 function ct(e) {
 	var t = e.effects;
@@ -271,7 +271,7 @@ function ct(e) {
 }
 function lt(e) {
 	var t = V, n = e.parent;
-	if (!Lr && n !== null && e.v !== me && n.f & 24576) return _e(), Ze(e), e.v;
+	if (!Lr && n !== null && e.v !== pe && n.f & 24576) return ge(), Xe(e), e.v;
 	Ur(n);
 	try {
 		return ct(e), yi(e);
@@ -289,7 +289,7 @@ function ut(e) {
 function dt(e) {
 	var t = Ct, n = t.get(e);
 	if (n !== void 0 || ni !== null && !(e.f & 512) && (n = oi(e), n !== void 0)) return n;
-	var r = ri, i = wt, a = St.get(e), o = a ?? e, s = a === void 0 ? (e.f & re) !== 0 : a.assigned, c = i.get_record(e);
+	var r = ri, i = wt, a = St.get(e), o = a ?? e, s = a === void 0 ? (e.f & ne) !== 0 : a.assigned, c = i.get_record(e);
 	return s && !di((c ?? e).deps, o.wv) ? n = o : c !== void 0 && ui(c.deps, c.dv) ? n = c : a === void 0 && !s && e.dv !== null && ui(e.deps, e.dv) ? n = e : (lt(e), n = i.records?.get(e) ?? e), e.f & 512 ? t.set(e, n) : ni !== null && si(e, n, r), n;
 }
 function ft(e) {
@@ -520,23 +520,23 @@ var St = null, Ct = null, wt = null, Tt = null, Et = new Set(), Dt = !1, Ot = nu
 	#b(e) {
 		for (var t = 0; t < e.length; t += 1) {
 			var n = e[t], r = n.f & (_ | v);
-			r !== 0 && (this.#y(n, n.dv === null ? v : r), Xe(n, g));
+			r !== 0 && (this.#y(n, n.dv === null ? v : r), Ye(n, g));
 		}
 	}
 	capture(e, t, n, r = !1, i = null) {
 		var a = this.previous.get(e), o = Wt(this, e);
-		a === void 0 && (a = o?.previous.get(e), a !== void 0 || e.v === me && e.f & 4194306 || (a = {
+		a === void 0 && (a = o?.previous.get(e), a !== void 0 || e.v === pe && e.f & 4194306 || (a = {
 			v: e.v,
 			wv: e.wv,
-			e: (e.f & ne) !== 0,
-			assigned: (e.f & re) !== 0
+			e: (e.f & te) !== 0,
+			assigned: (e.f & ne) !== 0
 		}), a !== void 0 && this.previous.set(e, a)), Lr ? xt(e) : a !== void 0 && (vt?.reverted_values.set(e, a), vt?.derived_cache.clear());
 		var s = {
 			v: t,
 			wv: n ? e.wv : ci(),
 			e: r,
 			assigned: !!(e.f & 2),
-			async: (e.f & te) !== 0
+			async: (e.f & ee) !== 0
 		};
 		this.current.set(e, s), Rt && (zt ??= new Set()).add(e), St?.set(e, s), n && ii(), Ct?.delete(e), !this.is_fork && o !== null && o.previous.set(e, s), !this.is_fork && !n && o === null && Gt(e, s), n || (jt = null, Mt = 0, this.mark(e, _, i), jt = null, dr && Jt.size > 0 && Yt === 0 && nn());
 	}
@@ -585,7 +585,7 @@ var St = null, Ct = null, wt = null, Tt = null, Et = new Set(), Dt = !1, Ot = nu
 	static ensure() {
 		if (gt === null) {
 			let t = gt = new e();
-			_t === null && !Dt && qe(() => {
+			_t === null && !Dt && Ke(() => {
 				t.started || t.flush();
 			});
 		}
@@ -610,14 +610,14 @@ var St = null, Ct = null, wt = null, Tt = null, Et = new Set(), Dt = !1, Ot = nu
 				var s = r[o], c = s.f;
 				if (i || s !== V) {
 					var l = (c & _) === 0;
-					if (dr && c & 131072) this.is_fork || (l && Xe(s, t), Jt.add(s));
+					if (dr && c & 131072) this.is_fork || (l && Ye(s, t), Jt.add(s));
 					else if (c & 2) {
-						l && Xe(s, t);
+						l && Ye(s, t);
 						var u = s;
 						Ct?.delete(u), this.mark(u, v, n);
 					} else if (l) {
 						var d = s;
-						c & 16 && Bt !== null && (Xe(d, t), Bt.add(d)), n === null ? this.schedule(d, t) : (Xe(d, t), n.push(d));
+						c & 16 && Bt !== null && (Ye(d, t), Bt.add(d)), n === null ? this.schedule(d, t) : (Ye(d, t), n.push(d));
 					}
 				}
 			}
@@ -637,7 +637,7 @@ var St = null, Ct = null, wt = null, Tt = null, Et = new Set(), Dt = !1, Ot = nu
 		}
 	}
 	#S(e, t) {
-		e.f & 2048 || Xe(e, t), this.#o.push(e);
+		e.f & 2048 || Ye(e, t), this.#o.push(e);
 	}
 	#C(e = !1) {
 		var t = this.records;
@@ -663,7 +663,7 @@ function It(e) {
 	try {
 		var r;
 		for (e && (It(), r = e());;) {
-			if (Je(), gt === null) return r;
+			if (qe(), gt === null) return r;
 			gt.flush();
 		}
 	} finally {
@@ -672,7 +672,7 @@ function It(e) {
 }
 function Lt() {
 	try {
-		Fe();
+		Pe();
 	} catch (e) {
 		nr(e, Tt);
 	}
@@ -724,7 +724,7 @@ function Wt(e, t) {
 	return n;
 }
 function Gt(e, t) {
-	ii(), e.v = t.v, e.wv = t.wv, e.f = t.e ? e.f | ne : e.f & ~ne, e.f & 2 && (e.f |= re, Ze(e));
+	ii(), e.v = t.v, e.wv = t.wv, e.f = t.e ? e.f | te : e.f & ~te, e.f & 2 && (e.f |= ne, Xe(e));
 }
 function Kt(e) {
 	var t = St, n = Ct, r = wt;
@@ -737,7 +737,7 @@ function Kt(e) {
 }
 function qt(e, t = !1) {
 	if (!(!t && e.f & 32 && e.f & 1024)) {
-		Xe(e, g);
+		Ye(e, g);
 		for (var n = e.first; n !== null;) qt(n, t), n = n.next;
 	}
 }
@@ -748,7 +748,7 @@ function Xt(e, t) {
 		f: 0,
 		v: e,
 		reactions: null,
-		equals: De,
+		equals: Ee,
 		rv: 0,
 		wv: 0
 	};
@@ -759,10 +759,10 @@ function N(e, t) {
 }
 function Zt(e, t = !1, n = !0) {
 	let r = Xt(e);
-	return t || (r.equals = ke), r;
+	return t || (r.equals = Oe), r;
 }
 function Qt(e) {
-	B !== null && (!Vr || B.f & 131072) && tt() && B.f & 4325394 && (Wr === null || !Wr.has(e)) && Be();
+	B !== null && (!Vr || B.f & 131072) && tt() && B.f & 4325394 && (Wr === null || !Wr.has(e)) && ze();
 }
 function P(e, t, n = !1) {
 	return Qt(e), $t(e, t, n);
@@ -786,7 +786,7 @@ function nn() {
 }
 function rn() {
 	for (let e of Jt) {
-		e.f & 1024 && Xe(e, v);
+		e.f & 1024 && Ye(e, v);
 		let t;
 		try {
 			t = pi(e);
@@ -811,7 +811,7 @@ function cn(e) {
 	return ((Lr && e.wv <= Rr ? vt?.reverted_values.get(e) : void 0) ?? St?.get(e) ?? e).v;
 }
 function ln(t) {
-	if (typeof t != "object" || !t || ie in t || ae in t) return t;
+	if (typeof t != "object" || !t || re in t || ie in t) return t;
 	let n = l(t);
 	if (n !== s && n !== c) return t;
 	var r = new Map(), i = e(t), o = N(0), u = null, d = $r, f = (e) => {
@@ -823,7 +823,7 @@ function ln(t) {
 	};
 	i && r.set("length", N(t.length, u));
 	var p = (e, t) => f(() => {
-		var e = t?.writable ? t.value : me, n = N(e, u);
+		var e = t?.writable ? t.value : pe, n = N(e, u);
 		try {
 			n.v = ln(e);
 		} catch {}
@@ -831,7 +831,7 @@ function ln(t) {
 	});
 	return new Proxy(t, {
 		defineProperty(e, t, n) {
-			"value" in n && n.configurable !== !1 && n.enumerable !== !1 && n.writable !== !1 || Re(), Qt(o);
+			"value" in n && n.configurable !== !1 && n.enumerable !== !1 && n.writable !== !1 || Le(), Qt(o);
 			var i = r.get(t);
 			return i === void 0 ? f(() => {
 				var e = N(n.value, u);
@@ -841,14 +841,14 @@ function ln(t) {
 		deleteProperty(e, t) {
 			Qt(o);
 			var n = r.get(t);
-			return n === void 0 && t in e && (n = p(t, a(e, t)), r.set(t, n)), n !== void 0 && ($t(n, me), on(o)), !0;
+			return n === void 0 && t in e && (n = p(t, a(e, t)), r.set(t, n)), n !== void 0 && ($t(n, pe), on(o)), !0;
 		},
 		get(e, n, i) {
-			if (n === ie) return t;
+			if (n === re) return t;
 			var o = r.get(n), s = n in e;
-			if (o === void 0 && (!s || a(e, n)?.writable) && (o = f(() => N(ln(s ? e[n] : me), u)), r.set(n, o)), o !== void 0) {
+			if (o === void 0 && (!s || a(e, n)?.writable) && (o = f(() => N(ln(s ? e[n] : pe), u)), r.set(n, o)), o !== void 0) {
 				var c = U(o);
-				return c === me ? void 0 : c;
+				return c === pe ? void 0 : c;
 			}
 			return Reflect.get(e, n, i);
 		},
@@ -857,7 +857,7 @@ function ln(t) {
 			var n = Reflect.getOwnPropertyDescriptor(e, t), i = r.get(t);
 			if (i !== void 0) {
 				var a = U(i);
-				if (a === me) return;
+				if (a === pe) return;
 				if (n && "value" in n) n.value = a;
 				else return {
 					enumerable: !0,
@@ -869,21 +869,21 @@ function ln(t) {
 			return n;
 		},
 		has(e, t) {
-			if (t === ie) return !0;
+			if (t === re) return !0;
 			var n = r.get(t), i = n === void 0 && Reflect.has(e, t);
-			return n !== void 0 || (V !== null || B !== null) && (!i || a(e, t)?.writable) ? (n === void 0 && (n = f(() => N(i ? ln(e[t]) : me, u)), r.set(t, n)), U(n) !== me) : i;
+			return n !== void 0 || (V !== null || B !== null) && (!i || a(e, t)?.writable) ? (n === void 0 && (n = f(() => N(i ? ln(e[t]) : pe, u)), r.set(t, n)), U(n) !== pe) : i;
 		},
 		set(e, t, n, s) {
 			Qt(o);
 			var c = r.get(t), l = t in e;
 			if (i && t === "length") for (var u = n; u < sn(c); u += 1) {
 				var d = r.get(u + "");
-				d === void 0 && u in e && (d = p(u + "", a(e, u)), r.set(u + "", d)), d !== void 0 && $t(d, me);
+				d === void 0 && u in e && (d = p(u + "", a(e, u)), r.set(u + "", d)), d !== void 0 && $t(d, pe);
 			}
 			var m = a(e, t);
 			if (c === void 0) (!l || m?.writable) && (c = p(t, m), $t(c, ln(n)), r.set(t, c));
 			else {
-				l = sn(c) !== me;
+				l = sn(c) !== pe;
 				var h = f(() => ln(n));
 				$t(c, h);
 			}
@@ -900,19 +900,19 @@ function ln(t) {
 			U(o);
 			var t = Reflect.ownKeys(e).filter((e) => {
 				var t = r.get(e);
-				return t === void 0 || cn(t) !== me;
+				return t === void 0 || cn(t) !== pe;
 			});
-			for (var [n, i] of r) cn(i) !== me && !(n in e) && t.push(n);
+			for (var [n, i] of r) cn(i) !== pe && !(n in e) && t.push(n);
 			return t;
 		},
 		setPrototypeOf() {
-			ze();
+			Re();
 		}
 	});
 }
 function un(e) {
 	try {
-		if (typeof e == "object" && e && ie in e) return e[ie];
+		if (typeof e == "object" && e && re in e) return e[re];
 	} catch {}
 	return e;
 }
@@ -920,12 +920,12 @@ function dn(e, t) {
 	return Object.is(un(e), un(t));
 }
 // node_modules/svelte/src/internal/client/dom/operations.js
-var fn, pn = Ie, mn = Ie;
+var fn, pn = Fe, mn = Fe;
 function hn() {
 	if (fn === void 0) {
 		fn = window;
 		var e = Element.prototype, t = Node.prototype, n = Text.prototype;
-		pn = a(t, "firstChild").get, mn = a(t, "nextSibling").get, u(e) && (e[ce] = void 0, e[se] = null, e[le] = void 0, e.__e = void 0), u(n) && (n[ue] = void 0);
+		pn = a(t, "firstChild").get, mn = a(t, "nextSibling").get, u(e) && (e[se] = void 0, e[oe] = null, e[ce] = void 0, e.__e = void 0), u(n) && (n[le] = void 0);
 	}
 }
 function gn(e) {
@@ -944,46 +944,46 @@ function bn(e) {
 	return mn.call(e);
 }
 function F(e, t) {
-	if (!D) return yn(e);
-	var n = yn(O);
-	if (n === null) n = Nn(O, _n());
+	if (!O) return yn(e);
+	var n = yn(k);
+	if (n === null) n = Nn(k, _n());
 	else if (t && kn(n) !== 3) {
 		var r = _n();
-		return Pn(n, r), Se(r), r;
+		return Pn(n, r), xe(r), r;
 	}
-	return t && Dn(n), Se(n), n;
+	return t && Dn(n), xe(n), n;
 }
 function I(e, t = !1) {
-	if (!D) {
+	if (!O) {
 		var n = yn(e);
 		return On(n) && zn(n) === "" ? bn(n) : n;
 	}
 	if (t) {
-		if (kn(O) !== 3) {
+		if (kn(k) !== 3) {
 			var r = _n();
-			return O && Pn(O, r), Se(r), r;
+			return k && Pn(k, r), xe(r), r;
 		}
-		Dn(O);
+		Dn(k);
 	}
-	return O;
+	return k;
 }
 function L(e, t = !1) {
-	if (!D) return yn(e);
+	if (!O) return yn(e);
 	var n = F(e, t);
-	return k(e), n;
+	return A(e), n;
 }
 function R(e, t = 1, n = !1) {
-	let r = D ? O : e;
+	let r = O ? k : e;
 	for (var i; t--;) i = r, r = bn(r);
-	if (!D) return r;
+	if (!O) return r;
 	if (n) {
 		if (kn(r) !== 3) {
 			var a = _n();
-			return r === null ? i && Fn(i, a) : Pn(r, a), Se(a), a;
+			return r === null ? i && Fn(i, a) : Pn(r, a), xe(a), a;
 		}
 		Dn(r);
 	}
-	return Se(r), r;
+	return xe(r), r;
 }
 function xn(e) {
 	e.textContent = "";
@@ -1100,7 +1100,7 @@ function tr(e) {
 	nr(e, t);
 }
 function nr(e, t) {
-	if (e === pe) throw e;
+	if (e === fe) throw e;
 	if (!(t !== null && t.f & 16384)) {
 		for (; t !== null;) {
 			if (t.f & 128 && !(t.f & 33570816)) {
@@ -1119,7 +1119,7 @@ function nr(e, t) {
 }
 // node_modules/svelte/src/internal/client/reactivity/effects.js
 function rr(e) {
-	V === null && (B === null && Pe(e), Ne()), Lr && Me(e);
+	V === null && (B === null && Ne(e), Me()), Lr && je(e);
 }
 function ir(e, t) {
 	var n = t.last;
@@ -1129,7 +1129,7 @@ function ar(e, t) {
 	var n = V;
 	n !== null && n.f & 8192 && (e |= y);
 	var r = {
-		ctx: Qe,
+		ctx: Ze,
 		deps: null,
 		dv: null,
 		edges: null,
@@ -1167,13 +1167,13 @@ function or() {
 }
 function sr(e) {
 	let t = ar(8, null);
-	return Xe(t, g), t.teardown = e, t;
+	return Ye(t, g), t.teardown = e, t;
 }
 function cr(e) {
 	rr("$effect");
 	var t = V.f;
-	if (!B && t & 32 && Qe !== null && !Qe.i) {
-		var n = Qe;
+	if (!B && t & 32 && Ze !== null && !Ze.i) {
+		var n = Ze;
 		(n.e ??= []).push(e);
 	} else return lr(e);
 }
@@ -1327,19 +1327,19 @@ var kr = null;
 function Ar(e, t) {
 	if (t) {
 		let t = document.body;
-		e.autofocus = !0, qe(() => {
+		e.autofocus = !0, Ke(() => {
 			document.activeElement === t && e.focus();
 		});
 	}
 }
 function jr(e) {
-	D && yn(e) !== null && xn(e);
+	O && yn(e) !== null && xn(e);
 }
 var Mr = !1;
 function Nr() {
 	Mr || (Mr = !0, Yn(document, "reset", (e) => {
 		Promise.resolve().then(() => {
-			if (!e.defaultPrevented) for (let t of e.target.elements) t[de]?.();
+			if (!e.defaultPrevented) for (let t of e.target.elements) t[ue]?.();
 		});
 	}, { capture: !0 }));
 }
@@ -1362,8 +1362,8 @@ function Fr(e) {
 }
 function Ir(e, t, n, r = n) {
 	e.addEventListener(t, () => Fr(n));
-	let i = e[de];
-	e[de] = i ? () => {
+	let i = e[ue];
+	e[ue] = i ? () => {
 		i(), r(!0);
 	} : () => r(!0), Nr();
 }
@@ -1467,7 +1467,7 @@ function pi(e) {
 			a && (t & 514) == 2 && o === ri && ni?.set(e, null);
 		} else if (!ui(r, i)) return !0;
 	}
-	return t & 512 && Xe(e, g), !1;
+	return t & 512 && Ye(e, g), !1;
 }
 function mi(e, t, n) {
 	var r = e.reactions;
@@ -1491,12 +1491,12 @@ function vi(e) {
 	return !(e & 4194304) && (e & 32784) != 32784 ? !1 : wt !== null && wt === gt;
 }
 function yi(e) {
-	var t = Kr, n = qr, r = Jr, i = Yr, a = B, o = Wr, s = Qe, c = Vr, l = $r, u = e.f;
-	Kr = null, qr = 0, Jr = null, Yr = null, B = u & 96 ? null : e, Wr = null, $e(e.ctx), Vr = !1, $r = ++Qr;
+	var t = Kr, n = qr, r = Jr, i = Yr, a = B, o = Wr, s = Ze, c = Vr, l = $r, u = e.f;
+	Kr = null, qr = 0, Jr = null, Yr = null, B = u & 96 ? null : e, Wr = null, Qe(e.ctx), Vr = !1, $r = ++Qr;
 	var d = hi;
 	hi = null;
 	try {
-		e.f |= ee;
+		e.f |= D;
 		var f = (0, e.fn)();
 		if (e.f |= x, bi(e, u, f, !1), tt() && Yr !== null && !Vr && (Kr !== null || qr > 0) && !(e.f & 6146)) for (var p = 0; p < Yr.length; p++) mi(Yr[p], e);
 		if (a !== null && a !== e) {
@@ -1514,7 +1514,7 @@ function yi(e) {
 		}
 		return m;
 	} finally {
-		hi?.signal, e.f ^= ee, Kr = t, qr = n, Jr = r, Yr = i, B = a, Wr = o, $e(s), Vr = c, $r = l, hi = d;
+		hi?.signal, e.f ^= D, Kr = t, qr = n, Jr = r, Yr = i, B = a, Wr = o, Qe(s), Vr = c, $r = l, hi = d;
 	}
 }
 function bi(e, t, n, r) {
@@ -1529,7 +1529,7 @@ function bi(e, t, n, r) {
 				v: n,
 				wv: s,
 				e: r,
-				assigned: (t & re) !== 0
+				assigned: (t & ne) !== 0
 			};
 		} else if (t & 2 && St === null && mt !== null && mt.next !== null && Ci(e, t), Kr === null && St === null && o !== null && a === i?.length && e.edges === i && !(t & 4194320)) {
 			for (var u = 0; u < a; u++) o[u] = i[u].wv;
@@ -1538,8 +1538,8 @@ function bi(e, t, n, r) {
 	}
 }
 function xi(e, t, n) {
-	var r = e.f & ~re;
-	(n || r & 8388608 || !e.equals(t)) && (e.v = t, e.wv = ci(!0), r = n ? r | ne : r & ~ne), e.f = r, Ze(e);
+	var r = e.f & ~ne;
+	(n || r & 8388608 || !e.equals(t)) && (e.v = t, e.wv = ci(!0), r = n ? r | te : r & ~te), e.f = r, Xe(e);
 }
 function Si(e, t, r, i, a) {
 	var o = vi(t);
@@ -1596,7 +1596,7 @@ function Ci(e, t) {
 			dv: n.slice(),
 			v: e.v,
 			wv: e.wv,
-			e: (t & ne) !== 0
+			e: (t & te) !== 0
 		}, (o.records ??= new Map()).set(e, r));
 		a && r !== void 0 && (r.ac = i, e.ac = null);
 	}
@@ -1620,7 +1620,7 @@ function Ti(e, t, n, r) {
 function Ei(e, t) {
 	if (e.deps = t.deps, e.dv = e.f & 2 ? t.dv.slice() : t.dv, e.f & 2) {
 		var n = e;
-		n.v = t.v, n.wv = t.wv, n.f = (t.e ? n.f | ne : n.f & ~ne) & ~re, Ze(n);
+		n.v = t.v, n.wv = t.wv, n.f = (t.e ? n.f | te : n.f & ~te) & ~ne, Xe(n);
 	}
 	e.ac = t.ac ?? null, t.ac = null;
 }
@@ -1650,7 +1650,7 @@ function Ai(e, r) {
 	}
 	if (i === null && r.f & 2 && (Kr === null || !n.call(Kr, r))) {
 		var s = r;
-		s.f & 512 && (s.f ^= 512, Ct?.delete(s)), s.v !== me && Ze(s), ft(s), ji(s);
+		s.f & 512 && (s.f ^= 512, Ct?.delete(s)), s.v !== pe && Xe(s), ft(s), ji(s);
 	}
 }
 function ji(e) {
@@ -1660,7 +1660,7 @@ function ji(e) {
 function Mi(e) {
 	var t = e.f;
 	if (!(t & 16384)) {
-		Xe(e, g);
+		Ye(e, g);
 		var n = V;
 		V = e;
 		try {
@@ -1732,12 +1732,12 @@ function Fi(e) {
 	if (!(e.f & 2)) return t;
 	var n = e, r = (vt ?? bt()).derived_cache, i = r.get(n);
 	if (i !== void 0) return i;
-	var a = t ?? St?.get(n), o = a === void 0 ? (n.f & re) !== 0 : a.assigned, s = a === void 0 && !o ? n.dv : null, c = n.deps ?? [], l = o || s !== null, u = s?.length ?? c.length;
+	var a = t ?? St?.get(n), o = a === void 0 ? (n.f & ne) !== 0 : a.assigned, s = a === void 0 && !o ? n.dv : null, c = n.deps ?? [], l = o || s !== null, u = s?.length ?? c.length;
 	a ??= {
 		v: n.v,
 		wv: n.wv,
-		e: (n.f & ne) !== 0,
-		assigned: (n.f & re) !== 0
+		e: (n.f & te) !== 0,
+		assigned: (n.f & ne) !== 0
 	};
 	for (var d = 0; l && d < u; d++) {
 		var f = Ii(c[d]);
@@ -1758,10 +1758,10 @@ function Li(e) {
 }
 function Ri(e) {
 	if (!(typeof e != "object" || !e || e instanceof EventTarget)) {
-		if (ie in e) zi(e);
+		if (re in e) zi(e);
 		else if (!Array.isArray(e)) for (let t in e) {
 			let n = e[t];
-			typeof n == "object" && n && ie in n && zi(n);
+			typeof n == "object" && n && re in n && zi(n);
 		}
 	}
 }
@@ -1966,29 +1966,29 @@ function la(e, t) {
 function G(e, t) {
 	var n = !!(t & 1), r, i = !e.startsWith("<!>");
 	return () => {
-		if (D) return la(O, null), O;
+		if (O) return la(k, null), k;
 		r === void 0 && (r = ca(i ? e : "<!>" + e), n || (r = yn(r)));
 		var t = Jn(r, !0);
 		return n ? la(yn(t), jn(t)) : la(t, t), t;
 	};
 }
 function ua(e = "") {
-	if (!D) {
+	if (!O) {
 		var t = gn(e + "");
 		return la(t, t), t;
 	}
-	var n = O;
-	return kn(n) === 3 ? Dn(n) : (Pn(n, n = _n()), Se(n)), la(n, n), n;
+	var n = k;
+	return kn(n) === 3 ? Dn(n) : (Pn(n, n = _n()), xe(n)), la(n, n), n;
 }
 function da() {
-	if (D) return la(O, null), O;
+	if (O) return la(k, null), k;
 	var e = wn(), t = Tn(""), n = vn();
 	return Nn(e, t), Nn(e, n), la(t, n), e;
 }
 function K(e, t) {
-	if (D) {
+	if (O) {
 		var n = V;
-		n.f & 32768 && n.nodes.end !== null || (n.nodes.end = O), Ce();
+		n.f & 32768 && n.nodes.end !== null || (n.nodes.end = k), Se();
 	} else e !== null && Pn(e, t);
 }
 // node_modules/svelte/src/internal/client/dom/blocks/boundary.js
@@ -1997,7 +1997,7 @@ var fa = C | w, pa = class {
 	is_pending = !1;
 	transform_error;
 	#e;
-	#t = D ? O : null;
+	#t = O ? k : null;
 	#n;
 	#r;
 	#i;
@@ -2014,33 +2014,33 @@ var fa = C | w, pa = class {
 			var t = V;
 			t.b = this, t.f |= 128, n(e);
 		}, this.parent = V.b, this.transform_error = r ?? this.parent?.transform_error ?? ((e) => e), this.#i = hr(() => {
-			if (D) {
-				let e = Ee(this.#t);
-				if (Ce(), e.startsWith("[?")) {
+			if (O) {
+				let e = Te(this.#t);
+				if (Se(), e.startsWith("[?")) {
 					let t = JSON.parse(e.slice(2));
 					this.#d(t);
 				} else this.#u();
 			} else this.#m();
-		}, fa), D && (this.#e = O);
+		}, fa), O && (this.#e = k);
 	}
 	#u() {
-		var e = D;
+		var e = O;
 		try {
 			this.#a = _r(() => this.#r(this.#e));
 		} catch (t) {
-			e && xe(!0), this.error(t);
+			e && be(!0), this.error(t);
 		}
 	}
 	#d(e) {
 		let t = this.#n.failed, { reset: n, invoke_onerror: r } = this.#f(e);
-		qe(r), t && (this.#s = _r(() => {
+		Ke(r), t && (this.#s = _r(() => {
 			t(this.#e, () => e, () => n);
 		}));
 	}
 	#f(e) {
 		var t = !1, n = !1;
 		let r = () => {
-			this.#p() || (t ? be() : (t = !0, n && Ve(), this.#s !== null && wr(this.#s, () => {
+			this.#p() || (t ? ye() : (t = !0, n && Be(), this.#s !== null && wr(this.#s, () => {
 				this.#s = null;
 			}), this.#h(() => {
 				this.#m();
@@ -2073,12 +2073,12 @@ var fa = C | w, pa = class {
 		this.#l.push(e);
 	}
 	#h(e) {
-		var t = V, n = B, r = Qe;
-		Ur(this.#i), Hr(this.#i), $e(this.#i.ctx);
+		var t = V, n = B, r = Ze;
+		Ur(this.#i), Hr(this.#i), Qe(this.#i.ctx);
 		try {
 			return Ft.ensure(), e();
 		} finally {
-			Ur(t), Hr(n), $e(r);
+			Ur(t), Hr(n), Qe(r);
 		}
 	}
 	is_ready(e) {
@@ -2092,7 +2092,7 @@ var fa = C | w, pa = class {
 		} finally {}
 	}
 	queue_effects(e) {
-		for (let t of this.#l) Xe(t, _), e.push(t);
+		for (let t of this.#l) Ye(t, _), e.push(t);
 		this.#l.length = 0;
 	}
 	update_effect_pending(e) {}
@@ -2102,7 +2102,7 @@ var fa = C | w, pa = class {
 };
 function q(e, t) {
 	var n = t == null ? "" : typeof t == "object" ? `${t}` : t;
-	n !== (e[ue] ??= zn(e)) && (e[ue] = n, Rn(e, `${n}`));
+	n !== (e[le] ??= zn(e)) && (e[le] = n, Rn(e, `${n}`));
 }
 function ma(e, t) {
 	return ha(e, t);
@@ -2114,10 +2114,10 @@ function ga(e, { target: t, anchor: n, props: r = {}, events: i, context: a, int
 	var l = void 0, u = fr(() => {
 		var o = n ?? Nn(t, vn());
 		new pa(o, { pending: () => {} }, (t) => {
-			A({});
-			var n = Qe;
-			if (a && (n.c = a), i && (r.$$events = i), D && la(t, null), l = e(t, r) || et(), D && (V.nodes.end = O, O === null || kn(O) !== 8 || zn(O) !== "]")) throw ve(), pe;
-			j();
+			j({});
+			var n = Ze;
+			if (a && (n.c = a), i && (r.$$events = i), O && la(t, null), l = e(t, r) || et(), O && (V.nodes.end = k, k === null || kn(k) !== 8 || zn(k) !== "]")) throw _e(), fe;
+			$e();
 		}, s);
 		var u = c ? null : na(t);
 		return () => {
@@ -2187,20 +2187,20 @@ var _a = new WeakMap(), va = class {
 			for (let [t, r] of this.#t) t === e ? n.unskip_effect(r) : n.skip_effect(r);
 			for (let [t, r] of this.#n) t === e ? n.unskip_effect(r.effect) : n.skip_effect(r.effect);
 			n.oncommit(this.#o), n.ondiscard(this.#s);
-		} else D && (this.anchor = O), this.#o(n);
+		} else O && (this.anchor = k), this.#o(n);
 	}
 };
 // node_modules/svelte/src/internal/client/dom/blocks/if.js
 function J(e, t, n = !1) {
 	var r;
-	D && (r = O, Ce());
+	O && (r = k, Se());
 	var i = new va(e), a = n ? C : 0;
 	function o(e, t) {
-		if (D) {
-			var n = Ee(r);
+		if (O) {
+			var n = Te(r);
 			if (e !== parseInt(n.substring(1))) {
-				var a = Te();
-				Se(a), i.anchor = a, xe(!1), i.ensure(e, t), xe(!0);
+				var a = we();
+				xe(a), i.anchor = a, be(!1), i.ensure(e, t), be(!0);
 				return;
 			}
 		}
@@ -2216,7 +2216,7 @@ function J(e, t, n = !1) {
 // node_modules/svelte/src/internal/client/dom/blocks/key.js
 var ya = Symbol("NaN");
 function ba(e, t, n) {
-	D && Ce();
+	O && Se();
 	var r = new va(e), i = !tt();
 	hr(() => {
 		var e = t();
@@ -2357,9 +2357,9 @@ function Y(t, n, i, a, o, s = null) {
 	var c = t, l = new Map();
 	if (n & 4) {
 		var u = t;
-		c = D ? Se(yn(u)) : Nn(u, vn());
+		c = O ? xe(yn(u)) : Nn(u, vn());
 	}
-	D && Ce();
+	O && Se();
 	var d = null, f = st(() => {
 		var t = i();
 		return e(t) ? t : t == null ? [] : r(t);
@@ -2393,19 +2393,19 @@ function Y(t, n, i, a, o, s = null) {
 		effect: hr(() => {
 			var e = U(f), t = e.length;
 			let r = !1;
-			D && Ee(c) === "[!" != (t === 0) && (c = Te(), Se(c), xe(!1), r = !0);
+			O && Te(c) === "[!" != (t === 0) && (c = we(), xe(c), be(!1), r = !0);
 			for (var u = new Set(), _ = gt, v = Sn(), y = 0; y < t; y += 1) {
-				D && kn(O) === 8 && zn(O) === "]" && (c = O, r = !0, xe(!1));
+				O && kn(k) === 8 && zn(k) === "]" && (c = k, r = !0, be(!1));
 				var b = e[y], x = a(b, y), S = m ? null : l.get(x);
 				S ? (S.v && tn(S.v, b), S.i && tn(S.i, y), v && _.unskip_effect(S.e)) : (S = za(l, m ? c : Ia(), b, x, y, o, n, i), m || (S.e.f |= E, v && _.unskip_new_effect(S.e)), l.set(x, S)), u.add(x);
 			}
-			if (t === 0 && s && !d && (m ? d = _r(() => s(c)) : (d = _r(() => s(Ia())), d.f |= E, v && _.unskip_new_effect(d))), v && d !== null && (t === 0 ? _.unskip_effect(d) : _.skip_effect(d)), t > u.size && je("", "", ""), D && t > 0 && Se(Te()), !m) {
+			if (t === 0 && s && !d && (m ? d = _r(() => s(c)) : (d = _r(() => s(Ia())), d.f |= E, v && _.unskip_new_effect(d))), v && d !== null && (t === 0 ? _.unskip_effect(d) : _.skip_effect(d)), t > u.size && Ae("", "", ""), O && t > 0 && xe(we()), !m) {
 				if (p.set(_, u), v) {
 					for (let [e, t] of l) u.has(e) || _.skip_effect(t.e);
 					_.oncommit(h), _.ondiscard(g);
 				} else h(_);
 			}
-			r && xe(!0), U(f);
+			r && be(!0), U(f);
 		}),
 		flags: n,
 		items: l,
@@ -2413,7 +2413,7 @@ function Y(t, n, i, a, o, s = null) {
 		outrogroups: null,
 		fallback: d
 	};
-	m = !1, D && (c = O);
+	m = !1, O && (c = k);
 }
 function La(e) {
 	for (; e !== null && !(e.f & 32);) e = e.next;
@@ -2459,19 +2459,19 @@ function Ra(e, t, n, i, a) {
 		for (; l !== null;) !(l.f & 8192) && l !== e.fallback && w.push(l), l = La(l.next);
 		var T = w.length;
 		if (T > 0) {
-			var ee = i & 4 && s === 0 ? n : null;
+			var D = i & 4 && s === 0 ? n : null;
 			if (o) {
 				for (v = 0; v < T; v += 1) {
-					var te = w[v].nodes?.a;
-					te?.measure(), te?.capture_size();
+					var ee = w[v].nodes?.a;
+					ee?.measure(), ee?.capture_size();
 				}
 				for (v = 0; v < T; v += 1) w[v].nodes?.a?.set_position();
 				for (v = 0; v < T; v += 1) w[v].nodes?.a?.set_transform();
 			}
-			Aa(e, w, ee);
+			Aa(e, w, D);
 		}
 	}
-	o && qe(() => {
+	o && Ke(() => {
 		if (f !== void 0) for (_ of f) _.nodes?.a?.apply();
 	});
 }
@@ -2500,20 +2500,20 @@ function Ha(e, t, n = !1, r = !1, i = !1, a = !1, o) {
 	var s = e, c = "";
 	if (n) {
 		var l = e;
-		D && (s = Se(yn(l)));
+		O && (s = xe(yn(l)));
 	}
 	z(() => {
 		var e = V;
-		if (c === (c = t() ?? "")) D && Ce();
-		else if (n && !D) e.nodes = null, qn(l, c), c !== "" && la(yn(l), jn(l));
+		if (c === (c = t() ?? "")) O && Se();
+		else if (n && !O) e.nodes = null, qn(l, c), c !== "" && la(yn(l), jn(l));
 		else if (e.nodes !== null && (Sr(e.nodes.start, e.nodes.end), e.nodes = null), c !== "") {
-			if (D) {
-				zn(O);
-				for (var a = Ce(), o = a; a !== null && (kn(a) !== 8 || zn(a) !== "");) o = a, a = bn(a);
-				if (a === null) throw ve(), pe;
-				la(O, o), s = Se(a);
+			if (O) {
+				zn(k);
+				for (var a = Se(), o = a; a !== null && (kn(a) !== 8 || zn(a) !== "");) o = a, a = bn(a);
+				if (a === null) throw _e(), fe;
+				la(k, o), s = xe(a);
 			} else {
-				var u = Cn(r ? "svg" : i ? "math" : "template", r ? he : i ? ge : void 0);
+				var u = Cn(r ? "svg" : i ? "math" : "template", r ? me : i ? he : void 0);
 				qn(u, c);
 				var d = r || i ? u : u.content;
 				if (la(yn(d), jn(d)), r || i) for (; yn(d);) Pn(s, yn(d));
@@ -2538,7 +2538,7 @@ function Wa(e, t, n) {
 			var i = !1, a = {};
 			mr(() => {
 				var e = n();
-				Ri(e), i && Oe(a, e) && (a = e, r.update(e));
+				Ri(e), i && De(a, e) && (a = e, r.update(e));
 			}), i = !0;
 		}
 		if (r?.destroy) return () => r.destroy();
@@ -2555,10 +2555,10 @@ function Ga(e, t) {
 }
 // node_modules/svelte/src/internal/client/dom/elements/class.js
 function Ka(e, t, n, r, i, a) {
-	var o = e[ce];
-	if (D || o !== n || o === void 0) {
+	var o = e[se];
+	if (O || o !== n || o === void 0) {
 		var s = Ta(n, r, a);
-		D && s === Wn(e, "class") || (s == null ? Gn(e, "class") : t ? e.className = s : En(e, "class", s)), e[ce] = n;
+		O && s === Wn(e, "class") || (s == null ? Gn(e, "class") : t ? e.className = s : En(e, "class", s)), e[se] = n;
 	} else if (a && i !== a) for (var c in a) {
 		var l = !!a[c];
 		(i == null || l !== !!i[c]) && er(e, c, l);
@@ -2573,10 +2573,10 @@ function qa(e, t = {}, n, r) {
 	}
 }
 function Ja(e, t, n, r) {
-	var i = e[le];
-	if (D || i !== t) {
+	var i = e[ce];
+	if (O || i !== t) {
 		var a = Oa(t, r);
-		D && a === Wn(e, "style") || (a == null ? Gn(e, "style") : $n(e, a)), e[le] = t;
+		O && a === Wn(e, "style") || (a == null ? Gn(e, "style") : $n(e, a)), e[ce] = t;
 	} else r && (Array.isArray(r) ? (qa(e, n?.[0], r[0]), qa(e, n?.[1], r[1], "important")) : qa(e, n, r));
 	return r;
 }
@@ -2608,7 +2608,7 @@ function Za(t, n) {
 function Qa(t, n, r = !1) {
 	if (t.multiple) {
 		if (n == null) return;
-		if (!e(n)) return ye();
+		if (!e(n)) return ve();
 		for (var i of t.options) i.selected = n.includes(to(i));
 	} else {
 		for (i of t.options) if (dn(to(i), n)) {
@@ -2664,9 +2664,9 @@ function no(e) {
 	return !1;
 }
 // node_modules/svelte/src/internal/client/dom/elements/attributes.js
-var ro = Symbol("class"), io = Symbol("style"), ao = Symbol("is custom element"), oo = Symbol("is html"), so = fe ? "link" : "LINK", co = fe ? "input" : "INPUT", lo = fe ? "option" : "OPTION", uo = fe ? "select" : "SELECT";
+var ro = Symbol("class"), io = Symbol("style"), ao = Symbol("is custom element"), oo = Symbol("is html"), so = de ? "link" : "LINK", co = de ? "input" : "INPUT", lo = de ? "option" : "OPTION", uo = de ? "select" : "SELECT";
 function fo(e) {
-	if (D) {
+	if (O) {
 		var t = !1, n = () => {
 			if (!t) {
 				if (t = !0, Kn(e, "value")) {
@@ -2679,7 +2679,7 @@ function fo(e) {
 				}
 			}
 		};
-		e[de] = n, qe(n), Nr();
+		e[ue] = n, Ke(n), Nr();
 	}
 }
 function po(e, t) {
@@ -2692,16 +2692,16 @@ function mo(e, t) {
 }
 function X(e, t, n, r) {
 	var i = _o(e);
-	if (!(D && (i[t] = Wn(e, t), t === "src" || t === "srcset" || t === "href" && An(e) === so))) {
+	if (!(O && (i[t] = Wn(e, t), t === "src" || t === "srcset" || t === "href" && An(e) === so))) {
 		var a = i[t];
-		a !== (i[t] = n) && (n == null ? Gn(e, t) : typeof n != "string" && yo(e).has(t) ? e[t] = n : (!D || typeof n != "number" && typeof n != "boolean" || a !== String(n)) && En(e, t, n));
+		a !== (i[t] = n) && (n == null ? Gn(e, t) : typeof n != "string" && yo(e).has(t) ? e[t] = n : (!O || typeof n != "number" && typeof n != "boolean" || a !== String(n)) && En(e, t, n));
 	}
 }
 function ho(e, t, n, r, i = !1, a = !1) {
-	D && i && An(e) === co && ("defaultValue" in n || "defaultChecked" in n || fo(e));
+	O && i && An(e) === co && ("defaultValue" in n || "defaultChecked" in n || fo(e));
 	var o = _o(e), s = o[ao], c = !o[oo];
-	let l = D && s;
-	l && xe(!1);
+	let l = O && s;
+	l && be(!1);
 	var u = t || {}, d = An(e) === lo, f = An(e) === uo;
 	try {
 		for (var p in t) !(p in n) && p[0] + p[1] !== "$$" && (n[p] = null);
@@ -2756,14 +2756,14 @@ function ho(e, t, n, r, i = !1, a = !1) {
 										Gn(n, y), Un(n, e), Vn(n, r ? e : !1);
 									}
 								} else Gn(e, i), y === "value" && (e.__value = null);
-							} else b && nt != null ? (y === "defaultValue" ? Hn(e, l) : Un(e, l), y in o && (o[y] = me)) : b || (s || typeof l != "string") && m.has(y) ? (e[y] = l, y in o && (o[y] = me)) : (nt != null || typeof l != "function") && X(e, y, l, a);
+							} else b && nt != null ? (y === "defaultValue" ? Hn(e, l) : Un(e, l), y in o && (o[y] = pe)) : b || (s || typeof l != "string") && m.has(y) ? (e[y] = l, y in o && (o[y] = pe)) : (nt != null || typeof l != "function") && X(e, y, l, a);
 						}
 					}
 				}
 			}
 		}
 	} finally {
-		l && xe(!0);
+		l && be(!0);
 	}
 	return u;
 }
@@ -2793,7 +2793,7 @@ function go(e, t, n = [], r = [], i = [], a, o = !1, s = !1) {
 	});
 }
 function _o(e) {
-	return e[se] ??= {
+	return e[oe] ??= {
 		[ao]: An(e).includes("-"),
 		[oo]: nt == null && e.namespaceURI === "http://www.w3.org/1999/xhtml"
 	};
@@ -2821,7 +2821,7 @@ function bo(e, t, n = t) {
 				o === s && s === c && l > c ? (e.selectionStart = l, e.selectionEnd = l) : (e.selectionStart = o, e.selectionEnd = Math.min(s, l));
 			}
 		}
-	}), (D && e.defaultValue !== e.value || Li(t) == null && e.value) && (n(To(e) ? Eo(e.value) : e.value), gt !== null && r.add(gt)), mr(() => {
+	}), (O && e.defaultValue !== e.value || Li(t) == null && e.value) && (n(To(e) ? Eo(e.value) : e.value), gt !== null && r.add(gt)), mr(() => {
 		var n = t();
 		e === document.activeElement && r.has(wt) || To(e) && n === Eo(e.value) || (e.type !== "date" || n || e.value) && n !== e.value && (e.value = n ?? "");
 	});
@@ -2836,13 +2836,13 @@ function So(e, t, n, r, i = r) {
 		a && (e = wo(o, e, n.checked)), i(e);
 	}, () => i(a ? [] : null)), mr(() => {
 		var e = r();
-		D && n.defaultChecked !== n.checked ? s = !0 : a ? (e ||= [], n.checked = e.includes(n.__value)) : n.checked = dn(n.__value, e);
+		O && n.defaultChecked !== n.checked ? s = !0 : a ? (e ||= [], n.checked = e.includes(n.__value)) : n.checked = dn(n.__value, e);
 	}), sr(() => {
 		var e = o.indexOf(n);
 		e !== -1 && o.splice(e, 1);
-	}), xo.has(o) || (xo.add(o), qe(() => {
+	}), xo.has(o) || (xo.add(o), Ke(() => {
 		o.sort((e, t) => e.compareDocumentPosition(t) === 4 ? -1 : 1), xo.delete(o);
-	})), qe(() => {
+	})), Ke(() => {
 		if (s) {
 			var e = a ? wo(o, e, n.checked) : o.find((e) => e.checked)?.__value;
 			i(e);
@@ -2852,7 +2852,7 @@ function So(e, t, n, r, i = r) {
 function Co(e, t, n = t) {
 	Ir(e, "change", (t) => {
 		n(t ? e.defaultChecked : e.checked);
-	}), (D && e.defaultChecked !== e.checked || Li(t) == null) && n(e.checked), mr(() => {
+	}), (O && e.defaultChecked !== e.checked || Li(t) == null) && n(e.checked), mr(() => {
 		e.checked = !!t();
 	});
 }
@@ -2869,10 +2869,10 @@ function Eo(e) {
 }
 // node_modules/svelte/src/internal/client/dom/elements/bindings/this.js
 function Do(e, t) {
-	return e === t || e?.[ie] === t;
+	return e === t || e?.[re] === t;
 }
 function Oo(e = et(), t, n, r) {
-	var i = Qe.r, a = V;
+	var i = Ze.r, a = V;
 	return pr(() => {
 		var o, s;
 		return mr(() => {
@@ -2921,11 +2921,11 @@ function Z(e, t, n, r) {
 	var i = !0, o = !!(n & 8), s = !!(n & 16), c = r, l = !0, u = void 0, d = () => s && i ? (u ??= at(r), U(u)) : (l && (l = !1, c = s ? Li(r) : r), c);
 	let f;
 	if (o) {
-		var p = ie in e || oe in e;
+		var p = re in e || ae in e;
 		f = a(e, t)?.set ?? (p && t in e ? (n) => e[t] = n : void 0);
 	}
 	var m, h = !1;
-	o ? [m, h] = Mo(() => e[t]) : m = e[t], m === void 0 && r !== void 0 && (m = d(), f && (i && Le(t), f(m)));
+	o ? [m, h] = Mo(() => e[t]) : m = e[t], m === void 0 && r !== void 0 && (m = d(), f && (i && Ie(t), f(m)));
 	var g = i ? () => {
 		var n = e[t];
 		return n === void 0 ? d() : (l = !0, n);
@@ -2953,13 +2953,13 @@ function Z(e, t, n, r) {
 }
 // node_modules/svelte/src/index-client.js
 function No(e) {
-	Qe === null && Ae("onMount"), cr(() => {
+	Ze === null && ke("onMount"), cr(() => {
 		let t = Li(e);
 		if (typeof t == "function") return t;
 	});
 }
 function Po(e) {
-	Qe === null && Ae("onDestroy"), No(() => () => Li(e));
+	Ze === null && ke("onDestroy"), No(() => () => Li(e));
 }
 // node_modules/svelte/src/internal/disclose-version.js
 hn(), typeof window < "u" && ((globalThis.__svelte ??= {}).v ??= new Set()).add("5");
@@ -3008,6 +3008,9 @@ function Bo(e) {
 			items: o
 		};
 	}
+	function i(t, r) {
+		return n(r === "editor" ? e.sendEvent("guest_run_started", t) : e.sendEvent("run_started", t));
+	}
 	return {
 		trickId: e.id,
 		watchAccess(e) {
@@ -3034,12 +3037,12 @@ function Bo(e) {
 		importChunkAdded: (t) => n(e.sendEvent("import_chunk_added", t)),
 		importPreview: (t) => n(e.query("import_preview", t)),
 		importFinished: (t) => n(e.sendEvent("import_finished", t)),
-		companySearchStarted: (t) => n(e.sendEvent("company_search_started", t)),
+		companySearchStarted: (t, r = "owner") => n(r === "teammate" ? e.sendEvent("guest_company_search_started", t) : e.sendEvent("company_search_started", t)),
 		listRuns: (t) => n(e.query("list_runs", t)),
 		runStopped: (t) => n(e.sendEvent("run_stopped", t)),
-		runResumed: async ({ id: t, review: r }) => r?.column_id ? {
+		runResumed: async ({ id: t, review: r }, a = "owner") => r?.column_id ? {
 			ok: !0,
-			left: (await n(e.sendEvent("run_started", {
+			left: (await i({
 				column_id: r.column_id,
 				scope: r.scope,
 				row_ids: JSON.stringify({
@@ -3049,14 +3052,14 @@ function Bo(e) {
 				redo: !1,
 				expected_rows: r.left,
 				expected_cost: r.resume_cost ?? 0
-			}))).rows
-		} : n(e.sendEvent("run_resumed", { id: t })),
+			}, a)).rows
+		} : n(a === "editor" ? e.sendEvent("guest_run_resumed", { id: t }) : e.sendEvent("run_resumed", { id: t })),
 		columnSaved: (t) => n(e.sendEvent("column_saved", t)),
 		runPreview: (t) => n(e.query("run_preview", {
 			...t,
 			row_ids: JSON.stringify({ ids: JSON.parse(t.row_ids) })
 		})),
-		runStarted: (t) => n(e.sendEvent("run_started", t)),
+		runStarted: (e, t = "owner") => i(e, t),
 		tableDuplicated: (t) => n(e.sendEvent("table_duplicated", t)),
 		tregStatus: () => n(e.query("treg_status")),
 		tregConnected: (t) => n(e.sendEvent("treg_connected", t)),
@@ -3123,7 +3126,7 @@ function Go(e) {
 // com.juanelojga.leads/ui/src/lib/Field.svelte
 var Ko = G("<option> </option>"), qo = G("<select></select>"), Jo = G("<div><textarea></textarea></div>"), Yo = G("<input/>"), Xo = G("<div><input/></div>"), Zo = G("<div> </div>"), Qo = G("<div><div class=\"pana-field__labels\"><label class=\"pana-field__label\"> </label></div> <div class=\"pana-field__control\"><!></div> <!></div>");
 function $(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "value", 15), r = Z(t, "hint", 3, ""), i = Z(t, "error", 3, ""), a = Z(t, "kind", 3, "text"), o = Z(t, "disabled", 3, !1), s = Z(t, "placeholder", 3, ""), c = M(() => ({
 		id: t.id,
 		"aria-invalid": i() ? !0 : void 0,
@@ -3132,7 +3135,7 @@ function $(e, t) {
 	var l = Qo();
 	let u;
 	var d = F(l), f = F(d), p = L(f, !0);
-	k(d);
+	A(d);
 	var m = R(d, 2), h = F(m), g = (e) => {
 		var r = qo(), i = (e) => t.onchange?.(e.currentTarget.value);
 		go(r, () => ({
@@ -3145,7 +3148,7 @@ function $(e, t) {
 			z(() => {
 				q(r, U(t).label), i !== (i = U(t).value) && (n.value = (n.__value = i) ?? "");
 			}), K(e, n);
-		}), k(r), eo(r, n), K(e, r);
+		}), A(r), eo(r, n), K(e, r);
 	}, _ = (e) => {
 		var r = Jo();
 		let a;
@@ -3160,7 +3163,7 @@ function $(e, t) {
 			class: "pana-text-area__control",
 			placeholder: s(),
 			oninput: u
-		})), k(r), z(() => a = Ka(r, 1, "pana-text-area", null, a, {
+		})), A(r), z(() => a = Ka(r, 1, "pana-text-area", null, a, {
 			"pana-text-area--error": !!i(),
 			"pana-text-area--disabled": o()
 		})), bo(l, n), K(e, r);
@@ -3192,14 +3195,14 @@ function $(e, t) {
 			placeholder: s(),
 			value: n(),
 			oninput: d
-		}), void 0, void 0, void 0, void 0, !0), k(r), Wa(r, (e, t) => Uo?.(e, t), () => ["PanaTextInput"]), z(() => l = Ka(r, 1, "pana-text-input", null, l, {
+		}), void 0, void 0, void 0, void 0, !0), A(r), Wa(r, (e, t) => Uo?.(e, t), () => ["PanaTextInput"]), z(() => l = Ka(r, 1, "pana-text-input", null, l, {
 			"pana-text-input--error": !!i(),
 			"pana-text-input--disabled": o()
 		})), K(e, r);
 	};
 	J(h, (e) => {
 		t.options ? e(g) : a() === "textarea" ? e(_, 1) : a() === "checkbox" ? e(v, 2) : e(y, -1);
-	}), k(m);
+	}), A(m);
 	var b = R(m, 2), x = (e) => {
 		var n = Zo();
 		let a;
@@ -3210,9 +3213,9 @@ function $(e, t) {
 	};
 	J(b, (e) => {
 		(i() || r()) && e(x);
-	}), k(l), z(() => {
+	}), A(l), z(() => {
 		u = Ka(l, 1, "pana-field", null, u, { "pana-field--disabled": o() }), X(f, "for", t.id), q(p, t.label);
-	}), K(e, l), j();
+	}), K(e, l), $e();
 }
 // node_modules/svelte/src/reactivity/set.js
 var $o = [
@@ -3517,7 +3520,7 @@ function ws(e) {
 	if (e.type === "choice" || e.settings.answer === "choice") return [t, ..._s(e.settings.choices ?? [])];
 }
 function Ts(e) {
-	return e.type === "message_draft" ? "Up to " + e.settings.max_words + " words. Changing the message returns this person to Pending and clears the earlier citations. Runs keep your wording." : e.type === "work_email" ? "A typed address is Probable. Runs skip it until you clear it." : ys(e.type) ? "Runs skip values changed by hand. Clear this value to include it again." : e.builtin === "domain" ? "Enter a domain like example.com." : e.type === "date" ? "Use YYYY-MM-DD." : e.type === "link" ? "Use a domain or an HTTP or HTTPS link." : "";
+	return e.type === "message_draft" ? "Up to " + e.settings.max_words + " words. Changing the message returns this person to Pending and clears the earlier citations. Runs keep your wording." : e.type === "work_email" ? "A typed address is Probable. Runs skip it until you clear it." : ys(e.type) ? "Runs skip values changed by hand. Clear this value to include it again." : e.builtin === "domain" ? "Enter example.com or https://example.com/about. Only the domain is saved." : e.type === "date" ? "Use YYYY-MM-DD." : e.type === "link" ? "Use a domain or an HTTP or HTTPS link." : "";
 }
 var Es = (e) => /^https?:\/\//i.test(e) ? e : "", Ds = new Intl.DateTimeFormat(void 0, { dateStyle: "medium" });
 function Os(e) {
@@ -4074,18 +4077,18 @@ var qs = () => ({
 			table: this.route.table,
 			view: this.view
 		}) - 1), history.replaceState({
-			leads: Ue(this.route),
+			leads: He(this.route),
 			position: n
 		}, "");
 	}
 	attachColumn(e) {
-		this.route.column = e, history.replaceState({ leads: Ue(this.route) }, "");
+		this.route.column = e, history.replaceState({ leads: He(this.route) }, "");
 	}
 	attachImport(e) {
-		this.route.table = e, history.replaceState({ leads: Ue(this.route) }, "");
+		this.route.table = e, history.replaceState({ leads: He(this.route) }, "");
 	}
 	async open(e, t = !1) {
-		return t || this.#G(e), history[t ? "replaceState" : "pushState"]({ leads: Ue(e) }, ""), this.#K(e);
+		return t || this.#G(e), history[t ? "replaceState" : "pushState"]({ leads: He(e) }, ""), this.#K(e);
 	}
 	#K(e, t) {
 		return clearTimeout(this.#B), e.table !== this.route.table && (this.view = this.#R[t?.viewId ?? -1]?.view ?? qs(), this.table = null, this.row = null, this.columns = [], this.runs = [], this.tableSpending = void 0, this.testRows = [], this.page = Xs(), this.#V.clear()), this.decision?.resolve(!1), this.route = e, this.problem = "", this.notice = this.nextNotice, this.nextNotice = "", this.ready = !1, this.changing = !1, this.#L = t, this.#z = !0, this.refresh();
@@ -4173,7 +4176,7 @@ var qs = () => ({
 		if (n !== this.#F || (i && !r && (r = i.table_id, this.route = {
 			...e,
 			table: r
-		}, history.replaceState({ leads: Ue(this.route) }, "")), !r)) return;
+		}, history.replaceState({ leads: He(this.route) }, "")), !r)) return;
 		let a = r, o = t && this.table?.role === "owner" ? null : await this.api.getTable({ id: r });
 		if (n !== this.#F) return;
 		if (o && this.table && o.table.role !== this.table.role && (this.#W("table", o.table), this.table = o.table, this.decision?.resolve(!1), this.notice = "Your role changed to " + {
@@ -4303,7 +4306,7 @@ var qs = () => ({
 		}, clearTimeout(this.#B), n ? (this.#F++, this.#B = setTimeout(() => void this.refresh(), n)) : this.refresh();
 	}
 	changeView(e, t = 0) {
-		this.route.emailStatus && e.filters && (delete this.route.emailStatus, history.replaceState({ leads: Ue(this.route) }, "")), this.changing = !0;
+		this.route.emailStatus && e.filters && (delete this.route.emailStatus, history.replaceState({ leads: He(this.route) }, "")), this.changing = !0;
 		let n = this.table?.kind === "people" && Object.keys(e).length === 1 && e.offset !== void 0;
 		Object.assign(this.view, {
 			offset: 0,
@@ -4347,7 +4350,7 @@ var qs = () => ({
 	}
 }, tc = G("<form class=\"stack setup\" novalidate=\"\"><!> <div class=\"grant svelte-vrfusd\"><!> <!></div> <p class=\"secondary\">Viewers can read and export. Editors can also make changes, run research and approve people.\n        Changing an Editor to Viewer stops their runs on that table. A read-only share in Pana\n        limits access to Viewer. Anyone with full access can still open every table.</p> <div class=\"actions\"><button type=\"submit\" class=\"pana-button pana-button--primary\"> </button></div></form>"), nc = G("<div class=\"pana-empty-state\" role=\"status\"><div class=\"pana-empty-state__text\"><h2 class=\"pana-empty-state__title\">No tables yet</h2> <p class=\"pana-empty-state__description\">Ask Pana “Create a company table called Hospitals” or use New table.</p></div> <div class=\"pana-empty-state__actions\"><button type=\"button\" id=\"access-new-table\" class=\"pana-button pana-button--primary\">New table</button></div></div>"), rc = G("<button type=\"button\" role=\"radio\" class=\"pana-segmented__item\"> </button>"), ic = G("<p id=\"access-result\" tabindex=\"-1\"> </p>"), ac = G("<div class=\"pana-empty-state\" role=\"status\"><div class=\"pana-empty-state__text\"><h2 class=\"pana-empty-state__title\">No teammates yet</h2> <p class=\"pana-empty-state__description\"> </p></div></div>"), oc = G("<span class=\"pana-list__description\">Hasn't opened Pana Leads yet</span>"), sc = G("<span class=\"pana-list__description\">Read-only in Pana · Viewer until their share allows changes</span>"), cc = G("<span class=\"pana-list__description\">Last visit <time> </time></span> <!>", 1), lc = G("<span role=\"status\">Saving…</span>"), uc = G("<option> </option>"), dc = G("<li class=\"pana-list__item svelte-vrfusd\"><div class=\"pana-list__content svelte-vrfusd\"><span class=\"pana-list__title\"> </span> <!></div> <span class=\"pana-list__end svelte-vrfusd\"><!> <select class=\"pana-selector svelte-vrfusd\"></select> <button type=\"button\" class=\"pana-button pana-button--secondary pana-button--sm\"> </button></span></li>"), fc = G("<ul class=\"pana-list pana-list--divided pana-list--wrap\" role=\"list\"></ul>"), pc = G("<p class=\"secondary\">No table roles assigned.</p>"), mc = G("<section><h2> </h2> <p class=\"secondary\"> </p> <!></section>"), hc = G("<!> <!>", 1), gc = G("<li class=\"pana-list__item svelte-vrfusd\"><div class=\"pana-list__content svelte-vrfusd\"><span class=\"pana-list__title\"> </span> <time class=\"pana-list__description\"> </time></div> <span class=\"pana-list__end svelte-vrfusd\"><span class=\"pana-badge\"> </span></span></li>"), _c = G("<ul class=\"pana-list pana-list--divided pana-list--wrap\" role=\"list\" aria-label=\"Teammate visits\"></ul>"), vc = G("<div class=\"pana-empty-state pana-empty-state--compact\" role=\"status\"><div class=\"pana-empty-state__text\"><h2 class=\"pana-empty-state__title\">No teammate visits yet</h2> <p class=\"pana-empty-state__description\">Once a teammate opens Pana Leads, ask Pana “Who has visited Pana Leads?”</p></div></div>"), yc = G("<div class=\"stack\"><div><h1 id=\"screen-heading\" tabindex=\"-1\">Access</h1> <p class=\"secondary\">Share Pana Leads in Pana first. Then give each teammate access to the tables they need.</p></div> <!></div> <div class=\"stack\"><div class=\"pana-segmented pana-segmented--fill\" role=\"radiogroup\" aria-label=\"Show access by\"></div> <!> <!></div>", 1);
 function bc(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "store", 7), r = M(() => n().access), i = M(() => n().accessDraft), a = [{
 		value: "viewer",
 		label: "Viewer"
@@ -4502,40 +4505,40 @@ function bc(e, t) {
 				}
 			});
 		}
-		k(o);
+		A(o);
 		var d = R(o, 4), p = F(d), m = L(p, !0);
-		k(d), k(t), z(() => {
+		A(d), A(t), z(() => {
 			p.disabled = U(h) || !U(l), X(p, "aria-busy", n().busy === "grant"), q(m, n().busy === "grant" ? "Saving…" : "Give access");
 		}), $i("submit", t, (e) => {
 			e.preventDefault(), U(l) && b(U(l), U(i).email, U(i).role === "editor" ? "editor" : "viewer");
 		}), K(e, t);
 	}, E = (e) => {
 		var t = nc(), r = L(R(F(t), 2));
-		k(t), W("click", r, () => n().open({ screen: "new" })), K(e, t);
+		A(t), W("click", r, () => n().open({ screen: "new" })), K(e, t);
 	};
 	J(w, (e) => {
 		U(r).tables.length ? e(T) : e(E, -1);
-	}), k(C);
-	var ee = R(C, 2), te = F(ee);
-	Y(te, 20, () => ["tables", "visits"], (e) => e, (e, t) => {
+	}), A(C);
+	var D = R(C, 2), ee = F(D);
+	Y(ee, 20, () => ["tables", "visits"], (e) => e, (e, t) => {
 		var n = rc(), r = L(n, !0);
 		z(() => {
 			X(n, "aria-checked", U(d) === t), X(n, "tabindex", U(d) === t ? 0 : -1), X(n, "data-value", t), q(r, t === "tables" ? "Tables" : "Last visits");
 		}), K(e, n);
-	}), k(te), Wa(te, (e, t) => Uo?.(e, t), () => ["PanaSegmented"]);
-	var ne = R(te, 2), re = (e) => {
+	}), A(ee), Wa(ee, (e, t) => Uo?.(e, t), () => ["PanaSegmented"]);
+	var te = R(ee, 2), ne = (e) => {
 		var t = ic(), n = L(t, !0);
 		z(() => {
 			X(t, "role", U(p) ? "alert" : "status"), q(n, U(p) || U(m));
 		}), K(e, t);
 	};
-	J(ne, (e) => {
-		(U(p) || U(m)) && e(re);
+	J(te, (e) => {
+		(U(p) || U(m)) && e(ne);
 	});
-	var ie = R(ne, 2), ae = (e) => {
+	var re = R(te, 2), ie = (e) => {
 		var t = hc(), i = I(t), o = (e) => {
 			var t = ac(), n = F(t), i = L(R(F(n), 2));
-			k(n), k(t), z((e) => q(i, `Use the form above to add a Viewer or Editor. Ask Pana “Who can see ${e ?? ""}?”`), [() => s(U(r).tables[0])]), K(e, t);
+			A(n), A(t), z((e) => q(i, `Use the form above to add a Viewer or Editor. Ask Pana “Who can see ${e ?? ""}?”`), [() => s(U(r).tables[0])]), K(e, t);
 		}, c = M(() => U(r).tables.length && !U(r).tables.some((e) => e.people.length));
 		J(i, (e) => {
 			U(c) && e(o);
@@ -4548,7 +4551,7 @@ function bc(e, t) {
 						K(e, oc());
 					}, g = (e) => {
 						var t = cc(), n = I(t), r = R(F(n)), a = L(r, !0);
-						k(n);
+						A(n);
 						var o = R(n, 2), s = (e) => {
 							K(e, sc());
 						};
@@ -4560,7 +4563,7 @@ function bc(e, t) {
 					};
 					J(p, (e) => {
 						U(r).seen ? U(i) && e(g, 1) : e(m);
-					}), k(l);
+					}), A(l);
 					var v = R(l, 2), y = F(v), S = (e) => {
 						K(e, lc());
 					};
@@ -4573,50 +4576,50 @@ function bc(e, t) {
 						z(() => {
 							q(r, U(t).label), i !== (i = U(t).value) && (n.value = (n.__value = i) ?? "");
 						}), K(e, n);
-					}), k(C);
+					}), A(C);
 					var w;
 					$a(C);
 					var T = R(C, 2), E = L(T, !0);
-					k(v), k(c), z((e, t) => {
+					A(v), A(c), z((e, t) => {
 						q(f, U(r).email), X(C, "aria-busy", U(o) && n().busy === "change"), X(C, "aria-label", `Role for ${U(r).email ?? ""} on ${e ?? ""}`), C.disabled = U(h), w !== (w = U(r).role) && (C.value = (C.__value = w) ?? "", Qa(C, w)), T.disabled = U(h), X(T, "aria-label", `Remove ${U(r).email ?? ""} from ${t ?? ""}`), X(T, "aria-busy", U(o) && n().busy === "remove-access"), q(E, U(o) && n().busy === "remove-access" ? "Removing…" : "Remove");
 					}, [() => s(U(t)), () => s(U(t))]), W("change", C, (e) => {
 						let n = e.currentTarget.value;
 						e.currentTarget.value = U(r).role, n !== U(r).role && b(U(t), U(r).email, n === "editor" ? "editor" : "viewer", e.currentTarget);
 					}), W("click", T, () => x(U(t), U(r))), K(e, c);
-				}), k(r), z((e) => X(r, "aria-label", `Access to ${e ?? ""}`), [() => s(U(t))]), K(e, r);
+				}), A(r), z((e) => X(r, "aria-label", `Access to ${e ?? ""}`), [() => s(U(t))]), K(e, r);
 			}, p = (e) => {
 				K(e, pc());
 			};
 			J(d, (e) => {
 				U(t).people.length ? e(f) : e(p, -1);
-			}), k(r), z((e) => {
+			}), A(r), z((e) => {
 				X(r, "aria-labelledby", `sharing-${U(t).id ?? ""}`), X(i, "id", `sharing-${U(t).id ?? ""}`), q(o, e), q(l, `Created by ${(U(t).created_by === "owner" ? "the owner" : U(t).created_by) ?? ""}`);
 			}, [() => s(U(t))]), K(e, r);
 		}), K(e, t);
-	}, oe = (e) => {
+	}, ae = (e) => {
 		var t = _c();
 		Y(t, 21, () => U(r).teammates, (e) => e.email, (e, t) => {
 			var n = gc(), r = F(n), i = F(r), a = L(i, !0), o = R(i, 2), s = L(o, !0);
-			k(r);
+			A(r);
 			var c = R(r, 2), l = L(F(c), !0);
-			k(c), k(n), z((e) => {
+			A(c), A(n), z((e) => {
 				q(a, U(t).email), X(o, "datetime", U(t).last_seen), q(s, e), q(l, U(t).permission === "read" ? "Read-only" : "Can write");
 			}, [() => fs(U(t).last_seen)]), K(e, n);
-		}), k(t), K(e, t);
-	}, se = (e) => {
+		}), A(t), K(e, t);
+	}, oe = (e) => {
 		K(e, vc());
 	};
-	J(ie, (e) => {
-		U(d) === "tables" ? e(ae) : U(r).teammates.length ? e(oe, 1) : e(se, -1);
-	}), k(ee), W("change", te, (e) => {
+	J(re, (e) => {
+		U(d) === "tables" ? e(ie) : U(r).teammates.length ? e(ae, 1) : e(oe, -1);
+	}), A(D), W("change", ee, (e) => {
 		e instanceof CustomEvent && P(d, e.detail.value, !0);
-	}), K(e, S), j();
+	}), K(e, S), $e();
 }
 ea(["click", "change"]);
 // com.juanelojga.leads/ui/src/lib/AddContacts.svelte
 var xc = G("<p id=\"list-file-error\" role=\"alert\"> </p>"), Sc = G("<form class=\"stack setup\" novalidate=\"\"><!> <div class=\"pana-field\"><label class=\"pana-file-input\" data-pana-file-input=\"\"><span class=\"pana-file-input__text\">Choose a list file</span> <input class=\"pana-file-input__native\" type=\"file\" id=\"entries-file\" accept=\".txt,.csv,text/plain,text/csv\"/></label> <ul class=\"pana-file-input__files\"></ul> <!></div> <!> <div class=\"actions\"><button class=\"pana-button pana-button--secondary\" type=\"button\">Cancel</button> <button class=\"pana-button pana-button--primary\" type=\"submit\"> </button></div></form>");
 function Cc(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "store", 7), r = Z(t, "feedback", 15), i = M(() => n().contactDraft), a = M(() => U(i).file), o = M(() => [U(i).text, U(a).text].join("\n").split(/\r\n?|\n/).map((e) => e.trim()).filter(Boolean)), s = M(() => U(a).reading || !!n().busy), c = N(""), l = N("");
 	function u(e) {
 		U(a).files.length && window.PanaFileInput?.add(e, U(a).files);
@@ -4687,14 +4690,14 @@ function Cc(e, t) {
 		});
 	}
 	var g = R(h, 2), _ = F(g), v = R(F(_), 2);
-	k(_), Wa(_, (e) => u?.(e));
+	A(_), Wa(_, (e) => u?.(e));
 	var y = R(_, 2), b = R(y, 2), x = (e) => {
 		var t = xc(), n = L(t, !0);
 		z(() => q(n, U(a).error || U(c))), K(e, t);
 	};
 	J(b, (e) => {
 		(U(a).error || U(l) === "entries-file") && e(x);
-	}), k(g);
+	}), A(g);
 	var S = R(g, 2);
 	{
 		let e = M(() => !!n().busy), t = M(() => U(l) === "entries-reason" ? U(c) : "");
@@ -4717,15 +4720,15 @@ function Cc(e, t) {
 		});
 	}
 	var C = R(S, 2), w = F(C), T = R(w, 2), E = L(T, !0);
-	k(C), k(m), z(() => {
+	A(C), A(m), z(() => {
 		_.inert = !!n().busy, v.disabled = U(s), X(v, "aria-invalid", !!U(a).error || U(l) === "entries-file" && !!U(c)), X(v, "aria-describedby", U(a).error || U(l) === "entries-file" ? "list-file-error" : void 0), y.inert = !!n().busy, w.disabled = !!n().busy, T.disabled = U(s), X(T, "aria-busy", U(s)), q(E, U(a).reading ? "Reading…" : n().busy === "add-entries" ? "Adding…" : "Add to list");
-	}), $i("submit", m, p), W("click", w, () => f()), K(e, m), j();
+	}), $i("submit", m, p), W("click", w, () => f()), K(e, m), $e();
 }
 ea(["click"]);
 // com.juanelojga.leads/ui/src/screens/Contacts.svelte
 var wc = G("<button type=\"button\" id=\"add-entries\" class=\"pana-button pana-button--primary\"> </button>"), Tc = G("<p role=\"status\"> </p>"), Ec = G("<button class=\"pana-button pana-button--secondary\" type=\"button\">Clear search</button>"), Dc = G("<p role=\"alert\"> </p>"), Oc = G("<div class=\"pana-skeleton\" aria-hidden=\"true\" style=\"--pana-skeleton-height: 48px\"></div>"), kc = G("<span class=\"pana-list__description\"> </span>"), Ac = G("<li class=\"pana-list__item\"><div class=\"pana-list__content\"><span class=\"pana-list__title\"> </span> <!> <span class=\"pana-list__description\"> <time class=\"svelte-ts0oc2\"> </time></span></div> <span class=\"pana-list__end\"><button type=\"button\" class=\"pana-button pana-button--secondary pana-button--sm\"> </button></span></li>"), jc = G("<ul class=\"pana-list pana-list--divided pana-list--wrap\" role=\"list\" aria-label=\"Do not contact entries\"></ul>"), Mc = G("<div class=\"pana-empty-state\" role=\"status\"><div class=\"pana-empty-state__text\"><h2 class=\"pana-empty-state__title\"> </h2> <p class=\"pana-empty-state__description\"> </p></div></div>"), Nc = G("<nav class=\"heading\" aria-label=\"Entry pages\"><button class=\"pana-button pana-button--secondary\" type=\"button\">Previous</button> <span class=\"secondary\"> </span> <button class=\"pana-button pana-button--secondary\" type=\"button\">Next</button></nav>"), Pc = G("<div class=\"stack\"><div class=\"search\"><!> <!></div> <!> <section class=\"stack\" id=\"entries\" aria-label=\"Entries\" tabindex=\"-1\"><!> <!></section></div>"), Fc = G("<p class=\"secondary\">You can add entries. Only the owner can view the full list or remove an entry.</p>"), Ic = G("<div class=\"stack\"><div class=\"heading\"><h1 id=\"screen-heading\" tabindex=\"-1\">Do not contact</h1> <!></div> <p class=\"secondary\">Every table skips these emails and domains in people searches, email checks and CSV exports. A\n    domain also covers its subdomains.</p></div> <!> <!> <!>", 1);
 function Lc(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "store", 7), r = M(() => n().contactPage), i = M(() => n().contactView), a = M(() => n().contactDraft), o = N("");
 	async function s() {
 		U(a).open = !0, P(c, P(o, ""), !0), await H(), Q("entries-text");
@@ -4762,7 +4765,7 @@ function Lc(e, t) {
 	};
 	J(g, (e) => {
 		U(a).open || e(_);
-	}), k(h), we(2), k(m);
+	}), A(h), Ce(2), A(m);
 	var v = R(m, 2), y = (e) => {
 		Cc(e, {
 			get store() {
@@ -4804,7 +4807,7 @@ function Lc(e, t) {
 		};
 		J(s, (e) => {
 			U(i).search && e(p);
-		}), k(a);
+		}), A(a);
 		var m = R(a, 2), h = (e) => {
 			var t = Dc(), n = L(t, !0);
 			z(() => q(n, U(c))), K(e, t);
@@ -4830,19 +4833,19 @@ function Lc(e, t) {
 					U(t).reason && e(c);
 				});
 				var u = R(s, 2), f = F(u), p = R(f), m = L(p, !0);
-				k(u), k(i);
+				A(u), A(i);
 				var h = R(i, 2), g = F(h), _ = L(g, !0);
-				k(h), k(r), z((e, r, i) => {
+				A(h), A(r), z((e, r, i) => {
 					q(o, e), q(f, `${U(t).added_by ?? ""} · `), X(p, "datetime", U(t).added_at), q(m, r), X(g, "id", `remove-${U(t).id ?? ""}`), X(g, "aria-label", `Remove ${i ?? ""}`), g.disabled = !!n().busy, X(g, "aria-busy", n().busy === "remove-" + U(t).id), q(_, n().busy === "remove-" + U(t).id ? "Removing…" : "Remove");
 				}, [
 					() => l(U(t)),
 					() => fs(U(t).added_at),
 					() => l(U(t))
 				]), W("click", g, () => d(U(t))), K(e, r);
-			}), k(t), K(e, t);
+			}), A(t), K(e, t);
 		}, b = (e) => {
 			var t = Mc(), n = F(t), r = F(n), a = L(r, !0), o = L(R(r, 2), !0);
-			k(n), k(t), z(() => {
+			A(n), A(t), z(() => {
 				q(a, U(i).search ? "No matching entries" : "No entries yet"), q(o, U(i).search ? "Try another search or clear your search." : "Ask Pana: ana@acme.example asked us to stop");
 			}), K(e, t);
 		};
@@ -4851,19 +4854,19 @@ function Lc(e, t) {
 		});
 		var x = R(_, 2), S = (e) => {
 			var t = Nc(), a = F(t), o = R(a, 2), s = L(o), c = R(o, 2);
-			k(t), z(() => {
+			A(t), z(() => {
 				a.disabled = !U(i).cursors.length || !!n().busy, q(s, `Page ${U(i).cursors.length + 1}`), c.disabled = !U(r).next || !!n().busy;
 			}), W("click", a, () => f(U(i).cursors.slice(0, -1))), W("click", c, () => f([...U(i).cursors, U(r).next])), K(e, t);
 		};
 		J(x, (e) => {
 			!n().changing && (U(r).next || U(i).cursors.length) && e(S);
-		}), k(g), k(t), z(() => X(g, "aria-busy", n().changing)), K(e, t);
+		}), A(g), A(t), z(() => X(g, "aria-busy", n().changing)), K(e, t);
 	}, w = (e) => {
 		K(e, Fc());
 	};
 	J(S, (e) => {
 		n().owner ? e(C) : e(w, -1);
-	}), K(e, p), j();
+	}), K(e, p), $e();
 }
 ea(["click"]);
 // com.juanelojga.leads/ui/src/lib/remove.ts
@@ -4955,7 +4958,7 @@ async function Hc(e, t, n) {
 // com.juanelojga.leads/ui/src/lib/ApprovalBadge.svelte
 var Uc = G("<span> </span>");
 function Wc(e, t) {
-	A(t, !0);
+	j(t, !0);
 	var n = Uc();
 	let r;
 	var i = L(n, !0);
@@ -4964,12 +4967,12 @@ function Wc(e, t) {
 			"pana-badge--success": t.approval === "approved",
 			"pana-badge--error": t.approval === "rejected"
 		}), q(i, us[t.approval]);
-	}), K(e, n), j();
+	}), K(e, n), $e();
 }
 // com.juanelojga.leads/ui/src/lib/PersonReview.svelte
 var Gc = G("<strong id=\"approval-reason\">Do not contact</strong>"), Kc = G("<span class=\"secondary\"> <time> </time></span>"), qc = G("<p role=\"status\">Pending again because the message changed. Review it before approving.</p>"), Jc = G("<p id=\"approval-reason\" class=\"secondary\"> </p>"), Yc = G("<button id=\"undo\" type=\"button\" class=\"pana-button pana-button--ghost\"> </button>"), Xc = G("<p role=\"alert\"> </p>"), Zc = G("<p role=\"status\"> </p>"), Qc = G("<li class=\"pana-list__item\"><div class=\"pana-list__content\"><span class=\"pana-list__title\"> </span> <span class=\"pana-list__description\"> <time> </time></span></div></li>"), $c = G("<details class=\"panel\"><summary class=\"pana-button pana-button--secondary pana-button--sm\"> </summary> <ul class=\"pana-list pana-list--divided pana-list--wrap\" role=\"list\" aria-label=\"Decision history\"></ul></details>"), el = G("<p class=\"secondary\">No decisions yet.</p>"), tl = G("<section class=\"stack setup\"><div class=\"toolbar\"><!> <!> <!></div> <p> </p> <!> <!> <!> <div class=\"toolbar\"><button id=\"approve\" type=\"button\" class=\"pana-button pana-button--primary\"> </button> <button id=\"reject\" type=\"button\" class=\"pana-button pana-button--secondary\"> </button> <!></div> <!> <!> <!></section>");
 function nl(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "store", 7), r = M(() => t.row.cells.find((e) => e.type === "work_email")), i = M(() => t.row.cells.find((e) => e.type === "message_draft")), a = {
 		approved: "Approved",
 		rejected: "Rejected",
@@ -5026,13 +5029,13 @@ function nl(e, t) {
 	});
 	var _ = R(h, 2), v = (e) => {
 		var n = Kc(), r = F(n), i = R(r), a = L(i, !0);
-		k(n), z((e) => {
+		A(n), z((e) => {
 			q(r, `${t.row.decided_by ?? ""} · `), X(i, "datetime", t.row.decided_at), q(a, e);
 		}, [() => fs(t.row.decided_at)]), K(e, n);
 	};
 	J(_, (e) => {
 		t.row.decided_by && t.row.decided_at && e(v);
-	}), k(f);
+	}), A(f);
 	var y = R(f, 2), b = L(y), x = R(y, 2);
 	Ua(x, () => t.children);
 	var S = R(x, 2), C = (e) => {
@@ -5048,51 +5051,51 @@ function nl(e, t) {
 	J(w, (e) => {
 		!n().viewer && U(l) && !t.row.blocked && e(T);
 	});
-	var E = R(w, 2), ee = F(E), te = L(ee, !0), ne = R(ee, 2), re = L(ne, !0), ie = R(ne, 2), ae = (e) => {
+	var E = R(w, 2), D = F(E), ee = L(D, !0), te = R(D, 2), ne = L(te, !0), re = R(te, 2), ie = (e) => {
 		var t = Yc(), r = L(t, !0);
 		z(() => {
 			t.disabled = n().viewer || !!n().busy, X(t, "aria-busy", n().busy === "undo"), q(r, n().busy === "undo" ? "Undoing…" : "Undo");
 		}), W("click", t, () => u("undo")), K(e, t);
 	};
-	J(ie, (e) => {
-		t.row.approval !== "pending" && e(ae);
-	}), k(E);
-	var oe = R(E, 2), se = (e) => {
+	J(re, (e) => {
+		t.row.approval !== "pending" && e(ie);
+	}), A(E);
+	var ae = R(E, 2), oe = (e) => {
 		var t = Xc(), n = L(t, !0);
 		z(() => q(n, U(o))), K(e, t);
 	};
-	J(oe, (e) => {
-		U(o) && e(se);
+	J(ae, (e) => {
+		U(o) && e(oe);
 	});
-	var ce = R(oe, 2), le = (e) => {
+	var se = R(ae, 2), ce = (e) => {
 		var t = Zc(), n = L(t, !0);
 		z(() => q(n, U(s))), K(e, t);
 	};
-	J(ce, (e) => {
-		U(s) && U(c) === t.row.approval && e(le);
+	J(se, (e) => {
+		U(s) && U(c) === t.row.approval && e(ce);
 	});
-	var ue = R(ce, 2), de = (e) => {
+	var le = R(se, 2), ue = (e) => {
 		var n = $c(), r = F(n), i = L(r), o = R(r, 2);
 		Y(o, 21, () => t.row.decisions, ka, (e, t) => {
 			var n = Qc(), r = F(n), i = F(r), o = L(i, !0), s = R(i, 2), c = F(s), l = R(c), u = L(l, !0);
-			k(s), k(r), k(n), z((e) => {
+			A(s), A(r), A(n), z((e) => {
 				q(o, U(t).changed === "message" ? "Returned to Pending after the message changed" : a[U(t).action]), q(c, `${U(t).by ?? ""} · `), X(l, "datetime", U(t).at), q(u, e);
 			}, [() => fs(U(t).at)]), K(e, n);
-		}), k(o), k(n), z(() => q(i, `Decision history (${t.row.decisions.length ?? ""})`)), K(e, n);
-	}, fe = (e) => {
+		}), A(o), A(n), z(() => q(i, `Decision history (${t.row.decisions.length ?? ""})`)), K(e, n);
+	}, de = (e) => {
 		K(e, el());
 	};
-	J(ue, (e) => {
-		t.row.decisions?.length ? e(de) : e(fe, -1);
-	}), k(d), z(() => {
-		X(d, "aria-label", `Review ${t.name ?? ""}`), q(b, `${(t.row.company?.name || "No company") ?? ""} · ${(U(r)?.value || "No work email") ?? ""}${U(r)?.email_status ? " · " + ps[U(r).email_status] : ""}`), ee.disabled = n().viewer || !!n().busy || !!U(l) || t.row.approval === "approved", X(ee, "aria-describedby", !n().viewer && U(l) ? "approval-reason" : void 0), X(ee, "aria-busy", n().busy === "approve"), q(te, n().busy === "approve" ? "Approving…" : "Approve"), ne.disabled = n().viewer || !!n().busy || t.row.approval === "rejected", X(ne, "aria-busy", n().busy === "reject"), q(re, n().busy === "reject" ? "Rejecting…" : "Reject");
-	}), W("click", ee, () => u("approve")), W("click", ne, () => u("reject")), K(e, d), j();
+	J(le, (e) => {
+		t.row.decisions?.length ? e(ue) : e(de, -1);
+	}), A(d), z(() => {
+		X(d, "aria-label", `Review ${t.name ?? ""}`), q(b, `${(t.row.company?.name || "No company") ?? ""} · ${(U(r)?.value || "No work email") ?? ""}${U(r)?.email_status ? " · " + ps[U(r).email_status] : ""}`), D.disabled = n().viewer || !!n().busy || !!U(l) || t.row.approval === "approved", X(D, "aria-describedby", !n().viewer && U(l) ? "approval-reason" : void 0), X(D, "aria-busy", n().busy === "approve"), q(ee, n().busy === "approve" ? "Approving…" : "Approve"), te.disabled = n().viewer || !!n().busy || t.row.approval === "rejected", X(te, "aria-busy", n().busy === "reject"), q(ne, n().busy === "reject" ? "Rejecting…" : "Reject");
+	}), W("click", D, () => u("approve")), W("click", te, () => u("reject")), K(e, d), $e();
 }
 ea(["click"]);
 // com.juanelojga.leads/ui/src/lib/EmailBadge.svelte
 var rl = G("<span> </span>");
 function il(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = M(() => t.cell?.email_status), r = M(() => t.cell?.state ?? "empty"), i = M(() => U(n) ? ps[U(n)] : U(r) === "empty" ? ps.never : $s[U(r)]);
 	var a = rl();
 	let o;
@@ -5105,7 +5108,7 @@ function il(e, t) {
 			"pana-badge--purple": U(r) === "checking",
 			"pana-badge--error": U(r) === "failed"
 		}), q(s, U(i));
-	}), K(e, a), j();
+	}), K(e, a), $e();
 }
 // com.juanelojga.leads/ui/src/lib/Evidence.svelte
 var al = (e, t = d) => {
@@ -5123,7 +5126,7 @@ var al = (e, t = d) => {
 	}), K(e, n);
 }, ol = G("<a class=\"pana-link pana-link--underline\" target=\"_blank\" rel=\"noopener noreferrer\"> </a>"), sl = G("<span class=\"pana-list__title evidence\"> </span>"), cl = G("<div class=\"toolbar\"><!> <!></div>"), ll = G("<span class=\"pana-list__title evidence\"><!></span>"), ul = G("<span class=\"pana-list__description\"> <!></span>"), dl = G("<span class=\"pana-list__description\"> </span> <!>", 1), fl = G("<span class=\"pana-list__description\"> </span>"), pl = G("<span class=\"pana-list__description\"><!><!></span>"), ml = G("<span class=\"pana-list__description\"> <time> </time></span>"), hl = G("<li class=\"pana-list__item\"><div class=\"pana-list__content\"><span class=\"pana-list__title\"> </span> <span class=\"pana-list__description\"><time> </time> · <!></span></div></li>"), gl = G("<div class=\"alternatives svelte-1dq3r4s\"><span class=\"pana-list__description\">Facts used</span> <ul class=\"pana-list pana-list--divided pana-list--wrap\" role=\"list\" aria-label=\"Facts used\"></ul></div>"), _l = G("<li class=\"pana-list__item\"><div class=\"pana-list__content\"><span class=\"pana-list__title\"> </span> <span class=\"pana-list__description\"> <!></span></div></li>"), vl = G("<div class=\"alternatives svelte-1dq3r4s\"><span class=\"pana-list__description\"> </span> <ul class=\"pana-list pana-list--divided pana-list--wrap\" role=\"list\" aria-label=\"Other candidates\"></ul></div>"), yl = G("<!> <!> <!> <!> <!> <!> <!> <!>", 1);
 function bl(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = M(() => t.type === "work_email"), r = M(() => t.cell.candidates?.filter((e) => e.email !== t.cell.value) ?? []), i = M(() => t.cell.candidates?.find((e) => e.email === t.cell.value));
 	var a = yl(), o = I(a), s = (e) => {
 		var n = cl(), r = F(n), i = (e) => {
@@ -5134,7 +5137,7 @@ function bl(e, t) {
 			t.cell.value && e(i);
 		}), il(R(r, 2), { get cell() {
 			return t.cell;
-		} }), k(n), K(e, n);
+		} }), A(n), K(e, n);
 	}, c = (e) => {
 		var n = ll(), r = F(n), i = (e) => {
 			al(e, () => t.cell.value);
@@ -5144,7 +5147,7 @@ function bl(e, t) {
 		};
 		J(r, (e) => {
 			t.type === "link" && t.cell.state === "done" ? e(i) : e(a, -1);
-		}), k(n), K(e, n);
+		}), A(n), K(e, n);
 	};
 	J(o, (e) => {
 		U(n) ? e(s) : e(c, -1);
@@ -5153,7 +5156,7 @@ function bl(e, t) {
 		var n = dl(), r = I(n), i = L(r, !0);
 		Y(R(r, 2), 17, () => t.cell.checks ?? [], ka, (e, t) => {
 			var n = ul(), r = F(n);
-			al(R(r), () => U(t).source), k(n), z(() => q(r, `${U(t).criterion ?? ""} · ${U(t).met ? "Supported" : "Unconfirmed"} · ${U(t).evidence ?? ""} `)), K(e, n);
+			al(R(r), () => U(t).source), A(n), z(() => q(r, `${U(t).criterion ?? ""} · ${U(t).met ? "Supported" : "Unconfirmed"} · ${U(t).evidence ?? ""} `)), K(e, n);
 		}), z(() => q(i, t.cell.company_match === "candidate" ? "Candidate · Check every requirement against the search brief." : "Confirmed match")), K(e, n);
 	};
 	J(l, (e) => {
@@ -5173,7 +5176,7 @@ function bl(e, t) {
 		};
 		J(r, (e) => {
 			U(i) && e(a);
-		}), al(R(r), () => t.cell.source), k(n), K(e, n);
+		}), al(R(r), () => t.cell.source), A(n), K(e, n);
 	};
 	J(p, (e) => {
 		t.cell.source && e(m);
@@ -5187,7 +5190,7 @@ function bl(e, t) {
 	});
 	var _ = R(h, 2), v = (e) => {
 		var n = ml(), r = F(n, !0), i = R(r), a = L(i, !0);
-		k(n), z((e) => {
+		A(n), z((e) => {
 			q(r, t.cell.by_hand ? "Changed by hand · " : ""), X(i, "datetime", t.cell.date), q(a, e);
 		}, [() => Os(t.cell.date)]), K(e, n);
 	};
@@ -5198,10 +5201,10 @@ function bl(e, t) {
 		var n = gl(), r = R(F(n), 2);
 		Y(r, 21, () => t.cell.facts_used, (e) => e.id, (e, t) => {
 			var n = hl(), r = F(n), i = F(r), a = L(i), o = R(i, 2), s = F(o), c = L(s, !0);
-			al(R(s, 2), () => U(t).source), k(o), k(r), k(n), z((e) => {
+			al(R(s, 2), () => U(t).source), A(o), A(r), A(n), z((e) => {
 				q(a, `${U(t).column ?? ""} · ${U(t).value ?? ""}`), X(s, "datetime", U(t).date), q(c, e);
 			}, [() => Os(U(t).date)]), K(e, n);
-		}), k(r), k(n), K(e, n);
+		}), A(r), A(n), K(e, n);
 	};
 	J(y, (e) => {
 		t.cell.facts_used?.length && e(b);
@@ -5210,26 +5213,26 @@ function bl(e, t) {
 		var n = vl(), i = F(n), a = L(i, !0), o = R(i, 2);
 		Y(o, 21, () => U(r), ka, (e, t) => {
 			var n = _l(), r = F(n), i = F(r), a = L(i, !0), o = R(i, 2), s = F(o);
-			al(R(s), () => U(t).source), k(o), k(r), k(n), z(() => {
+			al(R(s), () => U(t).source), A(o), A(r), A(n), z(() => {
 				q(a, U(t).email), q(s, `${U(t).published ? "Published" : "Inferred"} · `);
 			}), K(e, n);
-		}), k(o), k(n), z(() => q(a, t.cell.value ? "Other candidates" : "Candidates tried")), K(e, n);
+		}), A(o), A(n), z(() => q(a, t.cell.value ? "Other candidates" : "Candidates tried")), K(e, n);
 	};
 	J(x, (e) => {
 		U(r).length && e(S);
-	}), K(e, a), j();
+	}), K(e, a), $e();
 }
 // com.juanelojga.leads/ui/src/lib/Icon.svelte
 function xl(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "class", 3, "pana-icon pana-icon--sm");
 	var r = da();
-	Ha(I(r), () => Vo(t.name, n())), K(e, r), j();
+	Ha(I(r), () => Vo(t.name, n())), K(e, r), $e();
 }
 // com.juanelojga.leads/ui/src/screens/Row.svelte
 var Sl = G("<span class=\"pana-list__end\"><button type=\"button\" class=\"pana-button pana-button--ghost pana-button--sm\">Edit</button></span>"), Cl = G("<form class=\"stack grow\" novalidate=\"\"><!> <div class=\"actions\"><button type=\"button\" class=\"pana-button pana-button--secondary\">Cancel</button> <button type=\"submit\" class=\"pana-button pana-button--primary\"> </button></div></form>"), wl = G("<div class=\"heading\"><span class=\"pana-list__description\"> </span> <!></div>"), Tl = G("<span class=\"pana-list__description\"> </span>"), El = G("<button class=\"cell-link\" type=\"button\" id=\"linked-company\"> </button>"), Dl = G("<!> <!>", 1), Ol = G("<div class=\"pana-list__content\"><!> <!></div> <!>", 1), kl = G("<li class=\"pana-list__item\"><!></li>"), Al = G("<p class=\"secondary\">You can view this table</p>"), jl = G("<nav class=\"heading\" aria-label=\"Rows in the current view\"><button type=\"button\" class=\"pana-button pana-button--secondary pana-icon-button\" aria-label=\"Previous row\"><!></button> <span class=\"secondary\"><!></span> <button type=\"button\" class=\"pana-button pana-button--secondary pana-icon-button\" aria-label=\"Next row\"><!></button></nav>"), Ml = G("<ul class=\"pana-list pana-list--wrap\" role=\"list\" aria-label=\"Message draft\"><!></ul>"), Nl = G("<div><h2>Remove or delete</h2> <p class=\"secondary\">Remove row affects this table only. Delete person applies across all tables.</p></div>"), Pl = G("<button type=\"button\" id=\"delete-person\" class=\"pana-button pana-button--destructive\"> </button>"), Fl = G("<p role=\"alert\"> </p>"), Il = G("<div><p class=\"secondary\"> </p> <h1 id=\"screen-heading\" tabindex=\"-1\"> </h1> <!></div> <!>  <!> <ul class=\"pana-list pana-list--divided pana-list--wrap\" role=\"list\" aria-label=\"Values\"></ul> <div class=\"danger\"><!> <div class=\"toolbar\"><button id=\"remove-rows\" type=\"button\">Remove row</button> <!></div> <!></div>", 1);
 function Ll(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = (e, t = d) => {
 		var n = Sl(), r = L(n);
 		z((e) => {
@@ -5270,13 +5273,13 @@ function Ll(e, t) {
 				});
 			}
 			var o = R(a, 2), c = F(o), l = R(c, 2), d = L(l, !0);
-			k(o), k(n), z(() => {
+			A(o), A(n), z(() => {
 				c.disabled = !!i().busy, l.disabled = !!i().busy, X(l, "aria-busy", i().busy === "save"), q(d, i().busy === "save" ? "Saving…" : "Save value");
 			}), $i("submit", n, h), W("click", c, m), K(e, n);
 		}, f = (e) => {
 			var o = Ol(), s = I(o), c = F(s), l = (e) => {
 				var r = wl(), i = F(r), a = L(i, !0), o = R(i, 2);
-				n(o, t), k(r), z(() => q(a, t().name)), K(e, r);
+				n(o, t), A(r), z(() => q(a, t().name)), K(e, r);
 			}, u = (e) => {
 				var n = Tl(), r = L(n, !0);
 				z(() => q(r, t().name)), K(e, n);
@@ -5311,7 +5314,7 @@ function Ll(e, t) {
 			};
 			J(d, (e) => {
 				U(r)?.builtin === "company" && U(a).company?.row_id ? e(f) : e(p, -1);
-			}), k(s);
+			}), A(s);
 			var m = R(s, 2), h = (e) => {
 				n(e, t);
 			};
@@ -5321,7 +5324,7 @@ function Ll(e, t) {
 		};
 		J(c, (e) => {
 			!i().viewer && U(r) && U(s)?.column === t().column_id ? e(l) : e(f, -1);
-		}), k(o), K(e, o);
+		}), A(o), K(e, o);
 	}, i = Z(t, "store", 7), a = M(() => i().row), o = M(() => U(a).cells.find((e) => i().columns.find((t) => t.id === e.column_id)?.builtin === "name")?.value ?? "Row " + U(a).id), s = M(() => i().drafts.edits[U(a).id]), c = M(() => i().page.items.findIndex((e) => e.id === U(a).id)), l = M(() => i().route.rowOffset ?? i().view.offset), u = N(""), f = N("");
 	async function p(e) {
 		P(u, ""), i().drafts.edits[U(a).id] = {
@@ -5358,10 +5361,10 @@ function Ll(e, t) {
 	};
 	J(C, (e) => {
 		i().viewer && e(w);
-	}), k(v);
+	}), A(v);
 	var T = R(v, 2), E = (e) => {
 		var t = jl(), n = F(t);
-		xl(F(n), { name: "arrow-left-01" }), k(n);
+		xl(F(n), { name: "arrow-left-01" }), A(n);
 		var r = R(n, 2), a = F(r), o = (e) => {
 			var t = ua();
 			z((e, n) => q(t, `${e ?? ""} of ${n ?? ""}`), [() => (U(l) + U(c) + 1).toLocaleString(), () => i().page.matching.toLocaleString()]), K(e, t);
@@ -5371,16 +5374,16 @@ function Ll(e, t) {
 		};
 		J(a, (e) => {
 			U(c) >= 0 ? e(o) : e(s, -1);
-		}), k(r);
+		}), A(r);
 		var u = R(r, 2);
-		xl(F(u), { name: "arrow-right-01" }), k(u), k(t), z(() => {
+		xl(F(u), { name: "arrow-right-01" }), A(u), A(t), z(() => {
 			n.disabled = !!i().busy || (i().page.previous === void 0 ? U(c) + U(l) === 0 : !i().page.previous), u.disabled = !!i().busy || (i().page.following === void 0 ? U(c) + U(l) + 1 >= i().page.matching : !i().page.following);
 		}), W("click", n, () => i().stepRow(-1)), W("click", u, () => i().stepRow(1)), K(e, t);
 	};
 	J(T, (e) => {
 		(U(c) !== -1 || i().page.previous !== void 0) && e(E);
 	});
-	var ee = R(T, 2), te = (e) => {
+	var D = R(T, 2), ee = (e) => {
 		var t = da();
 		ba(I(t), () => U(a).id, (e) => {
 			nl(e, {
@@ -5397,55 +5400,55 @@ function Ll(e, t) {
 					var n = da();
 					Y(I(n), 17, () => U(a).cells.filter((e) => e.type === "message_draft"), (e) => e.column_id, (e, t) => {
 						var n = Ml(), i = F(n);
-						r(i, () => U(t)), k(n), K(e, n);
+						r(i, () => U(t)), A(n), K(e, n);
 					}), K(e, n);
 				},
 				$$slots: { default: !0 }
 			});
 		}), K(e, t);
 	};
-	J(ee, (e) => {
-		U(a).approval && e(te);
+	J(D, (e) => {
+		U(a).approval && e(ee);
 	});
-	var ne = R(ee, 2);
-	Y(ne, 21, () => U(a).cells.filter((e) => e.type !== "message_draft"), (e) => e.column_id, (e, t) => {
+	var te = R(D, 2);
+	Y(te, 21, () => U(a).cells.filter((e) => e.type !== "message_draft"), (e) => e.column_id, (e, t) => {
 		r(e, () => U(t));
-	}), k(ne);
-	var re = R(ne, 2), ie = F(re), ae = (e) => {
+	}), A(te);
+	var ne = R(te, 2), re = F(ne), ie = (e) => {
 		K(e, Nl());
 	};
-	J(ie, (e) => {
-		U(a).approval && e(ae);
+	J(re, (e) => {
+		U(a).approval && e(ie);
 	});
-	var oe = R(ie, 2), se = F(oe);
-	let ce;
-	var le = R(se, 2), ue = (e) => {
+	var ae = R(re, 2), oe = F(ae);
+	let se;
+	var ce = R(oe, 2), le = (e) => {
 		var t = Pl(), n = L(t, !0);
 		z(() => {
 			t.disabled = i().viewer || !!i().busy, X(t, "aria-busy", i().busy === "delete-person"), q(n, i().busy === "delete-person" ? "Deleting…" : "Delete person");
 		}), W("click", t, async () => P(f, await Hc(i(), U(a), U(o)), !0)), K(e, t);
 	};
-	J(le, (e) => {
-		U(a).approval && e(ue);
-	}), k(oe);
-	var de = R(oe, 2), fe = (e) => {
+	J(ce, (e) => {
+		U(a).approval && e(le);
+	}), A(ae);
+	var ue = R(ae, 2), de = (e) => {
 		var t = Fl(), n = L(t, !0);
 		z(() => q(n, U(f))), K(e, t);
 	};
-	J(de, (e) => {
-		U(f) && e(fe);
-	}), k(re), z(() => {
-		q(b, i().table?.name), q(S, U(o)), ce = Ka(se, 1, "pana-button", null, ce, {
+	J(ue, (e) => {
+		U(f) && e(de);
+	}), A(ne), z(() => {
+		q(b, i().table?.name), q(S, U(o)), se = Ka(oe, 1, "pana-button", null, se, {
 			"pana-button--secondary": !!U(a).approval,
 			"pana-button--destructive": !U(a).approval
-		}), X(se, "aria-busy", i().busy === "remove"), se.disabled = i().viewer || !!i().busy;
-	}), W("click", se, g), K(e, _), j();
+		}), X(oe, "aria-busy", i().busy === "remove"), oe.disabled = i().viewer || !!i().busy;
+	}), W("click", oe, g), K(e, _), $e();
 }
 ea(["click"]);
 // com.juanelojga.leads/ui/src/screens/AddRow.svelte
 var Rl = G("<p id=\"value-0\" tabindex=\"-1\" role=\"alert\"> </p>"), zl = G("<div><h1 id=\"screen-heading\" tabindex=\"-1\">Add row</h1> <p class=\"secondary\"> </p></div> <form class=\"stack\" novalidate=\"\"><!> <!> <div class=\"actions\"><button type=\"submit\" class=\"pana-button pana-button--primary\"> </button></div></form>", 1);
 function Bl(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "store", 7), r = n().route, i = n().route.table;
 	n().drafts.rows[i] ??= {};
 	let a = n().drafts.rows[i], o = M(() => n().columns.filter(bs)), s = N(""), c = N(0);
@@ -5471,7 +5474,7 @@ function Bl(e, t) {
 		}
 	}
 	var u = zl(), d = I(u), f = L(R(F(d), 2), !0);
-	k(d);
+	A(d);
 	var p = R(d, 2), m = F(p);
 	Y(m, 17, () => U(o), (e) => e.id, (e, t) => {
 		{
@@ -5515,14 +5518,14 @@ function Bl(e, t) {
 		U(s) && !U(c) && e(g);
 	});
 	var _ = R(h, 2), v = F(_), y = L(v, !0);
-	k(_), k(p), z(() => {
+	A(_), A(p), z(() => {
 		q(f, n().table?.name), v.disabled = !!n().busy, X(v, "aria-busy", !!n().busy), q(y, n().busy ? "Saving…" : "Save row");
-	}), $i("submit", p, l), K(e, u), j();
+	}), $i("submit", p, l), K(e, u), $e();
 }
 // com.juanelojga.leads/ui/src/lib/Formula.svelte
 var Vl = G("<div class=\"pana-banner-frame\" role=\"alert\"><div class=\"pana-banner pana-banner--neutral\"><div class=\"pana-banner__content\"><div class=\"pana-banner__title\"> </div></div> <div class=\"pana-banner__end\"><button type=\"button\" class=\"pana-button pana-button--secondary pana-button--sm\">Try again</button></div></div></div>"), Hl = G("<tr><td> </td><td class=\"evidence\"> </td></tr>"), Ul = G("<table class=\"pana-table pana-table--align-top\" aria-label=\"First five rows\"><thead><tr><th scope=\"col\">Name</th><th scope=\"col\">Result</th></tr></thead><tbody></tbody></table>"), Wl = G("<div class=\"pana-empty-state pana-empty-state--compact\" role=\"status\"><div class=\"pana-empty-state__text\"><h2 class=\"pana-empty-state__title\">The formula is valid</h2> <p class=\"pana-empty-state__description\"> </p></div></div>"), Gl = G("<div class=\"pana-skeleton\" aria-hidden=\"true\" style=\"--pana-skeleton-height: 32px\"></div>"), Kl = G("<section aria-label=\"Formula preview\" class=\"stack\"><!> <!></section>"), ql = G("<!> <!>", 1);
 function Jl(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "value", 15), r = N(void 0), i = N(""), a = N(!1), o = N(0), s = N(!1), c = Promise.resolve();
 	cr(() => {
 		let e = n(), l = String(t.store.route.table);
@@ -5583,9 +5586,9 @@ function Jl(e, t) {
 	var d = R(u, 2), f = (e) => {
 		var n = Kl(), i = F(n), c = (e) => {
 			var t = Vl(), n = F(t), i = F(n), a = L(F(i));
-			k(i);
+			A(i);
 			var s = L(R(i, 2));
-			k(n), k(t), z(() => q(a, `Couldn’t load the preview.${U(r) ? " Showing earlier results." : ""}`)), W("click", s, () => an(o)), K(e, t);
+			A(n), A(t), z(() => q(a, `Couldn’t load the preview.${U(r) ? " Showing earlier results." : ""}`)), W("click", s, () => an(o)), K(e, t);
 		};
 		J(i, (e) => {
 			U(a) && e(c);
@@ -5594,43 +5597,43 @@ function Jl(e, t) {
 			var t = Ul(), n = R(F(t));
 			Y(n, 21, () => U(r).items, (e) => e.row_id, (e, t) => {
 				var n = Hl(), r = F(n), i = L(r, !0), a = L(R(r), !0);
-				k(n), z(() => {
+				A(n), z(() => {
 					X(n, "data-key", U(t).row_id), q(i, U(t).name), q(a, U(t).error ? "Failed · " + U(t).error : U(t).result || "Empty");
 				}), K(e, n);
-			}), k(n), k(t), K(e, t);
+			}), A(n), A(t), K(e, t);
 		}, d = (e) => {
 			var n = Wl(), r = F(n), i = L(R(F(r), 2));
-			k(r), k(n), z(() => q(i, `Add a row to see a result. Ask Pana “Add ${t.store.table?.kind === "people" ? "Alex" : "Atlas at atlas.example"} to ${t.store.table?.name ?? ""}”.`)), K(e, n);
+			A(r), A(n), z(() => q(i, `Add a row to see a result. Ask Pana “Add ${t.store.table?.kind === "people" ? "Alex" : "Atlas at atlas.example"} to ${t.store.table?.name ?? ""}”.`)), K(e, n);
 		}, f = (e) => {
 			K(e, Gl());
 		};
 		J(l, (e) => {
 			U(r)?.items.length ? e(u) : U(r) ? e(d, 1) : U(s) && e(f, 2);
-		}), k(n), z(() => X(n, "aria-busy", U(s))), K(e, n);
+		}), A(n), z(() => X(n, "aria-busy", U(s))), K(e, n);
 	}, p = M(() => n().trim());
 	J(d, (e) => {
 		U(p) && e(f);
-	}), K(e, l), j();
+	}), K(e, l), $e();
 }
 ea(["click"]);
 // com.juanelojga.leads/ui/src/lib/TryTreg.svelte
 var Yl = G("<label class=\"pana-switch-field\"><input type=\"checkbox\" role=\"switch\" class=\"pana-switch\" id=\"try-treg\" aria-labelledby=\"try-treg-label\" aria-describedby=\"try-treg-note\"/> <span class=\"pana-switch-field__labels\"><span class=\"pana-switch-field__label\" id=\"try-treg-label\">If Pana finds nothing, try treg<span aria-hidden=\"true\"> </span></span> <span class=\"pana-switch-field__description\" id=\"try-treg-note\"> </span></span></label>");
 function Xl(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "checked", 15), r = Z(t, "disabled", 3, !1), i = Z(t, "error", 3, ""), a = M(() => t.status?.connected && t.status.problem !== "token");
 	var o = Yl(), s = F(o);
 	fo(s);
 	var c = R(s, 2), l = F(c), u = L(R(F(l)), !0);
-	k(l);
+	A(l);
 	var d = R(l, 2), f = L(d, !0);
-	k(c), k(o), z(() => {
+	A(c), A(o), z(() => {
 		s.disabled = r() || !U(a) && !n(), q(u, n() ? " · On" : " · Off"), X(d, "role", i() ? "alert" : void 0), q(f, i() || (U(a) ? t.status?.mock ? "Offline preview. Lookup costs are simulated." : "Lookups can cost money, even without a match." : (t.owner ? "Connect treg to use this" : "Ask the owner to connect treg to use this") + (n() ? ". Turn this off to continue without treg." : "")));
-	}), Co(s, n), K(e, o), j();
+	}), Co(s, n), K(e, o), $e();
 }
 // com.juanelojga.leads/ui/src/lib/NumberField.svelte
 var Zl = G("<div class=\"pana-field__status pana-field__status--error\" role=\"alert\"> </div>"), Ql = G("<div><div class=\"pana-field__labels\"><label class=\"pana-field__label\"> </label></div> <div class=\"pana-field__control\"><div><input class=\"pana-text-input__input pana-number-input__input\" type=\"text\" role=\"spinbutton\"/></div> <!></div></div>");
 function $l(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "disabled", 3, !1), r = Z(t, "error", 3, ""), i = Z(t, "usd", 3, !1), a = Z(t, "min", 3, 1), o = Z(t, "max", 3, 10), s = M(() => t.value.trim() !== "" && Number.isFinite(Number(t.value)) ? Number(t.value) : void 0), c = (e) => t.onchange(e.currentTarget.value);
 	function l(e) {
 		(i() || U(s) === void 0 || !Number.isInteger(U(s)) || U(s) < a() || U(s) > o()) && e.stopPropagation();
@@ -5638,11 +5641,11 @@ function $l(e, t) {
 	var u = Ql();
 	let d;
 	var f = F(u), p = F(f), m = L(p, !0);
-	k(f);
+	A(f);
 	var h = R(f, 2), g = F(h);
 	let _;
 	var v = F(g);
-	fo(v), k(g), Wa(g, (e, t) => Uo?.(e, t), () => ["PanaTextInput"]);
+	fo(v), A(g), Wa(g, (e, t) => Uo?.(e, t), () => ["PanaTextInput"]);
 	var y = R(g, 2), b = (e) => {
 		var n = Zl(), i = L(n, !0);
 		z(() => {
@@ -5651,12 +5654,12 @@ function $l(e, t) {
 	};
 	J(y, (e) => {
 		r() && e(b);
-	}), k(h), k(u), z(() => {
+	}), A(h), A(u), z(() => {
 		d = Ka(u, 1, "pana-field", null, d, { "pana-field--disabled": n() }), X(p, "for", t.id), q(m, t.label), _ = Ka(g, 1, "pana-text-input pana-number-input", null, _, {
 			"pana-text-input--error": !!r(),
 			"pana-text-input--disabled": n()
 		}), X(v, "id", t.id), X(v, "inputmode", i() ? "decimal" : "numeric"), X(v, "aria-valuemin", i() ? 1e-6 : a()), X(v, "aria-valuemax", i() ? void 0 : o()), X(v, "aria-valuenow", U(s)), X(v, "data-step", i() ? "0.000001" : "1"), X(v, "aria-invalid", r() ? !0 : void 0), X(v, "aria-describedby", r() ? t.id + "-error" : void 0), v.readOnly = n(), X(v, "aria-disabled", n() || void 0), po(v, t.value);
-	}), W("input", v, c), W("change", v, c), W("focusout", v, l), K(e, u), j();
+	}), W("input", v, c), W("change", v, c), W("focusout", v, l), K(e, u), $e();
 }
 ea([
 	"input",
@@ -5666,7 +5669,7 @@ ea([
 // com.juanelojga.leads/ui/src/lib/Choices.svelte
 var eu = G("<div class=\"pana-field\"><div class=\"pana-field__labels\"><label class=\"pana-field__label\"> </label></div> <div data-pana-tokenizer=\"\" role=\"group\"><input class=\"pana-tokenizer__input\"/></div> <div> </div></div>");
 function tu(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "titles", 3, !1), r = Z(t, "choices", 15), i = Z(t, "typed", 15), a = M(() => n() ? "titles" : "choices");
 	function o(e, t) {
 		let n = e.querySelector("input"), a = (e) => {
@@ -5692,22 +5695,22 @@ function tu(e, t) {
 		};
 	}
 	var s = eu(), c = F(s), l = F(c), u = L(l, !0);
-	k(c);
+	A(c);
 	var d = R(c, 2);
 	let f;
 	var p = F(d);
-	fo(p), k(d), Wa(d, (e, t) => o?.(e, t), r);
+	fo(p), A(d), Wa(d, (e, t) => o?.(e, t), r);
 	var m = R(d, 2);
 	let h;
 	var g = L(m, !0);
-	k(s), z(() => {
+	A(s), z(() => {
 		X(l, "for", U(a)), q(u, n() ? "Job titles" : "Choices"), f = Ka(d, 1, "pana-tokenizer", null, f, { "pana-tokenizer--error": !!t.error }), X(d, "aria-label", n() ? "Requested roles" : "Answer options"), d.inert = t.disabled, X(p, "id", U(a)), X(p, "aria-invalid", t.error ? !0 : void 0), X(p, "aria-describedby", `${U(a) ?? ""}-status`), p.disabled = t.disabled, X(m, "id", `${U(a) ?? ""}-status`), h = Ka(m, 1, "pana-field__status", null, h, { "pana-field__status--error": !!t.error }), X(m, "role", t.error ? "alert" : void 0), q(g, t.error || (n() ? "Press Enter after each title. Add 1 to 10." : "Press Enter after each choice. Add at least two."));
-	}), bo(p, i), K(e, s), j();
+	}), bo(p, i), K(e, s), $e();
 }
 // com.juanelojga.leads/ui/src/lib/RunCost.svelte
 var nu = G("<p role=\"alert\"> </p>"), ru = G("<p> </p>"), iu = G("<!> <!> <p class=\"secondary\"> <time> </time></p> <p class=\"secondary\"> </p> <p class=\"secondary\"> </p>", 1);
 function au(e, t) {
-	A(t, !0);
+	j(t, !0);
 	var n = iu(), r = I(n), i = (e) => {
 		var n = nu(), r = L(n, !0);
 		z(() => q(r, t.run.cost_warning)), K(e, n);
@@ -5723,7 +5726,7 @@ function au(e, t) {
 		t.run.unsaved_note && e(o);
 	});
 	var s = R(a, 2), c = F(s), l = R(c), u = L(l, !0);
-	k(s);
+	A(s);
 	var d = R(s, 2), f = L(d), p = L(R(d, 2));
 	z((e, n, r, i, a) => {
 		q(c, `Started by ${(t.run.started_by === "owner" ? "the owner" : t.run.started_by) ?? ""} · `), X(l, "datetime", t.run.created_at), q(u, e), q(f, `Worker · ${(t.run.worker && t.run.worker !== "owner" ? t.run.worker : "The owner") ?? ""}`), q(p, `${n ?? ""} · ${r ?? ""} · ${i ?? ""}${t.run.mock && t.run.max_cost ? " simulated" : ""}${a ?? ""}`);
@@ -5733,7 +5736,7 @@ function au(e, t) {
 		() => Qs(t.run.lookups ?? 0, "lookup"),
 		() => js(t.run.real_cost),
 		() => t.run.reserved ? " · " + js(t.run.reserved) + " reserved" : ""
-	]), K(e, n), j();
+	]), K(e, n), $e();
 }
 // com.juanelojga.leads/ui/src/lib/run.ts
 function ou(e) {
@@ -5793,7 +5796,7 @@ async function mu(e, t, n) {
 					row_ids: n.reviewed_rows,
 					expected_rows: n.rows,
 					expected_cost: n.max_cost
-				});
+				}, o.table.role);
 			} catch (e) {
 				c = e;
 			}
@@ -5822,7 +5825,7 @@ async function mu(e, t, n) {
 // com.juanelojga.leads/ui/src/screens/Progress.svelte
 var hu = G("<p role=\"status\"> </p>"), gu = G("<div class=\"pana-banner-frame\" role=\"status\"><div class=\"pana-banner pana-banner--neutral\"><div class=\"pana-banner__content\"><div class=\"pana-banner__title\"> </div></div></div></div>"), _u = G("<button type=\"button\" class=\"pana-button pana-button--secondary pana-button--sm\">Stop</button>"), vu = G("<button type=\"button\" class=\"pana-button pana-button--secondary pana-button--sm\">Resume</button>"), yu = G("<p role=\"alert\"> </p>"), bu = G("<section class=\"progress\"><div class=\"pana-progress-bar\"><div class=\"pana-progress-bar__header\"><span class=\"pana-progress-bar__label\" tabindex=\"-1\"> </span> <span class=\"pana-progress-bar__value\" aria-hidden=\"true\"> </span></div> <div class=\"pana-progress-bar__track-box\"><div class=\"pana-progress-bar__track\" role=\"progressbar\" aria-valuemin=\"0\"><div class=\"pana-progress-bar__fill\"></div></div></div></div> <!> <div class=\"heading\"><div class=\"secondary\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"><p> </p></div> <div class=\"toolbar\"><!> <!></div></div> <!> <!></section>");
 function xu(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "store", 7), r = {
 		balance: "The treg balance is empty. Add credit in treg, then resume.",
 		budget: "This month's budget is used up. Raise it or wait for next month, then resume.",
@@ -5876,7 +5879,7 @@ function xu(e, t) {
 				await n().api.runResumed({
 					id: r,
 					review: t.run
-				});
+				}, n().table?.role);
 			} else await n().api.runStopped({ id: r });
 		} catch (e) {
 			P(f, Zs(e, "Couldn't update the run. Check its progress and try again."), !0);
@@ -5887,64 +5890,64 @@ function xu(e, t) {
 	var g = bu(), _ = F(g);
 	let v;
 	var y = F(_), b = F(y), x = L(b, !0), S = L(R(b, 2));
-	k(y);
+	A(y);
 	var C = L(R(y, 2));
-	k(_);
+	A(_);
 	var w = R(_, 2), T = (e) => {
 		var n = hu(), r = L(n);
 		z((e) => q(r, `${t.run.limit_issue ?? ""} ${e ?? ""} left.`), [() => Qs(t.run.left)]), K(e, n);
 	}, E = (e) => {
 		var a = gu(), o = F(a), s = F(o), c = L(F(s));
-		k(s), k(o), k(a), z((e) => q(c, `${(n().table?.role === "owner" ? r : i)[t.run.paused_reason] ?? ""}
+		A(s), A(o), A(a), z((e) => q(c, `${(n().table?.role === "owner" ? r : i)[t.run.paused_reason] ?? ""}
             ${e ?? ""} left.`), [() => Qs(t.run.left)]), K(e, a);
 	};
 	J(w, (e) => {
 		t.run.limit_issue && !t.run.cost_warning ? e(T) : U(a) && t.run.paused_reason && !t.run.cost_warning && e(E, 1);
 	});
-	var ee = R(w, 2), te = F(ee), ne = L(F(te));
-	k(te);
-	var re = R(te, 2), ie = F(re), ae = (e) => {
+	var D = R(w, 2), ee = F(D), te = L(F(ee));
+	A(ee);
+	var ne = R(ee, 2), re = F(ne), ie = (e) => {
 		var t = _u();
 		z(() => {
 			t.disabled = n().viewer || !!n().busy, X(t, "aria-busy", n().busy === "stop");
 		}), W("click", t, () => h(!1)), K(e, t);
 	};
-	J(ie, (e) => {
-		(t.run.state === "running" || U(a)) && e(ae);
+	J(re, (e) => {
+		(t.run.state === "running" || U(a)) && e(ie);
 	});
-	var oe = R(ie, 2), se = (e) => {
+	var ae = R(re, 2), oe = (e) => {
 		var r = vu();
 		z(() => {
 			r.disabled = n().viewer || !!n().problem || !!(n().running && n().running.id !== t.run.id), X(r, "aria-disabled", !!n().busy || void 0), X(r, "aria-busy", n().busy === "resume" || n().busy === "review");
 		}), W("click", r, () => h(!0)), K(e, r);
 	};
-	J(oe, (e) => {
-		U(o) && e(se);
-	}), k(re), k(ee);
-	var ce = R(ee, 2), le = (e) => {
+	J(ae, (e) => {
+		U(o) && e(oe);
+	}), A(ne), A(D);
+	var se = R(D, 2), ce = (e) => {
 		au(e, { get run() {
 			return t.run;
 		} });
 	};
-	J(ce, (e) => {
-		(t.run.max_cost || t.run.real_cost) && e(le);
+	J(se, (e) => {
+		(t.run.max_cost || t.run.real_cost) && e(ce);
 	});
-	var ue = R(ce, 2), de = (e) => {
+	var le = R(se, 2), ue = (e) => {
 		var t = yu(), n = L(t, !0);
 		z(() => q(n, U(f))), K(e, t);
 	};
-	J(ue, (e) => {
-		U(f) && e(de);
-	}), k(g), z((e, n) => {
-		v = Ja(_, "", v, { "--pana-progress": `${U(c) ?? ""}%` }), X(b, "id", `progress-${t.run.id ?? ""}`), q(x, U(p)), q(S, `${U(s) ?? ""} / ${t.run.total ?? ""}`), X(C, "aria-labelledby", `progress-${t.run.id ?? ""}`), X(C, "aria-valuemax", t.run.total), X(C, "aria-valuenow", U(s)), q(ne, `${U(a) ? "Paused" : t.run.stalled ? "Interrupted" : t.run.state === "stopped" ? "Stopped" : t.run.state === "finished" ? "Finished" : "Running"} · ${e ?? ""}${t.run.failed ? ", " + t.run.failed + " failed" : ""} ·
+	J(le, (e) => {
+		U(f) && e(ue);
+	}), A(g), z((e, n) => {
+		v = Ja(_, "", v, { "--pana-progress": `${U(c) ?? ""}%` }), X(b, "id", `progress-${t.run.id ?? ""}`), q(x, U(p)), q(S, `${U(s) ?? ""} / ${t.run.total ?? ""}`), X(C, "aria-labelledby", `progress-${t.run.id ?? ""}`), X(C, "aria-valuemax", t.run.total), X(C, "aria-valuenow", U(s)), q(te, `${U(a) ? "Paused" : t.run.stalled ? "Interrupted" : t.run.state === "stopped" ? "Stopped" : t.run.state === "finished" ? "Finished" : "Running"} · ${e ?? ""}${t.run.failed ? ", " + t.run.failed + " failed" : ""} ·
         ${n ?? ""} left`);
-	}, [() => ls(t.run), () => Qs(t.run.left)]), K(e, g), j();
+	}, [() => ls(t.run), () => Qs(t.run.left)]), K(e, g), $e();
 }
 ea(["click"]);
 // com.juanelojga.leads/ui/src/screens/Column.svelte
 var Su = G("<button type=\"submit\" class=\"pana-button pana-button--primary\"> </button>"), Cu = G("<p> </p>"), wu = G("<div class=\"stack\"><div role=\"alert\"><p>This column changed in chat. Choose which edits to keep before continuing.</p> <!></div> <div class=\"actions\"><button type=\"button\" class=\"pana-button pana-button--secondary\">Keep my edits</button> <button type=\"button\" class=\"pana-button pana-button--secondary\">Use chat changes</button></div></div>"), Tu = G("<!> <!> <p class=\"secondary\">Choose 20 to 300 words. Changing a message returns the person to Pending. Pana Leads cannot\n      send messages.</p>", 1), Eu = G("<!> <!> <!>", 1), Du = G("<!> <!> <p class=\"secondary\">Choose 1 to 10. People from tests and runs go into the same linked people table.</p>", 1), Ou = G("<p class=\"secondary\"> </p>"), ku = G("<div class=\"fields\"><!> <!></div>"), Au = G("<!> <!>", 1), ju = G("<div class=\"pana-checkbox-input\"><label class=\"pana-checkbox-input__row\"><input type=\"checkbox\" class=\"pana-checkbox\"/> <span class=\"pana-checkbox-input__labels\"><span class=\"pana-checkbox-input__label\">Redo previous answers</span></span></label></div>"), Mu = G("<p class=\"secondary\">Wait for this table’s run to finish or stop it first.</p>"), Nu = G("<p role=\"alert\"> </p>"), Pu = G("<!> <div class=\"heading\"><button id=\"test\" type=\"button\" class=\"pana-button pana-button--secondary\"> </button> <!> <!> <!></div>", 1), Fu = G("<span class=\"pana-list__title\">Empty</span>"), Iu = G("<li class=\"pana-list__item\"><div class=\"pana-list__content\"><span class=\"pana-list__description\"> </span> <!></div></li>"), Lu = G("<h2 tabindex=\"-1\" id=\"test-answers\">Test answers</h2> <!> <ul class=\"pana-list pana-list--divided pana-list--wrap\" role=\"list\" aria-label=\"Test answers\"></ul>", 1), Ru = G("<div class=\"actions\"><!></div>"), zu = G("<div class=\"danger\"><button type=\"button\" class=\"pana-button pana-button--destructive\">Remove column</button> <!></div>"), Bu = G("<div><h1 id=\"screen-heading\" tabindex=\"-1\"> </h1> <p class=\"secondary\"> </p></div> <form class=\"stack\" novalidate=\"\"><!> <!> <!> <!> <!> <!> <!> <!> <!></form> <!>", 1);
 function Vu(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = (e) => {
 		var t = Su(), n = L(t, !0);
 		z(() => {
@@ -6010,7 +6013,7 @@ function Vu(e, t) {
 		});
 		return t.draft && (zs(c), delete r().drafts.columns[U(s)], P(s, Fs(a, t.id), !0), r().drafts.columns[U(s)] = c, r().route === i && r().attachColumn(t.id)), t.id;
 	}
-	async function ee(e) {
+	async function D(e) {
 		if (e.preventDefault(), !(r().busy || U(S))) {
 			r().busy = "column", P(h, "");
 			try {
@@ -6023,7 +6026,7 @@ function Vu(e, t) {
 			}
 		}
 	}
-	async function te() {
+	async function ee() {
 		if (U(b) || U(S) || r().running || r().decision || r().problem) return;
 		P(h, ""), r().busy = "test";
 		let e = !0;
@@ -6044,7 +6047,7 @@ function Vu(e, t) {
 			r().busy = "", await H(), r().route === i && U(h) && Q(U(g));
 		}
 	}
-	async function ne() {
+	async function te() {
 		if (!U(o) || r().busy) return;
 		let { name: e, id: t } = U(o), n = r().table?.name, a = U(o).type === "message_draft" ? "a message" : U(o).type === "work_email" ? "a work email result" : "", s = a ? " People with " + a + " return to Pending and leave the approved export." : "";
 		if (await r().confirm("Remove “" + e + "”?", "This removes the column and all its values from “" + n + "”." + s, "Remove column")) {
@@ -6064,24 +6067,24 @@ function Vu(e, t) {
 			}
 		}
 	}
-	var re = Bu(), ie = I(re), ae = F(ie), oe = L(ae, !0), se = L(R(ae, 2), !0);
-	k(ie);
-	var ce = R(ie, 2), le = F(ce), ue = (e) => {
+	var ne = Bu(), re = I(ne), ie = F(re), ae = L(ie, !0), oe = L(R(ie, 2), !0);
+	A(re);
+	var se = R(re, 2), ce = F(se), le = (e) => {
 		var t = wu(), n = F(t);
 		Y(R(F(n), 2), 16, () => c.conflicts, (e) => e, (e, t) => {
 			var n = Cu(), i = L(n);
 			z((e) => q(i, `${t ?? ""} in chat · ${e ?? ""}`), [() => Us(c, t, r().columns)]), K(e, n);
-		}), k(n);
+		}), A(n);
 		var i = R(n, 2), a = F(i), o = R(a, 2);
-		k(i), k(t), W("click", a, () => C(!1)), W("click", o, () => C(!0)), K(e, t);
+		A(i), A(t), W("click", a, () => C(!1)), W("click", o, () => C(!0)), K(e, t);
 	};
-	J(le, (e) => {
-		U(S) && e(ue);
+	J(ce, (e) => {
+		U(S) && e(le);
 	});
-	var de = R(le, 2);
+	var ue = R(ce, 2);
 	{
 		let e = M(() => _("column-name"));
-		$(de, {
+		$(ue, {
 			id: "column-name",
 			label: "Column name",
 			placeholder: "Country",
@@ -6099,10 +6102,10 @@ function Vu(e, t) {
 			}
 		});
 	}
-	var fe = R(de, 2), pe = (e) => {
+	var de = R(ue, 2), fe = (e) => {
 		var t = Cu(), n = L(t);
 		z(() => q(n, `Type · ${gs[c.type] ?? ""}${U(o)?.draft ? " · Draft" : ""}`)), K(e, t);
-	}, me = (e) => {
+	}, pe = (e) => {
 		{
 			let t = M(() => _("type"));
 			$(e, {
@@ -6129,10 +6132,10 @@ function Vu(e, t) {
 			});
 		}
 	};
-	J(fe, (e) => {
-		i.column ? e(pe) : e(me, -1);
+	J(de, (e) => {
+		i.column ? e(fe) : e(pe, -1);
 	});
-	var he = R(fe, 2), ge = (e) => {
+	var me = R(de, 2), he = (e) => {
 		{
 			let t = M(() => _("formula"));
 			Jl(e, {
@@ -6154,7 +6157,7 @@ function Vu(e, t) {
 				}
 			});
 		}
-	}, _e = (e) => {
+	}, ge = (e) => {
 		var t = Tu(), n = I(t);
 		{
 			let e = M(() => _("instructions"));
@@ -6197,8 +6200,8 @@ function Vu(e, t) {
 				}
 			});
 		}
-		we(2), K(e, t);
-	}, ve = (e) => {
+		Ce(2), K(e, t);
+	}, _e = (e) => {
 		var t = Eu(), n = I(t);
 		{
 			let e = M(() => _("question"));
@@ -6273,7 +6276,7 @@ function Vu(e, t) {
 		J(i, (e) => {
 			c.answer === "choice" && e(a);
 		}), K(e, t);
-	}, ye = (e) => {
+	}, ve = (e) => {
 		{
 			let t = M(() => _("ideal"));
 			$(e, {
@@ -6295,7 +6298,7 @@ function Vu(e, t) {
 				}
 			});
 		}
-	}, be = (e) => {
+	}, ye = (e) => {
 		var t = Du(), n = I(t);
 		{
 			let e = M(() => _("titles"));
@@ -6339,11 +6342,11 @@ function Vu(e, t) {
 				}
 			});
 		}
-		we(2), K(e, t);
-	}, D = (e) => {
+		Ce(2), K(e, t);
+	}, O = (e) => {
 		var t = Ou(), n = L(t, !0);
 		z(() => q(n, r().pricing?.connected ? "treg checks up to three candidates per person. Checks can cost money." : "treg is not connected, so emails will stay Probable.")), K(e, t);
-	}, xe = (e) => {
+	}, be = (e) => {
 		{
 			let t = M(() => _("choices"));
 			$(e, {
@@ -6366,10 +6369,10 @@ function Vu(e, t) {
 			});
 		}
 	};
-	J(he, (e) => {
-		c.type === "formula" ? e(ge) : c.type === "message_draft" ? e(_e, 1) : c.type === "ai" ? e(ve, 2) : c.type === "fit_score" ? e(ye, 3) : c.type === "find_people" ? e(be, 4) : c.type === "work_email" ? e(D, 5) : c.type === "choice" && e(xe, 6);
+	J(me, (e) => {
+		c.type === "formula" ? e(he) : c.type === "message_draft" ? e(ge, 1) : c.type === "ai" ? e(_e, 2) : c.type === "fit_score" ? e(ve, 3) : c.type === "find_people" ? e(ye, 4) : c.type === "work_email" ? e(O, 5) : c.type === "choice" && e(be, 6);
 	});
-	var O = R(he, 2), Se = (e) => {
+	var k = R(me, 2), xe = (e) => {
 		{
 			let t = M(() => r().table?.role === "owner"), n = M(() => _("try-treg"));
 			Xl(e, {
@@ -6394,10 +6397,10 @@ function Vu(e, t) {
 			});
 		}
 	};
-	J(O, (e) => {
-		(c.type === "work_email" || c.type === "find_people") && e(Se);
+	J(k, (e) => {
+		(c.type === "work_email" || c.type === "find_people") && e(xe);
 	});
-	var Ce = R(O, 2), Te = (e) => {
+	var Se = R(k, 2), we = (e) => {
 		var t = Au(), n = I(t);
 		{
 			let e = M(() => [
@@ -6481,19 +6484,19 @@ function Vu(e, t) {
 			}, a = M(() => !c.op.endsWith("empty"));
 			J(r, (e) => {
 				U(a) && e(i);
-			}), k(t), K(e, t);
+			}), A(t), K(e, t);
 		};
 		J(r, (e) => {
 			c.condition && c.condition !== "approved" && e(i);
 		}), K(e, t);
 	};
-	J(Ce, (e) => {
-		U(d) && e(Te);
+	J(Se, (e) => {
+		U(d) && e(we);
 	});
-	var Ee = R(Ce, 2), De = (e) => {
+	var Te = R(Se, 2), Ee = (e) => {
 		var t = Pu(), i = I(t), a = (e) => {
 			var t = ju(), n = F(t), i = F(n);
-			fo(i), we(2), k(n), k(t), z(() => i.disabled = U(b) || !!r().running), Co(i, () => c.redo, (e) => c.redo = e), K(e, t);
+			fo(i), Ce(2), A(n), A(t), z(() => i.disabled = U(b) || !!r().running), Co(i, () => c.redo, (e) => c.redo = e), K(e, t);
 		};
 		J(i, (e) => {
 			U(v) && e(a);
@@ -6516,14 +6519,14 @@ function Vu(e, t) {
 		}, x = M(() => _("test"));
 		J(m, (e) => {
 			U(x) && e(g);
-		}), k(o), z(() => {
+		}), A(o), z(() => {
 			s.disabled = U(b) || U(S) || !!r().running || !!r().problem, X(s, "aria-busy", r().busy === "test" || r().busy === "run"), q(l, U(y) && U(v) ? "Testing · " + (U(v).done + U(v).failed) + " of " + U(v).total : r().busy === "test" ? "Checking rows…" : r().busy === "run" ? "Starting…" : "Test on 5 rows");
-		}), W("click", s, te), K(e, t);
+		}), W("click", s, ee), K(e, t);
 	};
-	J(Ee, (e) => {
-		U(d) && (!U(o) || U(o).draft) && e(De);
+	J(Te, (e) => {
+		U(d) && (!U(o) || U(o).draft) && e(Ee);
 	});
-	var Oe = R(Ee, 2), ke = (e) => {
+	var De = R(Te, 2), Oe = (e) => {
 		var t = Lu(), n = R(I(t), 2);
 		xu(n, {
 			get store() {
@@ -6550,41 +6553,41 @@ function Vu(e, t) {
 			};
 			J(c, (e) => {
 				U(n) ? e(l) : e(u, -1);
-			}), k(i), k(r), z(() => q(s, U(x) && U(t).cells[U(x)]?.value || "Row " + U(t).id)), K(e, r);
-		}), k(i), K(e, t);
+			}), A(i), A(r), z(() => q(s, U(x) && U(t).cells[U(x)]?.value || "Row " + U(t).id)), K(e, r);
+		}), A(i), K(e, t);
 	};
-	J(Oe, (e) => {
-		U(o) && U(v) && e(ke);
+	J(De, (e) => {
+		U(o) && U(v) && e(Oe);
 	});
-	var Ae = R(Oe, 2), je = (e) => {
+	var ke = R(De, 2), Ae = (e) => {
 		var t = Ru(), r = F(t);
-		n(r), k(t), K(e, t);
+		n(r), A(t), K(e, t);
 	};
-	J(Ae, (e) => {
-		(U(v) || !U(d) || U(o) && !U(o).draft) && e(je);
-	}), k(ce);
-	var Me = R(ce, 2), Ne = (e) => {
+	J(ke, (e) => {
+		(U(v) || !U(d) || U(o) && !U(o).draft) && e(Ae);
+	}), A(se);
+	var je = R(se, 2), Me = (e) => {
 		var t = zu(), n = F(t), i = R(n, 2), a = (e) => {
 			var t = Nu(), n = L(t, !0);
 			z(() => q(n, U(h))), K(e, t);
 		};
 		J(i, (e) => {
 			U(g) === "remove" && U(h) && e(a);
-		}), k(t), z(() => {
+		}), A(t), z(() => {
 			n.disabled = !!r().busy, X(n, "aria-busy", r().busy === "remove");
-		}), W("click", n, ne), K(e, t);
+		}), W("click", n, te), K(e, t);
 	};
-	J(Me, (e) => {
-		U(o) && e(Ne);
+	J(je, (e) => {
+		U(o) && e(Me);
 	}), z(() => {
-		q(oe, U(o) ? "Edit column" : "Add column"), q(se, r().table?.name);
-	}), $i("submit", ce, ee), K(e, re), j();
+		q(ae, U(o) ? "Edit column" : "Add column"), q(oe, r().table?.name);
+	}), $i("submit", se, D), K(e, ne), $e();
 }
 ea(["click"]);
 // com.juanelojga.leads/ui/src/lib/Confirm.svelte
 var Hu = G("<dialog class=\"pana-dialog pana-dialog--alert\" role=\"alertdialog\" aria-labelledby=\"decision-title\" aria-describedby=\"decision-text\" style=\"--pana-dialog-width: 420px\"><form method=\"dialog\" class=\"pana-dialog__form\"><div class=\"decision-text\" role=\"region\" aria-label=\"Confirmation details\"><div class=\"pana-dialog__header\"><div class=\"pana-dialog__titles\"><h2 id=\"decision-title\" class=\"pana-dialog__title\"> </h2></div></div> <div class=\"pana-dialog__content\"><span id=\"decision-text\"> </span></div></div> <div class=\"pana-dialog__footer\"><button type=\"button\" class=\"pana-button pana-button--secondary\">Cancel</button> <button type=\"button\" data-pana-haptic=\"press\"> </button></div></form></dialog>");
 function Uu(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n, r, i, a = N(!1), o = !1;
 	function s(e = !1) {
 		o || (o = !0, n.open && n.close(), t.decision.resolve(e));
@@ -6600,26 +6603,26 @@ function Uu(e, t) {
 		};
 	});
 	var c = Hu(), l = F(c), u = F(l), d = F(u), f = F(d), p = L(F(f), !0);
-	k(f), k(d);
+	A(f), A(d);
 	var m = R(d, 2), h = L(F(m), !0);
-	k(m), k(u), Oo(u, (e) => i = e, () => i);
+	A(m), A(u), Oo(u, (e) => i = e, () => i);
 	var g = R(u, 2), _ = F(g);
 	Ar(_, !0), Oo(_, (e) => r = e, () => r);
 	var v = R(_, 2);
 	let y;
 	var b = L(v, !0);
-	k(g), k(l), k(c), Oo(c, (e) => n = e, () => n), z(() => {
+	A(g), A(l), A(c), Oo(c, (e) => n = e, () => n), z(() => {
 		X(u, "tabindex", U(a) ? 0 : void 0), q(p, t.decision.title), q(h, t.decision.detail), y = Ka(v, 1, "pana-button", null, y, {
 			"pana-button--destructive": t.decision.destructive,
 			"pana-button--primary": !t.decision.destructive
 		}), q(b, t.decision.action);
-	}), $i("cancel", c, () => s()), $i("close", c, () => s()), $i("submit", l, (e) => e.preventDefault()), W("click", _, () => s()), W("click", v, () => s(!0)), K(e, c), j();
+	}), $i("cancel", c, () => s()), $i("close", c, () => s()), $i("submit", l, (e) => e.preventDefault()), W("click", _, () => s()), W("click", v, () => s(!0)), K(e, c), $e();
 }
 ea(["click"]);
 // com.juanelojga.leads/ui/src/screens/Treg.svelte
 var Wu = G("<span class=\"pana-badge pana-badge--success\">Connected</span>"), Gu = G("<p class=\"secondary\">Offline preview · All results and charges are simulated. Use a test token only.</p>"), Ku = G("<p role=\"alert\"> </p>"), qu = G("<p role=\"alert\">treg no longer accepts the token. Connect treg again, then resume.</p>"), Ju = G("<div><h2>Not connected</h2> <p class=\"secondary\">Connect to check work emails and fill gaps in Pana’s research.</p></div>"), Yu = G("<p class=\"secondary\">The token stays in this instance’s private data and Backstage backups. Revoke old tokens in\n        treg when you disconnect.</p>"), Xu = G("<form class=\"stack\" autocomplete=\"off\"><!> <div><div class=\"pana-field__labels\"><label class=\"pana-field__label\" for=\"treg-token\">Token</label></div> <div class=\"pana-field__control\"><div><input id=\"treg-token\" class=\"pana-text-input__input\" type=\"password\" autocomplete=\"off\" aria-describedby=\"token-info\"/></div> <div id=\"token-info\"> </div></div></div> <!> <div class=\"actions\"><button type=\"submit\" class=\"pana-button pana-button--primary\"> </button></div></form>"), Zu = G("<div class=\"pana-banner-frame\" role=\"alert\"><div class=\"pana-banner pana-banner--neutral\"><div class=\"pana-banner__content\"><div class=\"pana-banner__title\">Couldn't reach treg. Showing the last known balance. Try again in a minute.</div></div> <div class=\"pana-banner__end\"><button type=\"button\" class=\"pana-button pana-button--secondary pana-button--sm\">Try again</button></div></div></div>"), Qu = G("<div><dt class=\"secondary\"> </dt> <dd class=\"svelte-kqcevt\"> </dd></div>"), $u = G("<p class=\"secondary\"> </p>"), ed = G("<p role=\"alert\">The treg balance is empty. Add credit in treg, then resume.</p>"), td = G("<p role=\"alert\">This month's budget is used up. Raise it or wait for next month, then resume.</p>"), nd = G("<section class=\"stack\" aria-labelledby=\"this-month\"><div><h2 id=\"this-month\">This month</h2> <p class=\"secondary\"> </p></div> <dl class=\"balances svelte-kqcevt\"></dl> <!> <!> <!></section>"), rd = G("<div class=\"pana-banner-frame\" role=\"status\"><div class=\"pana-banner pana-banner--info\"><div class=\"pana-banner__content\"><div class=\"pana-banner__description\">Paid runs cannot start until you set all four limits.</div></div></div></div>"), id = G("<div class=\"danger\"><button type=\"button\" class=\"pana-button pana-button--secondary\"> </button></div>"), ad = G("<div><div class=\"heading\"><h1 id=\"screen-heading\" tabindex=\"-1\">Treg</h1> <!></div> <!></div> <!> <!> <!> <!> <form class=\"stack\"><div><h2>Spending limits</h2> <p class=\"secondary\">Enter all four amounts in US dollars, with up to six decimal places.</p></div> <!> <div class=\"fields\"></div> <div class=\"actions\"><button type=\"submit\"> </button></div></form> <!>", 1);
 function od(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "store", 7), r;
 	function i(e) {
 		n().route.screen === "treg" && (r?.dismiss(), r = Ho(e));
@@ -6690,13 +6693,13 @@ function od(e, t) {
 	};
 	J(b, (e) => {
 		U(l) && e(x);
-	}), k(y);
+	}), A(y);
 	var S = R(y, 2), C = (e) => {
 		K(e, Gu());
 	};
 	J(S, (e) => {
 		t.status.mock && e(C);
-	}), k(v);
+	}), A(v);
 	var w = R(v, 2), T = (e) => {
 		var n = Ku(), r = L(n, !0);
 		z(() => q(r, t.status.cost_warning)), K(e, n);
@@ -6704,7 +6707,7 @@ function od(e, t) {
 	J(w, (e) => {
 		t.status.cost_warning && e(T);
 	});
-	var E = R(w, 2), ee = (e) => {
+	var E = R(w, 2), D = (e) => {
 		var r = Xu(), i = F(r), a = (e) => {
 			K(e, qu());
 		}, o = (e) => {
@@ -6722,7 +6725,7 @@ function od(e, t) {
 		var g = R(f, 2);
 		let _;
 		var v = L(g, !0);
-		k(d), k(s);
+		A(d), A(s);
 		var y = R(s, 2), b = (e) => {
 			K(e, Yu());
 		};
@@ -6730,7 +6733,7 @@ function od(e, t) {
 			t.status.mock || e(b);
 		});
 		var x = R(y, 2), S = F(x), C = L(S, !0);
-		k(x), k(r), z(() => {
+		A(x), A(r), z(() => {
 			l = Ka(s, 1, "pana-field", null, l, { "pana-field--disabled": U(c) }), m = Ka(f, 1, "pana-text-input", null, m, {
 				"pana-text-input--error": !!U(u),
 				"pana-text-input--disabled": U(c)
@@ -6738,18 +6741,18 @@ function od(e, t) {
 		}), $i("submit", r, p), K(e, r);
 	};
 	J(E, (e) => {
-		U(l) || e(ee);
+		U(l) || e(D);
 	});
-	var te = R(E, 2), ne = (e) => {
+	var ee = R(E, 2), te = (e) => {
 		var t = Zu(), r = F(t), i = L(R(F(r), 2));
-		k(r), k(t), z(() => i.disabled = U(c)), W("click", i, () => n().refresh()), K(e, t);
+		A(r), A(t), z(() => i.disabled = U(c)), W("click", i, () => n().refresh()), K(e, t);
 	};
-	J(te, (e) => {
-		t.status.problem === "unreachable" && e(ne);
+	J(ee, (e) => {
+		t.status.problem === "unreachable" && e(te);
 	});
-	var re = R(te, 2), ie = (e) => {
+	var ne = R(ee, 2), re = (e) => {
 		var n = nd(), r = F(n), i = L(R(F(r), 2));
-		k(r);
+		A(r);
 		var a = R(r, 2);
 		Y(a, 21, () => [
 			["Balance", t.status.balance],
@@ -6760,10 +6763,10 @@ function od(e, t) {
 			var n = M(() => m(U(t), 2));
 			let r = () => U(n)[0], i = () => U(n)[1];
 			var a = Qu(), o = F(a), s = L(o, !0), c = L(R(o, 2), !0);
-			k(a), z((e) => {
+			A(a), z((e) => {
 				q(s, r()), q(c, e);
 			}, [() => typeof i() == "number" ? js(i()) : "—"]), K(e, a);
-		}), k(a);
+		}), A(a);
 		var o = R(a, 2), s = (e) => {
 			var n = $u(), r = L(n);
 			z((e) => q(r, `Balance checked ${e ?? ""}.`), [() => new Date(t.status.balance_at).toLocaleString()]), K(e, n);
@@ -6782,23 +6785,23 @@ function od(e, t) {
 		};
 		J(u, (e) => {
 			t.status.left === 0 && e(d);
-		}), k(n), z((e) => q(i, `${e ?? ""} · UTC`), [() => new Date(t.status.month + "-01T00:00:00Z").toLocaleDateString(void 0, {
+		}), A(n), z((e) => q(i, `${e ?? ""} · UTC`), [() => new Date(t.status.month + "-01T00:00:00Z").toLocaleDateString(void 0, {
 			month: "long",
 			year: "numeric",
 			timeZone: "UTC"
 		})]), K(e, n);
 	};
-	J(re, (e) => {
-		(t.status.connected || t.status.limits || t.status.spent || t.status.reserved) && e(ie);
+	J(ne, (e) => {
+		(t.status.connected || t.status.limits || t.status.spent || t.status.reserved) && e(re);
 	});
-	var ae = R(re, 2), oe = R(F(ae), 2), se = (e) => {
+	var ie = R(ne, 2), ae = R(F(ie), 2), oe = (e) => {
 		K(e, rd());
 	};
-	J(oe, (e) => {
-		t.status.limits || e(se);
+	J(ae, (e) => {
+		t.status.limits || e(oe);
 	});
-	var ce = R(oe, 2);
-	Y(ce, 21, () => a, ([e, t]) => e, (e, t) => {
+	var se = R(ae, 2);
+	Y(se, 21, () => a, ([e, t]) => e, (e, t) => {
 		var r = M(() => m(U(t), 2));
 		let i = () => U(r)[0], a = () => U(r)[1];
 		{
@@ -6825,31 +6828,31 @@ function od(e, t) {
 				}
 			});
 		}
-	}), k(ce);
-	var le = R(ce, 2), ue = F(le);
-	let de;
-	var fe = L(ue, !0);
-	k(le), k(ae);
-	var pe = R(ae, 2), me = (e) => {
+	}), A(se);
+	var ce = R(se, 2), le = F(ce);
+	let ue;
+	var de = L(le, !0);
+	A(ce), A(ie);
+	var fe = R(ie, 2), pe = (e) => {
 		var t = id(), r = F(t), i = L(r, !0);
-		k(t), z(() => {
+		A(t), z(() => {
 			r.disabled = U(c), X(r, "aria-busy", n().busy === "disconnect"), q(i, n().busy === "disconnect" ? "Disconnecting…" : "Disconnect");
 		}), W("click", r, g), K(e, t);
 	};
-	J(pe, (e) => {
-		t.status.connected && e(me);
+	J(fe, (e) => {
+		t.status.connected && e(pe);
 	}), z(() => {
-		de = Ka(ue, 1, "pana-button", null, de, {
+		ue = Ka(le, 1, "pana-button", null, ue, {
 			"pana-button--primary": U(l),
 			"pana-button--secondary": !U(l)
-		}), ue.disabled = U(c), X(ue, "aria-busy", n().busy === "limits"), q(fe, n().busy === "limits" ? "Saving…" : "Save limits");
-	}), $i("submit", ae, h), W("focusin", ae, () => r?.dismiss()), K(e, _), j();
+		}), le.disabled = U(c), X(le, "aria-busy", n().busy === "limits"), q(de, n().busy === "limits" ? "Saving…" : "Save limits");
+	}), $i("submit", ie, h), W("focusin", ie, () => r?.dismiss()), K(e, _), $e();
 }
 ea(["click", "focusin"]);
 // com.juanelojga.leads/ui/src/screens/Tables.svelte
 var sd = G("<button type=\"button\" id=\"access\" class=\"pana-button pana-button--secondary\">Access</button>"), cd = G("<button id=\"contacts\" type=\"button\" class=\"pana-button pana-button--secondary\"> </button>"), ld = G("<button type=\"button\" class=\"pana-button pana-button--secondary\" id=\"treg\"><!>Treg</button>"), ud = G("<button type=\"button\" class=\"pana-button pana-button--primary\" id=\"new-table\"><!>New table</button>"), dd = G("<div class=\"pana-empty-state\" role=\"status\"><div class=\"pana-empty-state__icon\" aria-hidden=\"true\"><!></div> <div class=\"pana-empty-state__text\"><h2 class=\"pana-empty-state__title\">No tables yet</h2> <p class=\"pana-empty-state__description\"><!></p> <p class=\"pana-empty-state__description\"><!></p></div></div>"), fd = G("<span class=\"pana-badge\"> </span>"), pd = G("<span class=\"pana-list__description\"> </span>"), md = G("<button type=\"button\" class=\"cell-link secondary\"> </button>"), hd = G("<button type=\"button\" class=\"pana-button pana-button--ghost pana-icon-button\" data-pana-menu-align=\"end\"><!></button>"), gd = G("<li class=\"pana-list__item\"><div class=\"grow\"><button type=\"button\" class=\"record svelte-15p7v9u\"><span class=\"pana-list__start\"><span class=\"pana-avatar pana-avatar--rounded\" aria-hidden=\"true\"><span class=\"pana-avatar__initials\"> </span></span></span> <span class=\"pana-list__content\"><span class=\"pana-list__title\"> </span> <!> <span class=\"pana-list__description\"> <!></span> <!></span></button> <!></div> <span class=\"pana-list__end\"><!></span></li>"), _d = G("<ul class=\"pana-list pana-list--divided pana-list--wrap\" role=\"list\" aria-label=\"Tables\"></ul>"), vd = G("<p class=\"secondary\"> </p>"), yd = G("<!> <!>", 1), bd = G("<div class=\"heading\"><h1 tabindex=\"-1\" id=\"screen-heading\">Tables</h1> <div class=\"toolbar\"><!> <!> <!> <!></div></div> <!> <dialog class=\"pana-dialog\" data-purpose=\"form\" aria-labelledby=\"name-title\"><form class=\"pana-dialog__form\"><div class=\"pana-dialog__header\"><div class=\"pana-dialog__titles\"><h2 class=\"pana-dialog__title\" id=\"name-title\" tabindex=\"-1\"> </h2></div></div> <div class=\"pana-dialog__content stack\"><!></div> <div class=\"pana-dialog__footer\"><button type=\"button\" class=\"pana-button pana-button--secondary\">Cancel</button> <button type=\"submit\" class=\"pana-button pana-button--primary\"> </button></div></form></dialog>", 1);
 function xd(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "store", 7), r = N(null), i = N(!1), a = N(""), o = M(() => U(i) ? "Duplicate table" : "Rename table"), s, c = N(""), l = M(() => n().drafts.names);
 	cr(() => {
 		if (!U(r)) return;
@@ -6908,24 +6911,24 @@ function xd(e, t) {
 	});
 	var y = R(_, 2), b = (e) => {
 		var t = ld();
-		xl(F(t), { name: "link-01" }), we(), k(t), W("click", t, () => n().open({ screen: "treg" })), K(e, t);
+		xl(F(t), { name: "link-01" }), Ce(), A(t), W("click", t, () => n().open({ screen: "treg" })), K(e, t);
 	};
 	J(y, (e) => {
 		n().owner && e(b);
 	});
 	var x = R(y, 2), S = (e) => {
 		var t = ud();
-		xl(F(t), { name: "add-01" }), we(), k(t), W("click", t, () => n().open({ screen: "new" })), K(e, t);
+		xl(F(t), { name: "add-01" }), Ce(), A(t), W("click", t, () => n().open({ screen: "new" })), K(e, t);
 	};
 	J(x, (e) => {
 		n().canCreate && e(S);
-	}), k(m), k(p);
+	}), A(m), A(p);
 	var C = R(p, 2), w = (e) => {
 		var t = dd(), r = F(t);
 		xl(F(r), {
 			name: "table",
 			class: "pana-icon pana-icon--lg pana-icon--secondary"
-		}), k(r);
+		}), A(r);
 		var i = R(r, 2), a = R(F(i), 2), o = F(a), s = (e) => {
 			K(e, ua("Create a table to collect and research companies, or bring a CSV."));
 		}, c = (e) => {
@@ -6935,7 +6938,7 @@ function xd(e, t) {
 		};
 		J(o, (e) => {
 			n().owner ? e(s) : n().canCreate ? e(c, 1) : e(l, -1);
-		}), k(a);
+		}), A(a);
 		var u = R(a, 2), d = F(u), f = (e) => {
 			K(e, ua("Ask Pana “Find 50 hospital software companies in Texas”"));
 		}, p = (e) => {
@@ -6945,13 +6948,13 @@ function xd(e, t) {
 		};
 		J(d, (e) => {
 			n().owner ? e(f) : n().canCreate ? e(p, 1) : e(m, -1);
-		}), k(u), k(i), k(t), K(e, t);
+		}), A(u), A(i), A(t), K(e, t);
 	}, T = (e) => {
 		var t = _d();
 		Y(t, 21, () => n().tables, (e) => e.id, (e, t) => {
 			let r = M(() => U(t).last_run), i = M(() => n().tables.find((e) => e.id === (U(t).people_table_id ?? U(t).company_table_id)));
 			var a = gd(), o = F(a), s = F(o), c = F(s), l = F(c), d = L(F(l), !0);
-			k(l), k(c);
+			A(l), A(c);
 			var f = R(c, 2), p = F(f), m = L(p, !0), h = R(p, 2), g = (e) => {
 				var n = fd(), r = L(n, !0);
 				z(() => q(r, U(t).role === "editor" ? "Editor" : "Viewer")), K(e, n);
@@ -6965,7 +6968,7 @@ function xd(e, t) {
 			};
 			J(y, (e) => {
 				U(t).kind === "people" && e(b);
-			}), k(_);
+			}), A(_);
 			var x = R(_, 2), S = (e) => {
 				var t = pd(), n = L(t);
 				z((e) => q(n, `${U(r).kind === "company_search" ? "Search" : "Research"}
@@ -6973,7 +6976,7 @@ function xd(e, t) {
 			};
 			J(x, (e) => {
 				U(r) && e(S);
-			}), k(f), k(s);
+			}), A(f), A(s);
 			var C = R(s, 2), w = (e) => {
 				var r = md(), a = L(r);
 				z(() => {
@@ -6985,14 +6988,14 @@ function xd(e, t) {
 			};
 			J(C, (e) => {
 				U(i) && e(w);
-			}), k(o);
+			}), A(o);
 			var T = R(o, 2);
 			ba(F(T), () => U(t).role, (e) => {
 				var r = hd();
-				xl(F(r), { name: "more-horizontal" }), k(r), Wa(r, (e, t) => Wo?.(e, t), () => (e) => u(U(t), e)), z(() => {
+				xl(F(r), { name: "more-horizontal" }), A(r), Wa(r, (e, t) => Wo?.(e, t), () => (e) => u(U(t), e)), z(() => {
 					X(r, "id", `actions-${U(t).id ?? ""}`), X(r, "aria-label", `Actions for ${U(t).name ?? ""}`), r.disabled = U(t).role === "viewer", X(r, "data-can-delete", n().owner || n().me?.email === U(t).created_by);
 				}), K(e, r);
-			}), k(T), k(a), z((e, n, r) => {
+			}), A(T), A(a), z((e, n, r) => {
 				X(s, "id", `table-${U(t).id ?? ""}`), q(d, e), q(m, U(t).name), q(v, `${U(t).kind === "companies" ? "Companies" : "People"} · ${n ?? ""} · ${r ?? ""}`);
 			}, [
 				() => Array.from(U(t).name).slice(0, 2).join("").toUpperCase(),
@@ -7002,14 +7005,14 @@ function xd(e, t) {
 				screen: "table",
 				table: U(t).id
 			})), K(e, a);
-		}), k(t), K(e, t);
+		}), A(t), K(e, t);
 	};
 	J(C, (e) => {
 		n().tables.length ? e(T, -1) : e(w);
 	});
-	var E = R(C, 2), ee = F(E), te = F(ee), ne = F(te), re = L(F(ne), !0);
-	k(ne), k(te);
-	var ie = R(te, 2), ae = F(ie), oe = (e) => {
+	var E = R(C, 2), D = F(E), ee = F(D), te = F(ee), ne = L(F(te), !0);
+	A(te), A(ee);
+	var re = R(ee, 2), ie = F(re), ae = (e) => {
 		var t = yd(), o = I(t), s = (e) => {
 			var t = vd(), n = L(t);
 			z(() => q(n, `Copy “${U(r).name ?? ""}” with its rows and answers. Runs stay in the original table.`)), K(e, t);
@@ -7041,25 +7044,25 @@ function xd(e, t) {
 		}
 		K(e, t);
 	};
-	J(ae, (e) => {
-		U(r) && e(oe);
-	}), k(ie);
-	var se = R(ie, 2), ce = F(se), le = R(ce, 2), ue = L(le, !0);
-	k(se), k(ee), k(E), Wa(E, (e) => Go?.(e)), Oo(E, (e) => s = e, () => s), z(() => {
-		q(re, U(o)), le.disabled = !!n().busy, X(le, "aria-busy", !!n().busy), q(ue, n().busy ? U(i) ? "Duplicating…" : "Saving…" : U(o));
+	J(ie, (e) => {
+		U(r) && e(ae);
+	}), A(re);
+	var oe = R(re, 2), se = F(oe), ce = R(se, 2), le = L(ce, !0);
+	A(oe), A(D), A(E), Wa(E, (e) => Go?.(e)), Oo(E, (e) => s = e, () => s), z(() => {
+		q(ne, U(o)), ce.disabled = !!n().busy, X(ce, "aria-busy", !!n().busy), q(le, n().busy ? U(i) ? "Duplicating…" : "Saving…" : U(o));
 	}), $i("close", E, () => {
 		if (U(r)) {
 			let e = document.getElementById("actions-" + U(r).id);
 			e && !e.matches(":disabled") ? e.focus() : Q("table-" + U(r).id);
 		}
 		P(r, null);
-	}), $i("submit", ee, d), W("click", ce, () => s.close()), K(e, f), j();
+	}), $i("submit", D, d), W("click", se, () => s.close()), K(e, f), $e();
 }
 ea(["click"]);
 // com.juanelojga.leads/ui/src/screens/Import.svelte
 var Sd = G("<p> </p>"), Cd = G("<div class=\"stack\" role=\"status\"><h2 tabindex=\"-1\" id=\"import-result\"> </h2> <!> <p> </p> <div class=\"actions\"><button class=\"pana-button pana-button--primary\" type=\"button\">View table</button></div></div>"), wd = G("<p class=\"pana-field__status pana-field__status--error\" role=\"alert\" id=\"import-error\"> </p>"), Td = G("<div class=\"pana-field\"><label for=\"csv\" class=\"pana-field__label\">CSV file · up to 5 MiB</label> <label class=\"pana-file-input pana-file-input--dropzone\" data-pana-file-input=\"\"><span> </span> <input class=\"pana-file-input__native\" type=\"file\" accept=\".csv,.tsv,.txt,text/csv\" id=\"csv\"/></label> <ul class=\"pana-file-input__files\"></ul> <!></div>"), Ed = G("<th scope=\"col\" data-width=\"1fr\" data-min-width=\"154\"> </th>"), Dd = G("<td> </td>"), Od = G("<tr></tr>"), kd = G("<p role=\"alert\" tabindex=\"-1\" id=\"import-error\"> </p>"), Ad = G("<h2 id=\"preview-heading\" tabindex=\"-1\"> </h2> <div class=\"pana-table-scroll\" aria-label=\"First five rows\" role=\"region\"><table aria-label=\"First five rows\" class=\"pana-table\" data-pana-table=\"\"><thead><tr></tr></thead><tbody></tbody></table></div> <div class=\"fields\"></div> <!> <!> <div class=\"actions\"><button class=\"pana-button pana-button--primary\" type=\"button\"> </button></div>", 1), jd = G("<div class=\"actions\"><button class=\"pana-button pana-button--primary\" type=\"button\"> </button></div>"), Md = G("<!> <!>", 1);
 function Nd(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "store", 7), r = Z(t, "draft", 15), i = n().route, a = N(""), o = N("");
 	function s() {
 		if (U(a) === "Map a file column to Domain.") return "map-" + Math.max(0, U(u).preview?.headers.findIndex((e) => e.toLowerCase() === "domain") ?? 0);
@@ -7075,7 +7078,7 @@ function Nd(e, t) {
 		}
 		return "";
 	}
-	let c = N(0), l = M(() => r().method === "Paste rows"), u = M(() => U(l) ? r().paste : r().csv), d = M(() => !U(l) && r().csv.reading), f = M(() => r().csv.error || U(a)), p = M(() => U(l) ? "paste" : "csv"), m = M(() => !!n().busy || U(d)), h = M(() => U(u).preview), g = M(() => [
+	let c = N(0), l = M(() => r().method === "Paste rows"), u = M(() => U(l) ? r().paste : r().csv), d = M(() => !U(l) && r().csv.reading), f = M(() => r().csv.error || U(a)), p = M(() => U(l) ? "paste" : "csv"), m = M(() => !!n().busy || U(d)), h = M(() => U(u).preview), g = M(() => U(u).targets.find((e) => e.builtin === "domain")?.id), _ = M(() => [
 		{
 			value: "skip",
 			label: "Skip"
@@ -7093,19 +7096,19 @@ function Nd(e, t) {
 			label: e.name
 		}))
 	]);
-	function _(e) {
+	function v(e) {
 		return "skip" in e ? "skip" : "new" in e ? e.new.type === "email" ? "email" : "new" : String(e.column_id);
 	}
-	function v(e, t) {
+	function y(e, t) {
 		P(o, ""), P(a, ""), U(u).mapping[e] = t === "skip" ? { skip: !0 } : t === "new" || t === "email" ? { new: {
 			name: U(u).preview.headers[e],
 			type: t === "email" ? "email" : "text"
 		} } : { column_id: Number(t) };
 	}
-	function y(e) {
+	function b(e) {
 		U(u).text !== e && (U(u).text = e, U(u).preview = null, U(u).importId = 0), P(a, "");
 	}
-	function b(e) {
+	function x(e) {
 		let t = r().csv;
 		t.files.length && window.PanaFileInput?.add(e, t.files);
 		let n = async (n) => {
@@ -7118,7 +7121,7 @@ function Nd(e, t) {
 		};
 		return e.addEventListener("pana-files", n), { destroy: () => e.removeEventListener("pana-files", n) };
 	}
-	async function x() {
+	async function S() {
 		if (!U(m)) {
 			if (!n().route.table && !r().name.trim()) return t.fail("new-name", "Enter a table name.");
 			if (Array.from(r().name).length > 200) return t.fail("new-name", "Use 200 characters or fewer for the table name.");
@@ -7148,7 +7151,7 @@ function Nd(e, t) {
 			}
 		}
 	}
-	async function S() {
+	async function C() {
 		if (!U(m) && U(u).preview) {
 			n().busy = "import", P(a, "");
 			try {
@@ -7166,17 +7169,17 @@ function Nd(e, t) {
 			}
 		}
 	}
-	var C = da(), w = I(C), T = (e) => {
+	var w = da(), T = I(w), E = (e) => {
 		var i = Cd(), a = F(i), o = L(a), s = R(a, 2);
 		Y(s, 17, () => r().result.skipped, (e) => e.reason, (e, t) => {
 			var n = Sd(), r = L(n);
 			z(() => q(r, `${U(t).reason ?? ""} · ${U(t).count ?? ""}`)), K(e, n);
 		});
 		var c = R(s, 2), l = L(c), u = L(R(c, 2));
-		k(i), z((e, t) => {
+		A(i), z((e, t) => {
 			q(o, `Imported ${e ?? ""}`), q(l, `${t ?? ""} left empty`);
 		}, [() => Qs(r().result.imported), () => Qs(r().result.dropped_values, "invalid value")]), W("click", u, () => t.done(n().route.table || r().tableId)), K(e, i);
-	}, E = (e) => {
+	}, D = (e) => {
 		var t = Md(), i = I(t), s = (e) => {
 			{
 				let t = M(() => U(h) ? "" : U(a));
@@ -7188,7 +7191,7 @@ function Nd(e, t) {
 					get value() {
 						return U(u).text;
 					},
-					onchange: y,
+					onchange: b,
 					get disabled() {
 						return U(m);
 					},
@@ -7199,61 +7202,65 @@ function Nd(e, t) {
 			}
 		}, p = (e) => {
 			var t = Td(), i = R(F(t), 2), a = F(i), o = L(a, !0), s = R(a, 2);
-			k(i), Wa(i, (e) => b?.(e));
+			A(i), Wa(i, (e) => x?.(e));
 			var c = R(i, 2), l = R(c, 2), u = (e) => {
 				var t = wd(), n = L(t, !0);
 				z(() => q(n, U(f))), K(e, t);
 			};
 			J(l, (e) => {
 				U(f) && !U(h) && e(u);
-			}), k(t), z(() => {
+			}), A(t), z(() => {
 				i.inert = !!n().busy, q(o, r().csv.files.length === 1 ? r().csv.files[0].name : "Drop a file here or choose a CSV"), X(s, "aria-invalid", !!U(f) && !U(h)), X(s, "aria-describedby", U(f) && !U(h) ? "import-error" : void 0), s.disabled = U(m), c.inert = !!n().busy;
 			}), K(e, t);
 		};
 		J(i, (e) => {
 			U(l) ? e(s) : e(p, -1);
 		});
-		var C = R(i, 2), w = (e) => {
+		var w = R(i, 2), T = (e) => {
 			var t = Ad(), n = I(t), r = L(n), i = R(n, 2), s = F(i), c = F(s), l = F(c);
 			Y(l, 21, () => U(h).headers, ka, (e, t, n) => {
 				var r = Ed();
 				X(r, "data-key", n);
 				var i = L(r, !0);
 				z(() => q(i, U(t) || "Unnamed")), K(e, r);
-			}), k(l), k(c);
+			}), A(l), A(c);
 			var d = R(c);
 			Y(d, 21, () => U(h).sample, ka, (e, t) => {
 				var n = Od();
 				Y(n, 21, () => U(t), ka, (e, t) => {
 					var n = Dd(), r = L(n, !0);
 					z(() => q(r, U(t))), K(e, n);
-				}), k(n), K(e, n);
-			}), k(d), k(s), Wa(s, (e, t) => Uo?.(e, t), () => ["PanaTable"]), k(i);
+				}), A(n), K(e, n);
+			}), A(d), A(s), Wa(s, (e, t) => Uo?.(e, t), () => ["PanaTable"]), A(i);
 			var f = R(i, 2);
 			Y(f, 21, () => U(h).headers, ka, (e, t, n) => {
+				let r = M(() => U(u).mapping[n]);
 				{
-					let r = M(() => U(t) || "column " + (n + 1)), i = M(() => U(o) === "map-" + n ? U(a) : ""), s = M(() => _(U(u).mapping[n]));
+					let i = M(() => U(t) || "column " + (n + 1)), s = M(() => "column_id" in U(r) && U(r).column_id === U(g) ? "Only the hostname is saved. Duplicate domains are skipped. To keep full URLs, map a copy to a text or Link column." : ""), c = M(() => U(o) === "map-" + n ? U(a) : ""), l = M(() => v(U(r)));
 					$(e, {
 						id: `map-${n}`,
 						get label() {
-							return `Map ${U(r) ?? ""}`;
+							return `Map ${U(i) ?? ""}`;
 						},
 						get options() {
-							return U(g);
+							return U(_);
 						},
-						get error() {
-							return U(i);
-						},
-						get value() {
+						get hint() {
 							return U(s);
 						},
-						onchange: (e) => v(n, e),
+						get error() {
+							return U(c);
+						},
+						get value() {
+							return U(l);
+						},
+						onchange: (e) => y(n, e),
 						get disabled() {
 							return U(m);
 						}
 					});
 				}
-			}), k(f);
+			}), A(f);
 			var p = R(f, 2);
 			{
 				let e = M(() => [{
@@ -7283,36 +7290,36 @@ function Nd(e, t) {
 					}
 				});
 			}
-			var y = R(p, 2), b = (e) => {
+			var b = R(p, 2), x = (e) => {
 				var t = kd(), n = L(t, !0);
 				z(() => q(n, U(a))), K(e, t);
 			};
-			J(y, (e) => {
-				U(a) && !U(o) && e(b);
+			J(b, (e) => {
+				U(a) && !U(o) && e(x);
 			});
-			var x = R(y, 2), C = F(x), w = L(C, !0);
-			k(x), z((e, t) => {
-				q(r, `Preview · ${e ?? ""}`), X(C, "aria-busy", U(m)), C.disabled = U(m), q(w, t);
-			}, [() => Qs(U(h).rows), () => U(m) ? "Importing…" : "Import " + Qs(U(h).rows)]), W("click", C, S), K(e, t);
-		}, T = (e) => {
+			var S = R(b, 2), w = F(S), T = L(w, !0);
+			A(S), z((e, t) => {
+				q(r, `Preview · ${e ?? ""}`), X(w, "aria-busy", U(m)), w.disabled = U(m), q(T, t);
+			}, [() => Qs(U(h).rows), () => U(m) ? "Importing…" : "Import " + Qs(U(h).rows)]), W("click", w, C), K(e, t);
+		}, E = (e) => {
 			var t = jd(), i = F(t), a = L(i, !0);
-			k(t), z(() => {
+			A(t), z(() => {
 				X(i, "aria-busy", U(m)), i.disabled = U(m), q(a, U(d) ? "Reading…" : U(m) ? "Sending " + U(c) + "%" : n().route.table || r().tableId ? "Preview rows" : "Create table and preview");
-			}), W("click", i, x), K(e, t);
+			}), W("click", i, S), K(e, t);
 		};
-		J(C, (e) => {
-			U(h) ? e(w) : e(T, -1);
+		J(w, (e) => {
+			U(h) ? e(T) : e(E, -1);
 		}), K(e, t);
 	};
-	J(w, (e) => {
-		r().result ? e(T) : e(E, -1);
-	}), K(e, C), j();
+	J(T, (e) => {
+		r().result ? e(E) : e(D, -1);
+	}), K(e, w), $e();
 }
 ea(["click"]);
 // com.juanelojga.leads/ui/src/screens/NewTable.svelte
 var Pd = G("<label class=\"pana-radio-list__item\"><input class=\"pana-radio\" type=\"radio\" name=\"method\"/> <span class=\"pana-radio-list__content\"><span class=\"pana-radio-list__label\"> </span></span></label>"), Fd = G("<!> <!>", 1), Id = G("<p class=\"secondary\"> </p>"), Ld = G("<!> <!> <!> <!>", 1), Rd = G("<p class=\"secondary\">The table already exists. You can retry here or start another table.</p> <button type=\"button\" class=\"pana-button pana-button--secondary\">Use a new table</button>", 1), zd = G("<p role=\"alert\"> </p> <button type=\"button\" class=\"pana-button pana-button--secondary\"> </button>", 1), Bd = G("<div class=\"actions\"><button type=\"submit\" class=\"pana-button pana-button--primary\"> </button></div>"), Vd = G("<h1 id=\"screen-heading\" tabindex=\"-1\"> </h1> <form class=\"stack\" novalidate=\"\"><div class=\"pana-field\" role=\"radiogroup\" aria-labelledby=\"method-label\"><div class=\"pana-field__labels\"><span id=\"method-label\" class=\"pana-field__label\">How would you like to start?</span></div> <div class=\"pana-radio-list\"></div></div> <!> <!> <!></form>", 1);
 function Hd(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = [], r = Z(t, "store", 7), i = r().route, a = r().route.table ?? 0;
 	r().drafts.create[a] ??= Ns();
 	let o = r().drafts.create[a], s = a ? ["Import CSV", "Paste rows"] : [
@@ -7420,7 +7427,7 @@ function Hd(e, t) {
 					max_rows: o,
 					try_treg: e,
 					expected_cost: a
-				}), v(t);
+				}, r().me?.role), v(t);
 				return;
 			} catch (t) {
 				if (e && t instanceof Fo && t.message === "The cost changed. Check the confirmation again.") {
@@ -7436,18 +7443,18 @@ function Hd(e, t) {
 			return;
 		}
 	}
-	var w = Vd(), T = I(w), E = L(T, !0), ee = R(T, 2), te = F(ee), ne = R(F(te), 2);
-	Y(ne, 20, () => s, (e) => e, (e, t) => {
+	var w = Vd(), T = I(w), E = L(T, !0), D = R(T, 2), ee = F(D), te = R(F(ee), 2);
+	Y(te, 20, () => s, (e) => e, (e, t) => {
 		var i = Pd(), o = F(i);
 		fo(o);
 		var s, d = R(o, 2), f = L(F(d), !0);
-		k(d), k(i), z(() => {
+		A(d), A(i), z(() => {
 			o.disabled = !!r().busy || !!U(c).result || !!U(c).tableId && !a, s !== (s = t) && (o.value = (o.__value = s) ?? ""), q(f, t);
 		}), W("change", o, () => {
 			P(l, ""), P(u, "");
 		}), So(n, [], o, () => U(c).method, (e) => U(c).method = e), K(e, i);
-	}), k(ne), k(te);
-	var re = R(te, 2), ie = (e) => {
+	}), A(te), A(ee);
+	var ne = R(ee, 2), re = (e) => {
 		var t = Fd(), n = I(t);
 		{
 			let e = M(() => !!U(c).tableId || !!r().busy), t = M(() => U(u) === "new-name" ? U(l) : "");
@@ -7494,10 +7501,10 @@ function Hd(e, t) {
 			U(d) || e(a);
 		}), K(e, t);
 	};
-	J(re, (e) => {
-		a || e(ie);
+	J(ne, (e) => {
+		a || e(re);
 	});
-	var ae = R(re, 2), oe = (e) => {
+	var ie = R(ne, 2), ae = (e) => {
 		var t = Ld(), n = I(t);
 		{
 			let e = M(() => !!r().busy || U(c).checkRun), t = M(() => U(u) === "description" ? U(l) : "");
@@ -7574,10 +7581,10 @@ function Hd(e, t) {
 			U(d) && e(s);
 		}), K(e, t);
 	};
-	J(ae, (e) => {
-		U(d) && e(oe);
+	J(ie, (e) => {
+		U(d) && e(ae);
 	});
-	var se = R(ae, 2), ce = (e) => {
+	var oe = R(ie, 2), se = (e) => {
 		var t = da();
 		ba(I(t), () => U(c).method, (e) => {
 			Nd(e, {
@@ -7595,7 +7602,7 @@ function Hd(e, t) {
 				}
 			});
 		}), K(e, t);
-	}, le = (e) => {
+	}, ce = (e) => {
 		var t = Fd(), n = I(t), i = (e) => {
 			var t = Rd(), n = R(I(t), 2);
 			z(() => n.disabled = !!r().busy), W("click", n, () => {
@@ -7612,7 +7619,7 @@ function Hd(e, t) {
 			}), W("click", a, S), K(e, t);
 		}, s = (e) => {
 			var t = Bd(), n = F(t), i = L(n, !0);
-			k(t), z(() => {
+			A(t), z(() => {
 				n.disabled = !!r().busy, X(n, "aria-busy", !!r().busy), q(i, r().busy ? "Saving…" : U(d) ? "Find companies" : "Create table");
 			}), K(e, t);
 		};
@@ -7620,15 +7627,15 @@ function Hd(e, t) {
 			U(c).checkRun ? e(o) : e(s, -1);
 		}), K(e, t);
 	};
-	J(se, (e) => {
-		U(h) ? e(ce) : e(le, -1);
-	}), k(ee), z(() => q(E, a ? "Import into " + r().table?.name : "New table")), $i("submit", ee, C), K(e, w), j();
+	J(oe, (e) => {
+		U(h) ? e(se) : e(ce, -1);
+	}), A(D), z(() => q(E, a ? "Import into " + r().table?.name : "New table")), $i("submit", D, C), K(e, w), $e();
 }
 ea(["change", "click"]);
 // com.juanelojga.leads/ui/src/screens/Filters.svelte
 var Ud = G("<span> </span>"), Wd = G("<span> <!></span>"), Gd = G("<div class=\"toolbar secondary\"><!> <!> <!> <button type=\"button\" class=\"pana-button pana-button--secondary pana-button--sm\">Clear filters</button></div>"), Kd = G("<div class=\"stack\"><!> <!> <!> <button type=\"button\" class=\"pana-button pana-button--ghost pana-button--sm\"></button></div>"), qd = G("<button type=\"button\" class=\"pana-button pana-button--secondary\">Add filter</button>"), Jd = G("<div class=\"search\"><!> <button type=\"button\" class=\"pana-button pana-button--secondary\" id=\"filters\" aria-haspopup=\"dialog\"><!>Filters and sort</button></div> <!> <dialog id=\"filters-sheet\" class=\"pana-bottom-sheet\" aria-label=\"Filters and sort\" data-height=\"hug\" data-purpose=\"form\"><div class=\"pana-bottom-sheet__panel\"><div class=\"pana-bottom-sheet__handle\" aria-hidden=\"true\"></div> <div class=\"pana-bottom-sheet__header\"><h3 class=\"pana-bottom-sheet__title\">Filters and sort</h3> <button type=\"button\" class=\"pana-button pana-button--ghost pana-icon-button pana-bottom-sheet__close\" aria-label=\"Close\" data-sheet-close=\"\"><!></button></div> <div class=\"pana-bottom-sheet__body\"><div class=\"stack\"><!> <!> <!> <!></div> <div class=\"pana-bottom-sheet__footer\"><button type=\"button\" class=\"pana-button pana-button--primary\">Apply filters and sort</button> <button type=\"button\" class=\"pana-button pana-button--secondary\" data-sheet-close=\"\">Cancel</button></div></div></div></dialog>", 1);
 function Yd(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "store", 7), r, i = n().route.table, a = N(ln({
 		filters: [],
 		sort: "",
@@ -7669,13 +7676,13 @@ function Yd(e, t) {
 	async function h() {
 		let e = n().drafts.filters[i];
 		P(a, e ?? {
-			filters: Ue(U(o).filters),
+			filters: He(U(o).filters),
 			sort: U(o).sort,
 			direction: U(o).direction
 		}, !0), U(a).filters = U(a).filters.filter((e) => U(c).some((t) => t.value === String(e.column_id))), U(s).some((e) => e.value === U(a).sort) || (U(a).sort = ""), n().drafts.filters[i] = U(a), await H(), window.PanaSheet ? window.PanaSheet.open(r) : r.showModal();
 	}
 	function g() {
-		n().changeView(Ue(U(a))), delete n().drafts.filters[i], window.PanaSheet ? window.PanaSheet.close(r) : r.close();
+		n().changeView(He(U(a))), delete n().drafts.filters[i], window.PanaSheet ? window.PanaSheet.close(r) : r.close();
 	}
 	var _ = Jd(), v = I(_), y = F(v);
 	$(y, {
@@ -7689,7 +7696,7 @@ function Yd(e, t) {
 		onchange: (e) => n().changeView({ search: e }, 180)
 	});
 	var b = R(y, 2);
-	xl(F(b), { name: "filter-horizontal" }), we(), k(b), k(v);
+	xl(F(b), { name: "filter-horizontal" }), Ce(), A(b), A(v);
 	var x = R(v, 2), S = (e) => {
 		var t = Gd(), r = F(t), a = (e) => {
 			var t = Ud(), n = L(t);
@@ -7716,7 +7723,7 @@ function Yd(e, t) {
 			};
 			J(i, (e) => {
 				U(t).op === "approval_is" ? e(a) : U(t).op === "blocked_is" ? e(o, 1) : U(t).op === "email_status_is" ? e(s, 2) : e(c, -1);
-			}), k(n), z((e) => q(r, `${e ?? ""} `), [() => m(U(t).column_id)]), K(e, n);
+			}), A(n), z((e) => q(r, `${e ?? ""} `), [() => m(U(t).column_id)]), K(e, n);
 		});
 		var c = R(s, 2), u = (e) => {
 			var t = Ud(), n = L(t);
@@ -7726,7 +7733,7 @@ function Yd(e, t) {
 			U(o).sort && e(u);
 		});
 		var d = R(c, 2);
-		k(t), W("click", d, () => {
+		A(t), W("click", d, () => {
 			delete n().drafts.filters[i], n().changeView(qs());
 		}), K(e, t);
 	};
@@ -7734,9 +7741,9 @@ function Yd(e, t) {
 		(U(o).filters.length || U(o).sort || U(o).search) && e(S);
 	});
 	var C = R(x, 2), w = F(C), T = R(F(w), 2), E = R(F(T), 2);
-	xl(F(E), { name: "cancel-01" }), k(E), k(T);
-	var ee = R(T, 2), te = F(ee), ne = F(te);
-	Y(ne, 17, () => U(a).filters, ka, (e, t, n) => {
+	xl(F(E), { name: "cancel-01" }), A(E), A(T);
+	var D = R(T, 2), ee = F(D), te = F(ee);
+	Y(te, 17, () => U(a).filters, ka, (e, t, n) => {
 		var r = Kd(), i = F(r);
 		{
 			let e = M(() => String(U(t).column_id));
@@ -7802,9 +7809,9 @@ function Yd(e, t) {
 			U(h) && e(m);
 		});
 		var g = R(d, 2);
-		g.textContent = `Remove filter ${n + 1}`, k(r), W("click", g, () => U(a).filters.splice(n, 1)), K(e, r);
+		g.textContent = `Remove filter ${n + 1}`, A(r), W("click", g, () => U(a).filters.splice(n, 1)), K(e, r);
 	});
-	var re = R(ne, 2), ie = (e) => {
+	var ne = R(te, 2), re = (e) => {
 		var t = qd();
 		W("click", t, () => U(a).filters.push({
 			column_id: Number(U(s)[0].value),
@@ -7812,16 +7819,16 @@ function Yd(e, t) {
 			value: ""
 		})), K(e, t);
 	};
-	J(re, (e) => {
-		U(a).filters.length < 10 && e(ie);
+	J(ne, (e) => {
+		U(a).filters.length < 10 && e(re);
 	});
-	var ae = R(re, 2);
+	var ie = R(ne, 2);
 	{
 		let e = M(() => [{
 			value: "",
 			label: "Table order"
 		}, ...U(s)]);
-		$(ae, {
+		$(ie, {
 			id: "sort",
 			label: "Sort by",
 			get options() {
@@ -7835,7 +7842,7 @@ function Yd(e, t) {
 			}
 		});
 	}
-	var oe = R(ae, 2), se = (e) => {
+	var ae = R(ie, 2), oe = (e) => {
 		$(e, {
 			id: "direction",
 			label: "Direction",
@@ -7854,19 +7861,19 @@ function Yd(e, t) {
 			}
 		});
 	};
-	J(oe, (e) => {
-		U(a).sort && e(se);
-	}), k(te);
-	var ce = R(te, 2), le = F(ce), ue = R(le, 2);
-	k(ce), k(ee), k(w), k(C), Wa(C, (e) => Go?.(e)), Oo(C, (e) => r = e, () => r), W("click", b, h), W("click", le, g), W("click", ue, () => {
+	J(ae, (e) => {
+		U(a).sort && e(oe);
+	}), A(ee);
+	var se = R(ee, 2), ce = F(se), le = R(ce, 2);
+	A(se), A(D), A(w), A(C), Wa(C, (e) => Go?.(e)), Oo(C, (e) => r = e, () => r), W("click", b, h), W("click", ce, g), W("click", le, () => {
 		delete n().drafts.filters[i];
-	}), K(e, _), j();
+	}), K(e, _), $e();
 }
 ea(["click"]);
 // com.juanelojga.leads/ui/src/screens/RunSetup.svelte
 var Xd = G("<p> </p>"), Zd = G("<p>No rows need this column right now.</p>"), Qd = G("<strong> </strong> <p class=\"secondary\"> </p> <!> <!>", 1), $d = G("<button type=\"button\" class=\"pana-button pana-button--secondary\">Retry preview</button>"), ef = G("<div class=\"toolbar\"><p role=\"alert\"> </p> <!></div>"), tf = G("<div class=\"fields\"><!> <!></div> <p class=\"secondary\"> </p> <div class=\"pana-checkbox-input\"><label class=\"pana-checkbox-input__row\"><input type=\"checkbox\" class=\"pana-checkbox\" aria-label=\"Redo\" aria-describedby=\"redo-note\"/> <span class=\"pana-checkbox-input__labels\"><span class=\"pana-checkbox-input__label\">Redo</span> <span class=\"pana-checkbox-input__description\" id=\"redo-note\">Replace previous answers. Keep manual changes.</span></span></label></div> <div class=\"heading\"><div role=\"status\" aria-label=\"Rows to research\"><!></div> <button type=\"button\" id=\"review-run\" class=\"pana-button pana-button--primary\"> </button></div> <!>", 1), nf = G("<p>Add a research column to run it here. You can test a draft from Columns.</p>"), rf = G("<section class=\"stack setup\" id=\"run-setup\" aria-label=\"Run research\"><!></section>");
 function af(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "store", 7), r = n().route, i = r.table;
 	n().drafts.runs[i] ??= {
 		selected: "",
@@ -7966,9 +7973,9 @@ function af(e, t) {
 				}
 			});
 		}
-		k(r);
+		A(r);
 		var p = R(r, 2), h = L(p, !0), g = R(p, 2), _ = F(g), v = F(_);
-		fo(v), we(2), k(_), k(g);
+		fo(v), Ce(2), A(_), A(g);
 		var y = R(g, 2), b = F(y), x = F(b), S = (e) => {
 			var t = Qd(), n = I(t), r = L(n), i = R(n, 2), a = L(i, !0), s = R(i, 2), c = (e) => {
 				var t = Xd(), n = L(t, !0);
@@ -7990,20 +7997,20 @@ function af(e, t) {
 		};
 		J(x, (e) => {
 			U(o) ? e(S) : !U(s) && !n().problem && e(C, 1);
-		}), k(b);
+		}), A(b);
 		var w = R(b, 2), T = L(w, !0);
-		k(y);
-		var E = R(y, 2), ee = (e) => {
+		A(y);
+		var E = R(y, 2), D = (e) => {
 			var t = ef(), n = F(t), r = L(n, !0), i = R(n, 2), l = (e) => {
 				var t = $d();
 				W("click", t, () => an(c)), K(e, t);
 			};
 			J(i, (e) => {
 				!U(o) && (a.scope !== "selected" || U(f).length) && e(l);
-			}), k(t), z(() => q(r, U(s))), K(e, t);
+			}), A(t), z(() => q(r, U(s))), K(e, t);
 		};
 		J(E, (e) => {
-			U(s) && e(ee);
+			U(s) && e(D);
 		}), z((e) => {
 			q(h, e), v.disabled = !!n().busy, X(b, "aria-busy", !U(o) && !U(s) && !n().problem), X(w, "aria-busy", n().busy === "run"), w.disabled = !!n().busy || !!n().problem || !U(o)?.rows, q(T, n().busy === "run" ? "Starting…" : "Review run");
 		}, [() => lu(U(d))]), Co(v, () => a.redo, (e) => a.redo = e), W("click", w, m), K(e, t);
@@ -8012,13 +8019,13 @@ function af(e, t) {
 	};
 	J(g, (e) => {
 		U(d) ? e(_) : e(v, -1);
-	}), k(h), K(e, h), j();
+	}), A(h), K(e, h), $e();
 }
 ea(["click"]);
 // com.juanelojga.leads/ui/src/screens/Columns.svelte
 var of = G("<p role=\"alert\"> </p>"), sf = G("<li class=\"pana-list__item\"><span class=\"pana-list__content\"><span class=\"pana-list__title\"> </span> <span class=\"pana-list__description\">Draft</span></span> <span class=\"pana-list__end\"><button type=\"button\" id=\"edit-local\" class=\"pana-button pana-button--ghost pana-button--sm\">Edit</button></span></li>"), cf = G("<button type=\"button\" class=\"pana-button pana-button--ghost pana-button--sm\">Edit</button>"), lf = G("<button type=\"button\" class=\"pana-button pana-button--ghost pana-button--sm\"> </button> <button type=\"button\" class=\"pana-button pana-button--ghost pana-icon-button\"><!></button> <button type=\"button\" class=\"pana-button pana-button--ghost pana-icon-button\"><!></button>", 1), uf = G("<li class=\"pana-list__item\"><span class=\"pana-list__content\"><span class=\"pana-list__title\"> </span> <span class=\"pana-list__description\"> </span></span> <span class=\"pana-list__end\"><!> <!></span></li>"), df = G("<details class=\"panel\"><summary id=\"columns\" class=\"pana-button pana-button--secondary pana-button--sm\">Columns <!></summary> <div class=\"column-list\"><!> <ul class=\"pana-list pana-list--divided pana-list--wrap\" role=\"list\" aria-label=\"Columns\"><!> <!></ul></div></details>");
 function ff(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "store", 7), r = M(() => n().drafts.columns[Fs(n().route.table)]), i = N(""), a = M(() => n().columns.filter((e) => !e.draft));
 	async function o(e, t) {
 		if (!(n().viewer || n().busy || e.position + t < 1 || e.position + t > U(a).length)) {
@@ -8039,7 +8046,7 @@ function ff(e, t) {
 		}
 	}
 	var s = df(), c = F(s);
-	xl(R(F(c)), { name: "arrow-down-01" }), k(c);
+	xl(R(F(c)), { name: "arrow-down-01" }), A(c);
 	var l = R(c, 2), u = F(l), d = (e) => {
 		var t = of(), n = L(t, !0);
 		z(() => q(n, U(i))), K(e, t);
@@ -8050,9 +8057,9 @@ function ff(e, t) {
 	var f = R(u, 2), p = F(f), m = (e) => {
 		let t = M(() => U(r).name.trim() || "Untitled column");
 		var i = sf(), a = F(i), o = L(F(a), !0);
-		we(2), k(a);
+		Ce(2), A(a);
 		var s = L(R(a, 2));
-		k(i), z(() => {
+		A(i), z(() => {
 			q(o, U(t)), s.disabled = n().viewer, X(s, "aria-label", `Edit ${U(t) ?? ""}`);
 		}), W("click", s, () => n().open({
 			screen: "column",
@@ -8063,7 +8070,7 @@ function ff(e, t) {
 		U(r) && (U(r).name || U(r).type !== "text") && e(m);
 	}), Y(R(p, 2), 17, () => n().columns, (e) => e.id, (e, t) => {
 		var r = uf(), i = F(r), s = F(i), c = L(s, !0), l = L(R(s, 2), !0);
-		k(i);
+		A(i);
 		var u = R(i, 2), d = F(u), f = (e) => {
 			var r = cf();
 			z(() => {
@@ -8079,24 +8086,24 @@ function ff(e, t) {
 		});
 		var p = R(d, 2), m = (e) => {
 			var r = lf(), i = I(r), s = L(i, !0), c = R(i, 2);
-			xl(F(c), { name: "arrow-up-01" }), k(c);
+			xl(F(c), { name: "arrow-up-01" }), A(c);
 			var l = R(c, 2);
-			xl(F(l), { name: "arrow-down-01" }), k(l), z(() => {
+			xl(F(l), { name: "arrow-down-01" }), A(l), z(() => {
 				i.disabled = n().viewer, X(i, "aria-label", `${U(t).hidden ? "Show" : "Hide"} ${U(t).name ?? ""}`), X(i, "aria-disabled", n().viewer || !!n().busy), q(s, U(t).hidden ? "Show" : "Hide"), c.disabled = n().viewer, X(c, "aria-label", `Move ${U(t).name ?? ""} earlier`), X(c, "aria-disabled", n().viewer || U(t).position === 1 || !!n().busy), l.disabled = n().viewer, X(l, "aria-label", `Move ${U(t).name ?? ""} later`), X(l, "aria-disabled", n().viewer || U(t).position === U(a).length || !!n().busy);
 			}), W("click", i, () => o(U(t), 0)), W("click", c, () => o(U(t), -1)), W("click", l, () => o(U(t), 1)), K(e, r);
 		};
 		J(p, (e) => {
 			U(t).draft || e(m);
-		}), k(u), k(r), z(() => {
+		}), A(u), A(r), z(() => {
 			q(c, U(t).name), q(l, U(t).draft ? "Draft" : U(t).hidden ? "Hidden" : "Visible");
 		}), K(e, r);
-	}), k(f), k(l), k(s), ko("open", "toggle", s, (e) => n().view.columnsOpen = e, () => n().view.columnsOpen), K(e, s), j();
+	}), A(f), A(l), A(s), ko("open", "toggle", s, (e) => n().view.columnsOpen = e, () => n().view.columnsOpen), K(e, s), $e();
 }
 ea(["click"]);
 // com.juanelojga.leads/ui/src/lib/BulkApproval.svelte
 var pf = G("<span id=\"no-verified\" class=\"secondary\"> </span>"), mf = G("<p role=\"alert\"> </p>"), hf = G("<button type=\"button\" id=\"approve-selected\" class=\"pana-button pana-button--primary pana-button--sm\"> </button> <!> <!>", 1);
 function gf(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "store", 7), r = N(""), i = (e) => e + (e === 1 ? " person" : " people"), a = (e) => e.length ? " " + e.reduce((e, t) => e + t.count, 0) + " left out · " + e.map(({ reason: e, count: t }) => t + " " + e).join(" · ") + "." : "", o = M(() => {
 		let e = [], r = 0, i = !1, a = !1, o = n().columns.find((e) => e.type === "message_draft");
 		for (let s of n().view.selected) {
@@ -8153,7 +8160,7 @@ function gf(e, t) {
 		U(r) && e(h);
 	}), z(() => {
 		u.disabled = !!U(s) || !!n().busy || n().changing || !!n().problem, X(u, "aria-busy", n().busy === "approve-selected"), X(u, "aria-describedby", U(s) ? "no-verified" : void 0), q(d, n().busy === "approve-selected" ? "Approving…" : "Approve Verified");
-	}), W("click", u, c), K(e, l), j();
+	}), W("click", u, c), K(e, l), $e();
 }
 ea(["click"]);
 // com.juanelojga.leads/ui/src/lib/csv.ts
@@ -8192,7 +8199,7 @@ async function vf(e, t, n, r, i) {
 // com.juanelojga.leads/ui/src/lib/Export.svelte
 var yf = G("<p class=\"secondary\" id=\"draft-email-export\"> </p>"), bf = G("<div class=\"pana-progress-bar setup\"><div class=\"pana-progress-bar__header\"><span class=\"pana-progress-bar__label\" id=\"csv-progress\">Preparing CSV</span> <span class=\"pana-progress-bar__value\" aria-hidden=\"true\"> </span></div> <div class=\"pana-progress-bar__track-box\"><div class=\"pana-progress-bar__track\" role=\"progressbar\" aria-labelledby=\"csv-progress\" aria-valuemin=\"0\"><div class=\"pana-progress-bar__fill\"></div></div></div></div>"), xf = G("<div class=\"toolbar setup\"><p role=\"alert\"> </p> <button type=\"button\" id=\"retry-export\" class=\"pana-button pana-button--secondary pana-button--sm\">Retry export</button></div>"), Sf = G("<button type=\"button\" id=\"share-csv\" class=\"pana-button pana-button--primary\"> </button>"), Cf = G("<p role=\"alert\"> </p>"), wf = G("<p class=\"secondary\">If the download doesn’t open, use a browser or a computer.</p>"), Tf = G("<section id=\"csv-result\" class=\"stack setup\" aria-label=\"CSV export\"><p role=\"status\"> </p> <div class=\"toolbar\"><!> <a id=\"download-csv\" class=\"pana-button pana-button--secondary\">Download CSV</a> <button type=\"button\" class=\"pana-button pana-button--ghost\">Dismiss</button></div> <!></section>"), Ef = G("<button type=\"button\" class=\"pana-button pana-button--secondary pana-button--sm\" id=\"export\"> <!></button> <!> <!>", 1);
 function Df(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = Z(t, "store", 7), r = M(() => n().table), i = M(() => n().columns.find((e) => e.type === "work_email" && e.draft)), a = M(() => n().busy === "export"), o = N(""), s = N("all"), c = N(ln({
 		count: 0,
 		total: 0
@@ -8273,7 +8280,7 @@ function Df(e, t) {
 		}
 	}
 	var _ = Ef(), v = I(_), y = F(v);
-	xl(R(y), { name: "arrow-down-01" }), k(v), Wa(v, (e) => p?.(e));
+	xl(R(y), { name: "arrow-down-01" }), A(v), Wa(v, (e) => p?.(e));
 	var b = R(v, 2), x = (e) => {
 		var t = yf(), n = L(t);
 		z(() => q(n, `Save the ${U(i).name ?? ""} column to include its addresses in CSV files.`)), K(e, t);
@@ -8285,14 +8292,14 @@ function Df(e, t) {
 		var t = bf();
 		let n;
 		var r = F(t), i = L(R(F(r), 2));
-		k(r);
+		A(r);
 		var a = L(R(r, 2));
-		k(t), z(() => {
+		A(t), z(() => {
 			n = Ja(t, "", n, { "--pana-progress": 100 * U(c).count / U(c).total + "%" }), q(i, `${U(c).count ?? ""} / ${U(c).total ?? ""}`), X(a, "aria-valuenow", U(c).count), X(a, "aria-valuemax", U(c).total);
 		}), K(e, t);
 	}, w = (e) => {
 		var t = xf(), r = F(t), i = L(r, !0), a = R(r, 2);
-		k(t), z(() => {
+		A(t), z(() => {
 			q(i, U(o)), a.disabled = !!n().busy;
 		}), W("click", a, () => h(U(s))), K(e, t);
 	}, T = (e) => {
@@ -8306,7 +8313,7 @@ function Df(e, t) {
 			U(l).canShare && e(o);
 		});
 		var s = R(a, 2), c = R(s, 2);
-		k(i);
+		A(i);
 		var f = R(i, 2), p = (e) => {
 			var t = Cf(), n = L(t, !0);
 			z(() => q(n, U(d))), K(e, t);
@@ -8315,7 +8322,7 @@ function Df(e, t) {
 		};
 		J(f, (e) => {
 			U(d) ? e(p) : U(l).canShare || e(h, 1);
-		}), k(t), z(() => {
+		}), A(t), z(() => {
 			q(r, U(l).summary), X(s, "download", U(l).file.name), X(s, "href", U(l).url);
 		}), W("click", c, () => {
 			m(), Q("export");
@@ -8325,13 +8332,13 @@ function Df(e, t) {
 		U(a) && U(c).total ? e(C) : U(o) ? e(w, 1) : U(l) && e(T, 2);
 	}), z(() => {
 		X(v, "aria-describedby", U(i) ? "draft-email-export" : void 0), v.disabled = !!n().busy || U(u) || !!n().problem, X(v, "aria-busy", U(a)), q(y, `${U(a) ? "Exporting…" : "Export"} `);
-	}), K(e, _), j();
+	}), K(e, _), $e();
 }
 ea(["click"]);
 // com.juanelojga.leads/ui/src/screens/Table.svelte
 var Of = G("<span> </span>"), kf = G("<span class=\"email-cell\"><!><!></span>"), Af = G("<span class=\"value-preview svelte-1r13jjn\"> </span>"), jf = G("<span class=\"secondary\"> </span>"), Mf = G("<input type=\"checkbox\" class=\"pana-checkbox\"/>"), Nf = G("<span class=\"secondary\" id=\"viewer-notice\">You can view this table</span>"), Pf = G("<div class=\"toolbar\"><span class=\"pana-badge\"> </span> <!></div>"), Ff = G("<button id=\"linked-table\" class=\"cell-link\" type=\"button\"> </button>"), If = G("<p class=\"secondary\"> <!> <!></p>"), Lf = G("<li class=\"pana-list__item\"><div class=\"pana-list__content\"><span class=\"pana-list__title\"> </span> <span class=\"pana-list__description\"> </span> <span class=\"pana-list__description\"> </span> <!></div></li>"), Rf = G("<!> <ul class=\"pana-list pana-list--divided pana-list--wrap\" role=\"list\" aria-label=\"Run history\"></ul>", 1), zf = G("<details class=\"panel\"><summary class=\"pana-button pana-button--secondary pana-button--sm\" id=\"history\">Run history</summary> <!></details>"), Bf = G("<div class=\"toolbar\"><span role=\"status\"> </span> <!> <button type=\"button\" class=\"pana-button pana-button--secondary pana-button--sm\">Clear selection</button> <button id=\"remove-rows\" type=\"button\" class=\"pana-button pana-button--destructive pana-button--sm\">Remove</button></div>"), Vf = G("<p role=\"alert\"> </p>"), Hf = G("<div class=\"pana-empty-state\" role=\"status\"><div class=\"pana-empty-state__text\"><h2 class=\"pana-empty-state__title\"> </h2> <p class=\"pana-empty-state__description\"> </p></div></div>"), Uf = G("<p role=\"status\">Results unavailable.</p>"), Wf = G("<th scope=\"col\" data-key=\"approval\" data-width=\"148px\">Approval</th>"), Gf = G("<th scope=\"col\" data-min-width=\"168\"><button type=\"button\" class=\"cell-link\"> <!></button></th>"), Kf = G("<th scope=\"col\" data-width=\"1fr\" data-key=\"open\">Row</th>"), qf = G("<span>Do not contact</span>"), Jf = G("<td><div class=\"email-cell\"><!> <!> <!></div></td>"), Yf = G("<button type=\"button\" class=\"cell-link\"><!></button> <!>", 1), Xf = G("<a class=\"pana-link pana-link--underline\" target=\"_blank\" rel=\"noopener noreferrer\">View profile</a>"), Zf = G("<button class=\"cell-link\" type=\"button\"> </button>"), Qf = G("<td><!></td>"), $f = G("<td><button type=\"button\" class=\"cell-link\"> </button></td>"), ep = G("<tr><td><!></td><!><!></tr>"), tp = G("<div class=\"pana-table-scroll grid\" id=\"grid\" role=\"region\"><table class=\"pana-table pana-table--hover\" data-pana-table=\"\"><thead><tr><th scope=\"col\" data-key=\"select\" data-width=\"48px\"><input type=\"checkbox\" class=\"pana-checkbox\" aria-label=\"Select all rows on this page\"/></th><!><!></tr></thead><tbody></tbody></table></div>"), np = G("<span class=\"toolbar\"><!><!></span>"), rp = G("<span class=\"pana-list__description\"> </span> <!>", 1), ip = G("<span class=\"pana-list__description\"> </span>"), ap = G("<span class=\"pana-list__description\"> <!></span>"), op = G("<li class=\"pana-list__item\"><span class=\"pana-list__start\"><!></span> <span class=\"record mobile-row\"><span class=\"pana-list__content\"><button type=\"button\" class=\"row-open\"><span class=\"pana-list__title\"> </span></button> <span class=\"mobile-details\"><!> <!> <!> <!></span></span> <!> <!></span></li>"), sp = G("<ul class=\"pana-list pana-list--divided pana-list--wrap\" role=\"list\" aria-label=\"Rows\"></ul>"), cp = G("<nav class=\"pana-pagination\" aria-label=\"Pagination\" data-pana-pagination=\"\"><span class=\"pana-pagination__summary\"> </span> <span class=\"pana-pagination__controls\"><button type=\"button\" class=\"pana-pagination__step\" aria-label=\"Previous page\"><!></button> <input class=\"pana-pagination__input\" type=\"number\" min=\"1\" aria-label=\"Page\"/> <span class=\"pana-pagination__total\"> </span> <button type=\"button\" class=\"pana-pagination__step\" aria-label=\"Next page\"><!></button></span></nav>"), lp = G("<!> <!>", 1), up = G("<div class=\"heading\"><div><h1 id=\"screen-heading\" tabindex=\"-1\"> </h1> <!> <p class=\"secondary\"> </p> <!></div> <div class=\"toolbar\"><button type=\"button\" class=\"pana-button pana-button--secondary\" id=\"import\">Import</button> <button type=\"button\" class=\"pana-button pana-button--secondary\" id=\"add-column\">Add column</button> <button type=\"button\" class=\"pana-button pana-button--primary\" id=\"add-row\"><!>Add row</button></div></div> <!> <div class=\"stack\"><!> <div class=\"tools\"><button type=\"button\" id=\"run-toggle\" class=\"pana-button pana-button--secondary pana-button--sm\">Run <!></button> <!> <!> <!> <!></div> <!> <!> <!> <!></div>", 1);
 function dp(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = (e, t = d, n = d) => {
 		let r = M(() => y(t(), n()));
 		var i = da(), a = I(i), o = (e) => {
@@ -8345,7 +8352,7 @@ function dp(e, t) {
 			};
 			J(a, (e) => {
 				t()?.value && e(o);
-			}), k(n), K(e, n);
+			}), A(n), K(e, n);
 		}, s = (e) => {
 			var t = da(), i = I(t), a = (e) => {
 				var t = Af(), n = L(t, !0);
@@ -8408,31 +8415,31 @@ function dp(e, t) {
 	async function T() {
 		P(v, await Vc(t.store), !0);
 	}
-	var E = up(), ee = I(E), te = F(ee), ne = F(te), re = L(ne, !0), ie = R(ne, 2), ae = (e) => {
+	var E = up(), D = I(E), ee = F(D), te = F(ee), ne = L(te, !0), re = R(te, 2), ie = (e) => {
 		var n = Pf(), r = F(n), i = L(r, !0), a = R(r, 2), o = (e) => {
 			K(e, Nf());
 		};
 		J(a, (e) => {
 			t.store.viewer && e(o);
-		}), k(n), z(() => q(i, t.store.viewer ? "Viewer" : "Editor")), K(e, n);
+		}), A(n), z(() => q(i, t.store.viewer ? "Viewer" : "Editor")), K(e, n);
 	};
-	J(ie, (e) => {
-		U(a).role !== "owner" && e(ae);
+	J(re, (e) => {
+		U(a).role !== "owner" && e(ie);
 	});
-	var oe = R(ie, 2), se = L(oe), ce = R(oe, 2), le = (e) => {
+	var ae = R(re, 2), oe = L(ae), se = R(ae, 2), ce = (e) => {
 		var n = Ff(), r = L(n, !0);
 		z(() => q(r, U(a).people_table_id ? "View people" : "View companies")), W("click", n, () => t.store.open({
 			screen: "table",
 			table: U(a).people_table_id ?? U(a).company_table_id
 		})), K(e, n);
 	};
-	J(ce, (e) => {
-		(U(a).people_table_id || U(a).company_table_id) && e(le);
-	}), k(te);
-	var ue = R(te, 2), de = F(ue), fe = R(de, 2), pe = R(fe, 2);
-	xl(F(pe), { name: "add-01" }), we(), k(pe), k(ue), k(ee);
-	var me = R(ee, 2);
-	Y(me, 17, () => t.store.runs.filter((e, t) => t === 0 || e.state !== "finished"), (e) => e.id, (e, n) => {
+	J(se, (e) => {
+		(U(a).people_table_id || U(a).company_table_id) && e(ce);
+	}), A(ee);
+	var le = R(ee, 2), ue = F(le), de = R(ue, 2), fe = R(de, 2);
+	xl(F(fe), { name: "add-01" }), Ce(), A(fe), A(le), A(D);
+	var pe = R(D, 2);
+	Y(pe, 17, () => t.store.runs.filter((e, t) => t === 0 || e.state !== "finished"), (e) => e.id, (e, n) => {
 		xu(e, {
 			get store() {
 				return t.store;
@@ -8442,33 +8449,33 @@ function dp(e, t) {
 			}
 		});
 	});
-	var he = R(me, 2), ge = F(he), _e = (e) => {
+	var me = R(pe, 2), he = F(me), ge = (e) => {
 		Yd(e, { get store() {
 			return t.store;
 		} });
 	};
-	J(ge, (e) => {
-		(U(s).total || U(g)) && e(_e);
+	J(he, (e) => {
+		(U(s).total || U(g)) && e(ge);
 	});
-	var ve = R(ge, 2), ye = F(ve);
-	xl(R(F(ye)), { name: "arrow-down-01" }), k(ye);
-	var be = R(ye, 2), D = (e) => {
+	var _e = R(he, 2), ve = F(_e);
+	xl(R(F(ve)), { name: "arrow-down-01" }), A(ve);
+	var ye = R(ve, 2), O = (e) => {
 		af(e, { get store() {
 			return t.store;
 		} });
 	};
-	J(be, (e) => {
-		!t.store.viewer && U(o).runOpen && !t.store.running && e(D);
+	J(ye, (e) => {
+		!t.store.viewer && U(o).runOpen && !t.store.running && e(O);
 	});
-	var xe = R(be, 2);
-	ff(xe, { get store() {
+	var be = R(ye, 2);
+	ff(be, { get store() {
 		return t.store;
 	} });
-	var O = R(xe, 2);
-	Df(O, { get store() {
+	var k = R(be, 2);
+	Df(k, { get store() {
 		return t.store;
 	} });
-	var Se = R(O, 2), Ce = (e) => {
+	var xe = R(k, 2), Se = (e) => {
 		var n = zf(), r = R(F(n), 2), i = (e) => {
 			let n = M(() => t.store.tableSpending);
 			var r = Rf(), i = I(r), a = (e) => {
@@ -8485,7 +8492,7 @@ function dp(e, t) {
 				};
 				J(s, (e) => {
 					U(n).uncertain && e(c);
-				}), k(r), z((e) => q(i, `This table · ${e ?? ""} this month (UTC)${t.store.runs[0]?.mock ? " · simulated" : ""} `), [() => js(U(n).spent)]), K(e, r);
+				}), A(r), z((e) => q(i, `This table · ${e ?? ""} this month (UTC)${t.store.runs[0]?.mock ? " · simulated" : ""} `), [() => js(U(n).spent)]), K(e, r);
 			};
 			J(i, (e) => {
 				U(n)?.spent && e(a);
@@ -8495,19 +8502,19 @@ function dp(e, t) {
 				var n = Lf(), r = F(n), i = F(r), a = L(i), o = R(i, 2), s = L(o, !0), c = R(o, 2), l = L(c, !0);
 				au(R(c, 2), { get run() {
 					return U(t);
-				} }), k(r), k(n), z((e) => {
+				} }), A(r), A(n), z((e) => {
 					q(a, `${(U(t).column_name || "Company search") ?? ""} · #${U(t).id ?? ""} · ${U(t).state ?? ""}`), q(s, U(t).description), q(l, e);
 				}, [() => ls(U(t))]), K(e, n);
-			}), k(o), K(e, r);
+			}), A(o), K(e, r);
 		};
 		J(r, (e) => {
 			U(o).historyOpen && e(i);
-		}), k(n), ko("open", "toggle", n, (e) => U(o).historyOpen = e, () => U(o).historyOpen), K(e, n);
+		}), A(n), ko("open", "toggle", n, (e) => U(o).historyOpen = e, () => U(o).historyOpen), K(e, n);
 	};
-	J(Se, (e) => {
-		t.store.runs.length && e(Ce);
-	}), k(ve);
-	var Te = R(ve, 2), Ee = (e) => {
+	J(xe, (e) => {
+		t.store.runs.length && e(Se);
+	}), A(_e);
+	var we = R(_e, 2), Te = (e) => {
 		var n = Bf(), r = F(n), i = L(r), c = R(r, 2), l = (e) => {
 			gf(e, {
 				get store() {
@@ -8522,39 +8529,39 @@ function dp(e, t) {
 			U(a).kind === "people" && e(l);
 		});
 		var u = R(c, 2), d = R(u, 2);
-		k(n), z(() => {
+		A(n), z(() => {
 			q(i, `${U(o).selected.length ?? ""} selected${U(a).kind === "people" && U(s).matching > 100 ? " across pages" : " on this page"}`), u.disabled = !!t.store.busy, d.disabled = !!t.store.busy, X(d, "aria-busy", t.store.busy === "remove");
 		}), W("click", u, () => {
 			U(o).selected = [], P(v, "");
 		}), W("click", d, T), K(e, n);
 	};
-	J(Te, (e) => {
-		U(o).selected.length && !t.store.viewer && e(Ee);
+	J(we, (e) => {
+		U(o).selected.length && !t.store.viewer && e(Te);
 	});
-	var De = R(Te, 2), Oe = (e) => {
+	var Ee = R(we, 2), De = (e) => {
 		var t = Vf(), n = L(t, !0);
 		z(() => q(n, U(v))), K(e, t);
 	};
-	J(De, (e) => {
-		U(v) && e(Oe);
+	J(Ee, (e) => {
+		U(v) && e(De);
 	});
-	var ke = R(De, 2), Ae = (e) => {
+	var Oe = R(Ee, 2), ke = (e) => {
 		var n = Hf(), r = F(n), i = F(r), o = L(i, !0), s = L(R(i, 2), !0);
-		k(r), k(n), z(() => {
+		A(r), A(n), z(() => {
 			q(o, U(g) ? "No matching rows" : "No rows yet"), q(s, U(g) ? "Try another search or clear your filters." : t.store.viewer ? "Rows will appear here when an Editor adds them. Ask Pana “Which columns are in this table?”" : U(a).kind === "companies" ? "Ask Pana: Add Atlas at atlas.example to " + U(a).name : "Ask Pana: Add Alex to " + U(a).name);
 		}), K(e, n);
 	};
-	J(ke, (e) => {
-		!U(s).matching && !t.store.changing && e(Ae);
+	J(Oe, (e) => {
+		!U(s).matching && !t.store.changing && e(ke);
 	});
-	var je = R(ke, 2), Me = (e) => {
+	var Ae = R(Oe, 2), je = (e) => {
 		K(e, Uf());
-	}, Ne = (e) => {
+	}, Me = (e) => {
 		var d = lp(), g = I(d), v = (e) => {
 			var u = da();
 			ba(I(u), () => U(c).map((e) => e.id).join(","), (e) => {
 				var u = tp(), d = F(u), p = F(d), m = F(p), h = F(m), g = F(h);
-				fo(g), k(h);
+				fo(g), A(h);
 				var _ = R(h), v = (e) => {
 					K(e, Wf());
 				};
@@ -8571,16 +8578,16 @@ function dp(e, t) {
 					}, c = M(() => String(U(t).id) === U(o).sort);
 					J(a, (e) => {
 						U(c) && e(s);
-					}), k(r), k(n), z((e) => {
+					}), A(r), A(n), z((e) => {
 						X(n, "data-key", U(t).id), X(n, "data-width", U(t).type === "work_email" ? "240px" : "1fr"), X(n, "aria-sort", e), q(i, U(t).name);
 					}, [() => String(U(t).id) === U(o).sort ? U(o).direction === "asc" ? "ascending" : "descending" : void 0]), W("click", r, () => C(U(t))), K(e, n);
 				}, (e) => {
 					K(e, Kf());
-				}), k(m), k(p);
+				}), A(m), A(p);
 				var y = R(p);
 				Y(y, 21, () => U(s).items, (e) => e.id, (e, o) => {
 					var s = ep(), u = F(s), d = F(u);
-					i(d, () => U(o)), k(u);
+					i(d, () => U(o)), A(u);
 					var p = R(u), m = (e) => {
 						var t = Jf(), n = F(t), r = F(n), i = (e) => {
 							Wc(e, { get approval() {
@@ -8606,14 +8613,14 @@ function dp(e, t) {
 						}, d = M(() => !U(f) || !U(c).includes(U(f)));
 						J(l, (e) => {
 							U(d) && e(u);
-						}), k(n), k(t), K(e, t);
+						}), A(n), A(t), K(e, t);
 					};
 					J(p, (e) => {
 						U(a).kind === "people" && e(m);
 					}), Y(R(p), 19, () => U(c), (e) => e.id, (e, i, s) => {
 						var u = Qf(), d = F(u), f = (e) => {
 							var s = Yf(), c = I(s), l = F(c);
-							n(l, () => U(o).cells[U(i).id], () => U(i)), k(c);
+							n(l, () => U(o).cells[U(i).id], () => U(i)), A(c);
 							var u = R(c, 2);
 							r(u, () => U(o)), z((e) => {
 								X(c, "id", `row-${U(o).id ?? ""}`), X(c, "aria-label", e);
@@ -8641,20 +8648,20 @@ function dp(e, t) {
 						};
 						J(d, (e) => {
 							U(p) ? e(f) : U(h) ? e(m, 1) : U(i).builtin === "company" && U(o).company?.row_id && U(a).company_table_id ? e(g, 2) : e(_, -1);
-						}), k(u), K(e, u);
+						}), A(u), K(e, u);
 					}, (e) => {
 						var n = $f(), r = F(n), i = L(r);
-						k(n), z(() => {
+						A(n), z(() => {
 							X(r, "id", `row-${U(o).id ?? ""}`), q(i, `Open row ${U(o).id ?? ""}`);
 						}), W("click", r, () => t.store.open({
 							screen: "row",
 							table: U(a).id,
 							row: U(o).id
 						})), K(e, n);
-					}), k(s), z((e) => {
+					}), A(s), z((e) => {
 						X(s, "data-key", U(o).id), X(s, "aria-selected", e);
 					}, [() => t.store.selectedIds.includes(U(o).id)]), K(e, s);
-				}), k(y), k(d), Wa(d, (e, t) => Uo?.(e, t), () => ["PanaTable"]), k(u), z(() => {
+				}), A(y), A(d), Wa(d, (e, t) => Uo?.(e, t), () => ["PanaTable"]), A(u), z(() => {
 					X(u, "aria-busy", t.store.changing), X(u, "aria-label", `Rows in ${U(a).name ?? ""}`), X(d, "aria-label", `Rows in ${U(a).name ?? ""}`), g.disabled = t.store.viewer || !U(s).items.length || t.store.changing || !!t.store.busy, mo(g, !!U(s).items.length && U(x) === U(s).items.length), g.indeterminate = !!U(x) && U(x) < U(s).items.length;
 				}), W("change", g, (e) => S(U(s).items, e.currentTarget)), K(e, u);
 			}), K(e, u);
@@ -8662,9 +8669,9 @@ function dp(e, t) {
 			var o = sp();
 			Y(o, 21, () => U(s).items, (e) => e.id, (e, o) => {
 				var s = op(), c = F(s), d = F(c);
-				i(d, () => U(o)), k(c);
+				i(d, () => U(o)), A(c);
 				var m = R(c, 2), h = F(m), g = F(h), _ = L(F(g), !0);
-				k(g);
+				A(g);
 				var v = R(g, 2), y = F(v), b = (e) => {
 					var t = rp(), n = I(t), r = L(n, !0), i = R(n, 2), a = (e) => {
 						var t = np(), n = F(t);
@@ -8676,7 +8683,7 @@ function dp(e, t) {
 						};
 						J(r, (e) => {
 							U(o).blocked && e(i);
-						}), k(t), K(e, t);
+						}), A(t), K(e, t);
 					};
 					J(i, (e) => {
 						U(o).approval && e(a);
@@ -8695,8 +8702,8 @@ function dp(e, t) {
 					U(p) && e(C);
 				}), Y(R(S, 2), 17, () => U(u), (e) => e.id, (e, t) => {
 					var r = ap(), i = F(r), a = R(i);
-					n(a, () => U(o).cells[U(t).id], () => U(t)), k(r), z(() => q(i, `${U(t).name ?? ""} · `)), K(e, r);
-				}), k(v), k(h);
+					n(a, () => U(o).cells[U(t).id], () => U(t)), A(r), z(() => q(i, `${U(t).name ?? ""} · `)), K(e, r);
+				}), A(v), A(h);
 				var w = R(h, 2), T = (e) => {
 					{
 						let t = M(() => U(f) ? U(o).cells[U(f).id] : void 0);
@@ -8712,25 +8719,25 @@ function dp(e, t) {
 				};
 				J(w, (e) => {
 					U(a).kind === "people" && e(T);
-				}), xl(R(w, 2), { name: "arrow-right-01" }), k(m), k(s), z((e, t) => {
+				}), xl(R(w, 2), { name: "arrow-right-01" }), A(m), A(s), z((e, t) => {
 					X(g, "id", `row-${U(o).id ?? ""}`), X(g, "aria-label", `Open ${e ?? ""}`), X(g, "aria-describedby", "row-details-" + U(o).id + (U(a).kind === "people" ? " row-status-" + U(o).id : "")), q(_, t), X(v, "id", `row-details-${U(o).id ?? ""}`);
 				}, [() => hs(U(o), U(l)), () => hs(U(o), U(l))]), W("click", g, () => t.store.open({
 					screen: "row",
 					table: U(a).id,
 					row: U(o).id
 				})), K(e, s);
-			}), k(o), z(() => X(o, "aria-busy", t.store.changing)), K(e, o);
+			}), A(o), z(() => X(o, "aria-busy", t.store.changing)), K(e, o);
 		};
 		J(g, (e) => {
 			U(_) >= 620 ? e(v) : U(s).items.length && e(y, 1);
 		});
 		var T = R(g, 2), E = (e) => {
 			var t = cp(), n = F(t), r = L(n), i = R(n, 2), a = F(i);
-			xl(F(a), { name: "arrow-left-01" }), k(a);
+			xl(F(a), { name: "arrow-left-01" }), A(a);
 			var c = R(a, 2);
 			fo(c);
 			var l = R(c, 2), u = L(l), d = R(l, 2);
-			xl(F(d), { name: "arrow-right-01" }), k(d), k(i), k(t), Wa(t, (e) => w?.(e)), z(() => {
+			xl(F(d), { name: "arrow-right-01" }), A(d), A(i), A(t), Wa(t, (e) => w?.(e)), z(() => {
 				X(t, "data-pages", U(m)), X(t, "data-page", U(h)), q(r, `${U(o).offset + 1}–${U(o).offset + U(s).items.length} of ${U(s).matching ?? ""}`), a.disabled = !U(o).offset, po(c, U(h)), X(c, "max", U(m)), q(u, `of ${U(m) ?? ""}`), d.disabled = !U(s).next;
 			}), K(e, t);
 		};
@@ -8738,28 +8745,28 @@ function dp(e, t) {
 			U(m) > 1 && e(E);
 		}), K(e, d);
 	};
-	J(je, (e) => {
-		t.store.changing && t.store.problem ? e(Me) : e(Ne, -1);
-	}), k(he), z((e, n) => {
-		q(re, U(a).name), q(se, `${U(a).kind === "companies" ? "Companies" : "People"} · ${e ?? ""}${n ?? ""}`), de.disabled = t.store.viewer, X(de, "aria-describedby", t.store.viewer ? "viewer-notice" : void 0), fe.disabled = t.store.viewer, X(fe, "aria-describedby", t.store.viewer ? "viewer-notice" : void 0), pe.disabled = t.store.viewer, X(pe, "aria-describedby", t.store.viewer ? "viewer-notice" : void 0), X(ye, "aria-expanded", U(o).runOpen && !t.store.running), X(ye, "aria-controls", U(o).runOpen && !t.store.running ? "run-setup" : void 0), ye.disabled = t.store.viewer || !!t.store.busy || !!t.store.running;
-	}, [() => U(g) ? U(s).matching.toLocaleString() + " of " : "", () => Qs(U(s).total)]), Ao("innerWidth", (e) => P(_, e, !0)), W("click", de, () => t.store.open({
+	J(Ae, (e) => {
+		t.store.changing && t.store.problem ? e(je) : e(Me, -1);
+	}), A(me), z((e, n) => {
+		q(ne, U(a).name), q(oe, `${U(a).kind === "companies" ? "Companies" : "People"} · ${e ?? ""}${n ?? ""}`), ue.disabled = t.store.viewer, X(ue, "aria-describedby", t.store.viewer ? "viewer-notice" : void 0), de.disabled = t.store.viewer, X(de, "aria-describedby", t.store.viewer ? "viewer-notice" : void 0), fe.disabled = t.store.viewer, X(fe, "aria-describedby", t.store.viewer ? "viewer-notice" : void 0), X(ve, "aria-expanded", U(o).runOpen && !t.store.running), X(ve, "aria-controls", U(o).runOpen && !t.store.running ? "run-setup" : void 0), ve.disabled = t.store.viewer || !!t.store.busy || !!t.store.running;
+	}, [() => U(g) ? U(s).matching.toLocaleString() + " of " : "", () => Qs(U(s).total)]), Ao("innerWidth", (e) => P(_, e, !0)), W("click", ue, () => t.store.open({
 		screen: "new",
 		table: U(a).id
-	})), W("click", fe, () => t.store.open({
+	})), W("click", de, () => t.store.open({
 		screen: "column",
 		table: U(a).id
-	})), W("click", pe, () => t.store.open({
+	})), W("click", fe, () => t.store.open({
 		screen: "add",
 		table: U(a).id
-	})), W("click", ye, () => {
+	})), W("click", ve, () => {
 		U(o).runOpen = !U(o).runOpen, U(o).runOpen && (U(o).columnsOpen = !1);
-	}), K(e, E), j();
+	}), K(e, E), $e();
 }
 ea(["change", "click"]);
 // com.juanelojga.leads/ui/src/App.svelte
 var fp = G("<div class=\"pana-banner__end\"><button type=\"button\" class=\"pana-button pana-button--secondary pana-button--sm\">Try again</button></div>"), pp = G("<div class=\"pana-banner-frame\" tabindex=\"-1\"><div><div class=\"pana-banner__content\"><div> </div></div> <!></div></div>"), mp = G("<div class=\"pana-skeleton\" aria-hidden=\"true\"></div>"), hp = G("<div class=\"loading\" role=\"region\" aria-busy=\"true\"></div>"), gp = G("<div><!> <!></div> <!>", 1);
 function _p(e, t) {
-	A(t, !0);
+	j(t, !0);
 	let n = new ec(t.api), r = M(() => n.route);
 	No(() => n.watch());
 	var i = gp(), a = I(i);
@@ -8768,14 +8775,14 @@ function _p(e, t) {
 		var t = pp(), r = F(t);
 		let i;
 		var a = F(r), o = F(a), s = L(o, !0);
-		k(a);
+		A(a);
 		var c = R(a, 2), l = (e) => {
 			var t = fp();
 			W("click", L(t), () => n.refresh()), K(e, t);
 		};
 		J(c, (e) => {
 			n.problem && e(l);
-		}), k(r), k(t), z(() => {
+		}), A(r), A(t), z(() => {
 			X(t, "role", n.problem ? "alert" : "status"), i = Ka(r, 1, "pana-banner", null, i, {
 				"pana-banner--neutral": !!n.problem,
 				"pana-banner--info": !n.problem
@@ -8796,7 +8803,7 @@ function _p(e, t) {
 			], (e) => e, (e, t) => {
 				var n = mp();
 				z(() => Ja(n, `--pana-skeleton-height: 32px; --pana-skeleton-index: ${t ?? ""}`)), K(e, n);
-			}), k(t), z(() => X(t, "aria-label", `Loading ${U(r).screen ?? ""}`)), K(e, t);
+			}), A(t), z(() => X(t, "aria-label", `Loading ${U(r).screen ?? ""}`)), K(e, t);
 		};
 		J(i, (e) => {
 			n.problem || e(a);
@@ -8845,7 +8852,7 @@ function _p(e, t) {
 	};
 	J(l, (e) => {
 		n.ready ? U(r).screen === "tables" ? e(d, 1) : U(r).screen === "access" && n.access ? e(f, 2) : U(r).screen === "contacts" ? e(p, 3) : U(r).screen === "treg" && n.treg ? e(m, 4) : U(r).screen === "new" ? e(h, 5) : U(r).screen === "add" ? e(g, 6) : U(r).screen === "column" ? e(_, 7) : U(r).screen === "row" && n.row ? e(v, 8) : n.table && e(y, 9) : e(u);
-	}), k(a);
+	}), A(a);
 	var b = R(a, 2), x = (e) => {
 		Uu(e, { get decision() {
 			return n.decision;
@@ -8853,7 +8860,7 @@ function _p(e, t) {
 	};
 	J(b, (e) => {
 		n.decision && e(x);
-	}), z(() => o = Ka(a, 1, "page", null, o, { wide: U(r).screen === "table" })), K(e, i), j();
+	}), z(() => o = Ka(a, 1, "page", null, o, { wide: U(r).screen === "table" })), K(e, i), $e();
 }
 ea(["click"]);
 // com.juanelojga.leads/ui/src/main.ts

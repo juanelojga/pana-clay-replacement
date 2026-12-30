@@ -60,6 +60,7 @@
   const field = $derived(pasted ? 'paste' : 'csv');
   const blocked = $derived(!!store.busy || reading);
   const preview = $derived(upload.preview);
+  const domainId = $derived(upload.targets.find((c) => c.builtin === 'domain')?.id);
   const targets = $derived([
     { value: 'skip', label: 'Skip' },
     { value: 'new', label: 'New text column' },
@@ -296,12 +297,16 @@
     </div>
     <div class="fields">
       {#each preview.headers as header, i (i)}
+        {@const mapping = upload.mapping[i]}
         <Field
           id="map-{i}"
           label="Map {header || 'column ' + (i + 1)}"
           options={targets}
+          hint={'column_id' in mapping && mapping.column_id === domainId
+            ? 'Only the hostname is saved. Duplicate domains are skipped. To keep full URLs, map a copy to a text or Link column.'
+            : ''}
           error={invalid === 'map-' + i ? problem : ''}
-          value={shown(upload.mapping[i])}
+          value={shown(mapping)}
           onchange={(v) => map(i, v)}
           disabled={blocked}
         />

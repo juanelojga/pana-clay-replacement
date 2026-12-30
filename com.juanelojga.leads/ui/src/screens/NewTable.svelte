@@ -184,13 +184,16 @@
       try {
         const id = await ensureTable();
         if (finding)
-          await store.api.companySearchStarted({
-            table_id: id,
-            description,
-            max_rows: maximum,
-            try_treg: paid,
-            expected_cost: cost,
-          });
+          await store.api.companySearchStarted(
+            {
+              table_id: id,
+              description,
+              max_rows: maximum,
+              try_treg: paid,
+              expected_cost: cost,
+            },
+            store.me?.role,
+          );
         done(id);
         return;
       } catch (err) {

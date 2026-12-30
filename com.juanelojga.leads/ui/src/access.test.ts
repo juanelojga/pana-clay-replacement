@@ -12,6 +12,65 @@ const refresh = () => document.dispatchEvent(new Event('visibilitychange'));
 const noAccess = "You don't have access to that table.";
 const entry = { table_id: 1, email, role: 'editor' as const };
 
+it.each(['teammate', 'owner'])(
+  'routes a %s company search and resume to one event each',
+  async (role) => {
+    const sdk = Trick({ id: 'test', invoke: role === 'owner' ? host.invoke : host.asGuest(email) });
+    const events = vi.spyOn(sdk, 'sendEvent');
+    render(App, { api: createApi(sdk) });
+    await click('New table');
+    await fireEvent.click(await screen.findByLabelText('Find companies'));
+    await input('Table name', 'Clinics');
+    await input('Companies to find', 'Clinics in Texas');
+    await click('Find companies');
+    await click('Find 5 companies');
+    await click('Stop');
+    await click('Resume');
+    await click('Resume 5 rows');
+    await screen.findByRole('button', { name: 'Stop' }, { timeout: 3000 });
+    expect(events.mock.calls.map(([event]) => event)).toEqual([
+      'table_created',
+      role === 'owner' ? 'company_search_started' : 'guest_company_search_started',
+      'run_stopped',
+      role === 'owner' ? 'run_resumed' : 'guest_run_resumed',
+    ]);
+  },
+  15000,
+);
+
+it.each(['teammate', 'owner'])(
+  'routes a %s column start and reviewed resume from a direct link',
+  async (role) => {
+    const owner = setup();
+    await owner.tableCreated({ name: 'Hospitals', kind: 'companies' });
+    await owner.rowAdded({ table_id: 1, values: '{"1":"Atlas","2":"atlas.example"}' });
+    const { id } = await owner.columnAdded({
+      table_id: 1,
+      name: 'Fit',
+      type: 'fit_score',
+      settings: '{"ideal_customer":"Hospitals"}',
+      only_run_if: '',
+    });
+    await owner.columnSaved({ id });
+    await owner.accessGranted(entry);
+    const sdk = Trick({ id: 'test', invoke: role === 'owner' ? host.invoke : host.asGuest(email) });
+    const events = vi.spyOn(sdk, 'sendEvent');
+    history.replaceState(null, '', '/?table=1');
+    render(App, { api: createApi(sdk) });
+    await click('Run');
+    await click('Review run');
+    await click('Run 1 row');
+    await click('Stop');
+    await click('Resume');
+    await click('Resume 1 row');
+    await screen.findByRole('button', { name: 'Stop' }, { timeout: 3000 });
+    const start = role === 'owner' ? 'run_started' : 'guest_run_started';
+    expect(events.mock.calls.map(([event]) => event)).toEqual([start, 'run_stopped', start]);
+    expect((await owner.listRuns({ table_id: 1 })).items).toHaveLength(1);
+  },
+  15000,
+);
+
 it('retries Access, retains invalid input and role, and removes with one safe confirmation', async () => {
   const api = setup();
   await api.tableCreated({ name: 'Hospitals', kind: 'companies' });

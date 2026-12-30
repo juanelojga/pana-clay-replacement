@@ -80,6 +80,9 @@ const handlers: { query: Record<string, Handler>; event: Record<string, Handler>
     access_granted: (invoke, input) => invoke('access_granted', input),
     access_removed: (invoke, input) => invoke('access_removed', input),
     run_reported: (invoke, input) => invoke('run_reported', input),
+    guest_company_search_started: (invoke, input) => invoke('guest_company_search_started', input),
+    guest_run_started: (invoke, input) => invoke('guest_run_started', input),
+    guest_run_resumed: (invoke, input) => invoke('guest_run_resumed', input),
     // pana:mock-event (npm run trick:add inserts event handlers above this line)
   },
 };

@@ -445,15 +445,15 @@ class AccessMatrix(Shared):
             "cell_edited": {"row_id": 1, "column_id": 1, "value": "Hidden"},
             "rows_removed": {"table_id": 1, "row_ids": "[1]"},
             "import_started": {"table_id": 1},
-            "company_search_started": {
+            "guest_company_search_started": {
                 "table_id": 1,
                 "description": "Test",
                 "max_rows": 1,
                 "try_treg": False,
             },
-            "run_started": {**readable["run_preview"], "expected_cost": 0, "redo": False},
+            "guest_run_started": {**readable["run_preview"], "expected_cost": 0, "redo": False},
             "run_stopped": {"id": self.run_id},
-            "run_resumed": {"id": self.run_id},
+            "guest_run_resumed": {"id": self.run_id},
             "person_approved": {"row_id": 1, "accept_risk": True},
             "people_approved": {"table_id": 1, "row_ids": "[1]"},
             "person_rejected": {"row_id": 1},
@@ -492,7 +492,10 @@ class AccessMatrix(Shared):
         for i in (self.run_id, 999, 0, 2**65):
             self.error(
                 self.guest(
-                    "run_started", column_id=other, scope="test", row_ids=json.dumps({"resume": i})
+                    "guest_run_started",
+                    column_id=other,
+                    scope="test",
+                    row_ids=json.dumps({"resume": i}),
                 ),
                 PRIVATE,
             )
@@ -514,6 +517,6 @@ class AccessMatrix(Shared):
         plan = self.guest("run_preview", **args)
         self.assertIn("reviewed_rows", plan)
         self.error(
-            self.guest("run_started", **args, expected_rows=1, expected_cost=0),
+            self.guest("guest_run_started", **args, expected_rows=1, expected_cost=0),
             "The rows to run changed. Check the confirmation again.",
         )

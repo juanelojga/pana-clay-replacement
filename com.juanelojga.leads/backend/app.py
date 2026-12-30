@@ -25,7 +25,7 @@ import messages
 import reports
 import spending
 import treg
-from addresses import is_url, normalize_domain, validate_email
+from addresses import company_domain, is_url, normalize_domain, validate_email
 from contacts import (
     ContactList,
     Deletion,
@@ -409,9 +409,9 @@ class Leads(Trick):
                     # Remember visits even when the following operation is refused or rolled back.
                     with super(Leads, self).db() as conn:
                         caller.visit(conn, now())
-                caller.check_handler(name)
+                action = caller.check_handler(name)
                 previous = self.action, self.caller
-                self.action, self.caller = name, caller
+                self.action, self.caller = action, caller
                 try:
                     return fn()
                 finally:
@@ -819,7 +819,7 @@ def checked_value(col: sqlite3.Row, raw: object) -> str:
         if len(value) > MAX_NAME_LENGTH:
             raise Fail("Use 200 characters or fewer for the name.")
     if col["builtin"] == "domain":
-        return normalize_domain(value)
+        return company_domain(value)
     if value and col["type"] in {"ai", "fit_score"}:
         check_answer(col["type"], json.loads(col["settings"]), value, by_hand=True)
         return value
@@ -1829,16 +1829,23 @@ class ImportBatch:
     contacts: ContactList | None
     dropped: int = 0
 
+    def dedupe_key(self, fields: list[str]) -> str:
+        i = self.dedupe
+        if i is None or i >= len(fields):
+            return ""
+        if i in self.mapping and self.mapping[i]["builtin"] == "domain":
+            return company_domain(fields[i].strip())
+        return fields[i].strip().casefold()
+
     def add(self, conn: DB, fields: list[str]) -> str:
         if not any(v.strip() for v in fields):
             return "Empty row"
         if self.contacts and self.contacts.deleted_row(fields):
             return "Deleted person"
-        key = (
-            fields[self.dedupe].strip().casefold()
-            if self.dedupe is not None and self.dedupe < len(fields)
-            else ""
-        )
+        try:
+            key = self.dedupe_key(fields)
+        except Fail:
+            return "No valid domain"
         if key and key in self.seen:
             return "Duplicate in the file"
         values = {}
@@ -2038,6 +2045,15 @@ def start_run(
 
 @trick.handler("company_search_started")
 def company_search_started() -> Result:
+    return start_company_search()
+
+
+@trick.handler("guest_company_search_started")
+def guest_company_search_started() -> Result:
+    return start_company_search()
+
+
+def start_company_search() -> Result:
     table_id = trick.payload("table_id", int)
     description = trick.payload("description").strip()
     maximum = trick.payload("max_rows", int)
@@ -2755,6 +2771,15 @@ def run_stopped() -> Result:
 
 @trick.handler("run_resumed")
 def run_resumed() -> Result:
+    return resume_by_id()
+
+
+@trick.handler("guest_run_resumed")
+def guest_run_resumed() -> Result:
+    return resume_by_id()
+
+
+def resume_by_id() -> Result:
     return {"left": resume(trick.payload("id", int))}
 
 
@@ -3124,6 +3149,15 @@ def run_preview() -> Result:
 
 @trick.handler("run_started")
 def run_started() -> Result:
+    return start_column_run()
+
+
+@trick.handler("guest_run_started")
+def guest_run_started() -> Result:
+    return start_column_run()
+
+
+def start_column_run() -> Result:
     col_id = trick.payload("column_id", int)
     scope = trick.payload("scope")
     row_ids = trick.payload("row_ids")

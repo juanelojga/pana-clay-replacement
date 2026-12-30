@@ -4,7 +4,7 @@
 
 [Step 4](docs/clay-replacement/step-4.md) adds live formulas, message drafts with sources, and Viewer and Editor roles for each table. Changing a message returns a decided person to Pending. Only a person can approve on screen. Sharing has been tested locally with simulated guests. Real guest delivery and rollout are pending.
 
-A domain can appear only once per company table. For example, `WWW.Atlas.Example` and `atlas.example` identify the same company. Enter a hostname such as `atlas.example`, without a protocol or path.
+When adding, editing or importing a company, enter a domain or paste an HTTP(S) URL. `atlas.example/`, `WWW.Atlas.Example` and `https://www.atlas.example/team?ref=csv` all save as `atlas.example`. A domain can appear only once per company table. To keep the entire URL, use a separate Link column.
 
 Without treg, researched addresses stay **Probable**. Once the owner connects treg, the owner and table Editors can check addresses and opt into paid lookups against the owner's budget. Each paid run needs approval for its maximum. See [People and emails](docs/clay-replacement/people-emails.md), the [connection and pilot notes](docs/clay-replacement/treg-check.md) and the [product requirements](docs/clay-replacement/prd.md). The trick sends no outreach.
 

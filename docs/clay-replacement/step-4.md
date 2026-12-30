@@ -12,7 +12,7 @@
 
 ## Local evidence
 
-All 289 backend tests passed on Python 3.12, along with 123 UI tests on Node 24. The repository checks, strict handler check and production build passed.
+All 295 backend tests passed on Python 3.12, along with 128 UI tests on Node 24. The repository checks, strict handler check and production build passed.
 
 The [handler tests](../../com.juanelojga.leads/tests/backend/) use signed-caller environment fixtures, the Python standard library, disposable data and simulated treg. The [screen tests](../../com.juanelojga.leads/ui/src/) exercise the same interfaces through the mock SDK. The [preview harness](../../com.juanelojga.leads/tests/e2e/preview.mjs) starts the built trick in a temporary home and refuses outside browser requests. It passes synthetic guest calls through `scripts/run.sh` against that same database. The page never supplies its own identity.
 
@@ -43,10 +43,16 @@ An upgrade rehearsal created a schema 10 database using `release/next` at `dd360
 | Recipients | The handler returns one target only while the starter has a table grant. The trick cannot infer whether a guest accepted Pana's share. | Compare controlled accepted, unaccepted and unknown addresses, including the host response when delivery is dropped. |
 | Identity | Shell and UI fixtures supply guest role, email and permission externally. Absent or invalid guest identity fails closed. | Compare `TRICK_CALLER_EMAIL` and `TRICK_CALLER_PERMISSION` for the same person in chat and on screen. |
 | Read share | The backend caps the role and rejects writes even when the grant says Editor. | Establish which events Pana rejects before calling a handler. |
-| Who wakes | Starts and resumes declare `self`. Ordinary guest research generated no owner POST. Owner research retains `/_api/notify`. After a paid directory lookup a guest's pending source review can be resumed without waking the owner. A finished run stays visible even after a failed report. | Check actual taps and chat, worker handoff, paid-only and full-access cases, duplicate owner wakes, self drops at six per minute per share and targets throttling at one per minute per share and sender. Those rates come from code inspection. |
+| Who wakes | Only ordinary guest starts and resumes declare `self`. They generated no owner POST. Owner and full-access write calls declare `none` and use `/_api/notify` when research is ready. After a paid directory lookup a guest's pending source review can be resumed without waking the owner. A finished run stays visible even after a failed report. | Check actual taps and chat, worker handoff, paid-only and full-access cases, duplicate owner wakes, self drops at six per minute per share and targets throttling at one per minute per share and sender. Those rates come from code inspection. |
 | Owner display | The stored owner is `owner`. The GUI says “the owner”. | Check whether Pana supplies a displayable name or email to a guest. |
 
 [#180](https://github.com/juanelojga/pana-clay-replacement/issues/180) is pending. After #131, Juan and Tomás need authorized Development installs through Backstage. Record each build and repeat the isolated Viewer export, refused edit, private link and chat, Editor run, handoff, paid completion if authorized, five drafts, approval reset and CSV checks. Revoke while the guest has a row open. Confirm the next action returns to Tables. Remove only the new test fixtures and record the inventory. The local runs removed their temporary tables, restrictions, downloads and homes.
+
+### Local regression checks
+
+The [handoff rehearsal](../../com.juanelojga.leads/tests/e2e/handoff.e2e.mjs) passed in Chromium and Firefox. Owner Resume made one explicit POST with no automatic wake configured. Guest search and handoff selected the guest events. The preview cannot verify delivery to chat. Guests with an older screen must refresh before starting or resuming work.
+
+In six Chromium layouts, adding, editing and importing a website saved its hostname. In the [five-row CSV preview](previews/step-4/domain-import-375-dark.png), two companies were added. One domain was already in the table, one was repeated in the file and one URL was invalid. Pasting the rows gave the same result. All 30 accessibility scans passed.
 
 ## Built preview and design review
 
@@ -88,6 +94,7 @@ npm run trick:check -- com.juanelojga.leads --strict
 npm run trick:verify -- com.juanelojga.leads
 cd com.juanelojga.leads
 node tests/e2e/step4.e2e.mjs
+node tests/e2e/handoff.e2e.mjs
 node tests/e2e/approval.e2e.mjs
 node tests/e2e/people.e2e.mjs
 QUICK=1 AXE_PATH="" PREVIEW_BROWSER=firefox node tests/e2e/step4.e2e.mjs
