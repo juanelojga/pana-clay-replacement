@@ -85,6 +85,8 @@ def read_limits(trick: Trick) -> tuple[int, int, int, int]:
     return monthly, run, check, lookup
 
 
+SHARED_LIMITS = "Ask the owner to set all four treg spending limits before starting a paid run."
+SHARED_EMPTY = "The treg balance is empty. Ask the owner to add credit, then try again."
 LIMITS_REQUIRED = "Set all four spending limits on the treg screen before starting a paid run."
 COST_CHANGED = "The cost changed. Check the confirmation again."
 EMPTY = "The treg balance is empty. Add credit in treg, then try again."
@@ -96,10 +98,10 @@ def money(units: int) -> str:
     return f"${whole}.{digits}"
 
 
-def quote(conn: DB, checks: int, lookups: int) -> dict[str, int]:
+def quote(conn: DB, checks: int, lookups: int, *, admin: bool) -> dict[str, int]:
     config = settings(conn)
     if (checks or lookups) and config["monthly_budget"] is None:
-        raise Fail(LIMITS_REQUIRED)
+        raise Fail(LIMITS_REQUIRED if admin else SHARED_LIMITS)
     check = config["max_per_check"] if checks else 0
     lookup = config["max_per_lookup"] if lookups else 0
     return {
@@ -155,7 +157,7 @@ def approve(
         raise Fail(warning)
     _, _, left = amounts(conn, month, exclude)
     if left is None:
-        raise Fail(LIMITS_REQUIRED)
+        raise Fail(LIMITS_REQUIRED if admin else SHARED_LIMITS)
     if maximum > config["max_per_run"]:
         if not admin:
             raise Fail("This exceeds the owner's limit per run. Choose fewer rows.")
@@ -170,8 +172,12 @@ def approve(
             + ("raise the budget." if admin else "ask the owner to raise the budget.")
         )
     if config["balance"] == 0:
-        raise Fail(EMPTY)
+        raise Fail(EMPTY if admin else SHARED_EMPTY)
     if config["problem"] == "token":
-        raise Fail("treg no longer accepts the token. Connect treg again, then resume.")
+        raise Fail(
+            "treg no longer accepts the token. Connect treg again, then resume."
+            if admin
+            else "Ask the owner to reconnect treg, then try again."
+        )
     if config["problem"] == "unreachable":
         raise Fail("Couldn't reach treg. Try again in a minute.")

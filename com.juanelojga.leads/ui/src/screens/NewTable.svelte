@@ -38,6 +38,16 @@
     };
   }
   const estimate = $derived(quote(store.pricing, Number(draft.maximum)));
+  function missingPrice() {
+    const connected = store.pricing?.connected && store.pricing.problem !== 'token';
+    if (store.owner)
+      return connected
+        ? 'Set all four spending limits on the treg screen before starting a paid run.'
+        : 'Connect treg before using it to fill gaps.';
+    return connected
+      ? 'Ask the owner to set the treg spending limits, or turn this off for a free search.'
+      : 'Ask the owner to connect treg, or turn this off for a free search.';
+  }
   const importing = $derived(draft.method === 'Import CSV' || draft.method === 'Paste rows');
   const kinds = [
     { value: 'companies', label: 'Companies' },
@@ -149,13 +159,7 @@
     while (store.route === origin) {
       const paid = finding && draft.tryTreg;
       const cost = paid ? (estimate?.max_cost ?? 0) : 0;
-      if (paid && !estimate)
-        return fail(
-          'try-treg',
-          store.pricing?.connected
-            ? 'Set all four spending limits on the treg screen before starting a paid run.'
-            : 'Connect treg before using it to fill gaps.',
-        );
+      if (paid && !estimate) return fail('try-treg', missingPrice());
       const details =
         paid && estimate
           ? priceText(estimate) + sharingNotice('company_search', true, estimate.mock)
@@ -284,7 +288,7 @@
       owner={store.owner}
       bind:checked={draft.tryTreg}
       disabled={!!store.busy || draft.checkRun}
-      error={invalid === 'try-treg' ? problem : ''}
+      error={draft.tryTreg && !estimate && invalid === 'try-treg' ? problem : ''}
     />
     {#if draft.tryTreg && estimate && Number.isInteger(Number(draft.maximum)) && Number(draft.maximum) > 0 && Number(draft.maximum) <= 100}
       <p class="secondary">{priceText(estimate)}</p>

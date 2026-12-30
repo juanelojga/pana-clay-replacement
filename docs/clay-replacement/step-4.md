@@ -8,9 +8,11 @@
 - In a people table, choose **Message draft**. Give instructions including the language and a maximum of 20–300 words. Choose the approval condition if needed. Test up to five eligible people, check each message against its sources, save the column, then confirm the remaining work separately. The handler verifies the cited facts. A person must still check that they support the wording.
 - Open a person to review or edit the message alongside the email, status and decision. Changed text returns an Approved or Rejected person to Pending. A later run preserves manual wording. Approval is a human action. Both CSV scopes include saved messages and omit Do not contact matches. Pana Leads has no sending action.
 - **Tables → Access** assigns roles after the owner shares the trick through Pana. A Viewer reads and exports. An Editor can change the table, run research against the owner's budget and make decisions. A Pana read share caps access at Viewer. Teammates with a write share can create their own tables. The owner can see them all. Sharing a people table does not grant access to its company table.
-- **Runs** shows who started each run and who can work on it now. Stop retains completed work. Resume transfers remaining work to the confirming Editor. Removing access stops that teammate's current work on the table. Inaccessible tables and missing tables give the same refusal. [PRD §2](prd.md#2-who-uses-it) still gives explicitly listed full-access write guests the owner's privileges and research identity. Human decisions retain the actual caller's email.
+- **Runs** shows who started each run and who can work on it now. Stop retains completed work. Resume transfers remaining work to the confirming Editor. Removing a role stops that teammate's current work on the table. It leaves their Pana share and any separate full access in place. Inaccessible tables and missing tables give the same refusal. [PRD §2](prd.md#2-who-uses-it) still gives explicitly listed full-access write guests the owner's privileges and research identity. Human decisions retain the actual caller's email.
 
 ## Local evidence
+
+All 289 backend tests passed on Python 3.12, along with 123 UI tests on Node 24. The repository checks, strict handler check and production build passed.
 
 The [handler tests](../../com.juanelojga.leads/tests/backend/) use signed-caller environment fixtures, the Python standard library, disposable data and simulated treg. The [screen tests](../../com.juanelojga.leads/ui/src/) exercise the same interfaces through the mock SDK. The [preview harness](../../com.juanelojga.leads/tests/e2e/preview.mjs) starts the built trick in a temporary home and refuses outside browser requests. It passes synthetic guest calls through `scripts/run.sh` against that same database. The page never supplies its own identity.
 
@@ -24,6 +26,10 @@ The [handler tests](../../com.juanelojga.leads/tests/backend/) use signed-caller
 | #163–166 | Review revisions, current access, address, message, selection and screening protect single and bulk decisions. History records the actual actor and time. Refusal and review cards are specified in [SKILL.md](../../com.juanelojga.leads/SKILL.md). Guest chat remains untested. |
 | #167–176 | `test_shared_runs.py` and `test_handlers.py` cover shared reservations, owner and guest attribution, claim races, stale batches, paid recovery, handoff, stop, the one-hour completion window and isolation of private settings. The preview tests assignment with synthetic answers. |
 | #177–178 | Cancel, lost replies, revocation, unrelated and handed-off work, late writes, duplicate and concurrent reports, and a dropped delivery were exercised locally. Only one report can claim the eligible starter as target. Host delivery is pending. |
+
+A 5,000-company table had three formulas, including a calculated contact address. A read-only guest exported eight pages in order with one consistent revision. The 1,000 blocked addresses were excluded. Changing one input changed the revision and restored exactly one row. Revoking the role denied the next page request. See [the paging regression](../../com.juanelojga.leads/tests/backend/test_formulas.py).
+
+Five additional runs of the shell-level concurrency tests each produced disjoint guest claims, one report for the starter and no double reservation of the same budget. The receiver was a loopback fixture.
 
 An upgrade rehearsal created a schema 10 database using `release/next` at `dd3602b` and opened it twice with schema 11. The integrity and foreign key checks passed. Both tables, four rows, an approval, two runs including pending work, a staged upload, limits and a simulated $0.001 charge survived. Old runs retained the owner as worker and no teammate grants appeared.
 
@@ -44,7 +50,7 @@ An upgrade rehearsal created a schema 10 database using `release/next` at `dd360
 
 ## Built preview and design review
 
-[#179](https://github.com/juanelojga/pana-clay-replacement/issues/179) · Local review on 30 December 2026. The [Step 4 browser check](../../com.juanelojga.leads/tests/e2e/step4.e2e.mjs) started `npm run trick:preview -- com.juanelojga.leads`. Chromium 159 passed 317 axe-core 4.14.1 scans and inspected 522 GUI replies in six layouts. Firefox 159 and WebKit 27.2 each passed the 375 px light workflow without axe. The [people](../../com.juanelojga.leads/tests/e2e/people.e2e.mjs) and [approval](../../com.juanelojga.leads/tests/e2e/approval.e2e.mjs) regressions passed another 142 and 40 Chromium scans respectively.
+[#179](https://github.com/juanelojga/pana-clay-replacement/issues/179) · Local review on 30 December 2026. The [Step 4 browser check](../../com.juanelojga.leads/tests/e2e/step4.e2e.mjs) started `npm run trick:preview -- com.juanelojga.leads`. Chromium 159 passed 321 axe-core 4.14.1 scans and inspected 532 GUI replies in six layouts. Firefox 159 and WebKit 27.2 each passed the 375 px light workflow without axe. The [people](../../com.juanelojga.leads/tests/e2e/people.e2e.mjs) and [approval](../../com.juanelojga.leads/tests/e2e/approval.e2e.mjs) regressions passed another 142 and 40 Chromium scans respectively.
 
 | Screen | 320 px | 375 px | 1120 px |
 | --- | --- | --- | --- |
@@ -52,7 +58,7 @@ An upgrade rehearsal created a schema 10 database using `release/next` at `dd360
 | Formula preview | [light](previews/step-4/formula-320-light.png) · [dark](previews/step-4/formula-320-dark.png) | [light](previews/step-4/formula-375-light.png) · [dark](previews/step-4/formula-375-dark.png) | [light](previews/step-4/formula-1120-light.png) · [dark](previews/step-4/formula-1120-dark.png) |
 | Message and evidence | [light](previews/step-4/message-320-light.png) · [dark](previews/step-4/message-320-dark.png) | [light](previews/step-4/message-375-light.png) · [dark](previews/step-4/message-375-dark.png) | [light](previews/step-4/message-1120-light.png) · [dark](previews/step-4/message-1120-dark.png) |
 
-Additional states include [a new teammate](previews/step-4/teammate-empty-320-light.png), [initial failure](previews/step-4/access-failure-375-light.png), [refresh failure](previews/step-4/access-refresh-320-dark.png), [Cancel](previews/step-4/cancel-removal-375-light.png), [Viewer](previews/step-4/viewer-375-light.png), [revocation](previews/step-4/revoked-1120-dark.png), [invalid formula](previews/step-4/formula-error-320-dark.png), [test confirmation](previews/step-4/free-test-375-light.png), [five answers](previews/step-4/brief-375-light.png) and [worker history](previews/step-4/worker-1120-dark.png).
+Additional states include [a new teammate](previews/step-4/teammate-empty-320-light.png), [initial failure](previews/step-4/access-failure-375-light.png), [refresh failure](previews/step-4/access-refresh-320-dark.png), [grant](previews/step-4/confirm-grant-375-light.png), [downgrade](previews/step-4/confirm-downgrade-375-light.png), [cancel removal](previews/step-4/cancel-removal-375-light.png), [Viewer](previews/step-4/viewer-375-light.png), [revocation](previews/step-4/revoked-1120-dark.png), [invalid formula](previews/step-4/formula-error-320-dark.png), [test confirmation](previews/step-4/free-test-375-light.png), [five answers](previews/step-4/brief-375-light.png) and [worker history](previews/step-4/worker-1120-dark.png).
 
 ### UI checklist
 
@@ -60,7 +66,7 @@ Additional states include [a new teammate](previews/step-4/teammate-empty-320-li
 | --- | --- |
 | TASK-1/2, LAYOUT-1/2 | The Access page uses Pana's list, selector, segmented control and form components. Column previews compare five named rows. The person, email, warning, draft, evidence and decision share one review area. Reviewed spacing, type, hierarchy and status labels in both themes. |
 | PANA-1/2/3, NAV-1/2 | Pana owns trick sharing, Back and the composer. Exercised direct links, Back, role changes and data-change refreshes. Denial clears restricted content. Credential checks inspect browser requests, replies, markup, URLs, history, console and storage. A real guest opening a chat card remains pending. |
-| OVERLAY-1–4 | The harness watches for stacked dialogs. Removal identifies the table and email and explains stopped work. Focus starts on Cancel. Escape leaves access unchanged. A downgrade closes stale confirmation controls. |
+| OVERLAY-1–4 | The harness watches for stacked dialogs. Grant, role change and removal each name the table and email. The dialogs explain spending, exports and stopped work where applicable. Focus starts on Cancel. Escape leaves access unchanged. A downgrade closes stale confirmation controls. |
 | FORM-1–3, ACTION-1–3 | Invalid email focuses the field. Column and message edits survive failures and refresh. Viewer controls have a reason. Quotes, pending actions, stale reviews, duplicate activation and lost replies have interaction tests. Approval stays separate from drafting. |
 | STATE-1/2, DATA-1/2 | Delayed initial reads, HTTP 503 and retry, then failed refresh with earlier content and retry were exercised on Tables, Access, treg, Do not contact, New table, Table, Add row, Import, Column and Row. Checked empty states, role changes, filters, sorting, cross-page selection and CSV scope. |
 | A11Y-1–4, COPY-1/2 | Keyboard checks cover segmented navigation, focus, cancellation and approval. Visible role words and live regions convey changes. Reduced motion was enabled. Automated checks include contrast, control names and targets. |
@@ -88,6 +94,38 @@ QUICK=1 AXE_PATH="" PREVIEW_BROWSER=firefox node tests/e2e/step4.e2e.mjs
 QUICK=1 AXE_PATH="" PREVIEW_BROWSER=webkit node tests/e2e/step4.e2e.mjs
 ```
 
+## Standards
+
+**UI verdict remains Pending.** Independent review of `2514c86` against `dd3602b` found eight local MUST issues. The following retests cover the fixes. Frontend paths are relative to [ui/src](../../com.juanelojga.leads/ui/src/). Rule IDs refer to the [UI and UX standards](../ui-ux-standards.md).
+
+| Rule | Finding and retest |
+| --- | --- |
+| ACTION-1, TASK-1 | In `screens/Access.svelte` a grant or role change took effect on activation. Linked work could stop without appearing in the count. The owner now reviews the recipient, table and consequences before each change. Cancel has focus. A concurrent rename or role change cancels the write. `backend/access.py` counts affected linked work. |
+| ACTION-1 | Removing a Message draft or Work email in `screens/Column.svelte` did not explain the effect on decisions. Confirmations now cover approval resets and export impact. |
+| ACTION-1 | Resume in `screens/Progress.svelte` did not explain transfer of remaining work, possible approval resets or who hears about paid completion. The handoff test now covers Cancel and confirmation with the starter and worker included in the review. |
+| FORM-2, PANA-2 | Losing a role discarded unrelated edits. `lib/leads.svelte.ts` and `lib/drafts.ts` now retain edits and view state for accessible tables. The two-table test restores one formula and forgets the revoked one. |
+| NAV-1/2, OVERLAY-3 | Going Back from New table lost focus on empty Access. A downgrade during Rename could also target a disabled button. Keyboard and role tests now return focus to an available control in Access and Tables. |
+| STATE-1, A11Y-2 | A slow role change offered no per-person status. Empty Access, visits, Tables, Viewer and Formula states lacked sample requests. Tests now check the saving state, focus recovery and prompts for the caller. |
+| LAYOUT-1 | Text fields lacked the disabled styling and behavior documented for [text input](../components/textinput.md) and [textarea](../components/textarea.md). `lib/Field.svelte` keeps the pending entry legible and prevents edits. |
+| COPY-1 | An Editor with missing limits was directed to owner settings. `screens/NewTable.svelte` and the backend now offer an available next step. Tests cover disabling paid fallback and cancelling free search. |
+
+One judgment call concerned duplicate checks for an unfinished message in `PersonReview.svelte` and `BulkApproval.svelte`. Both now use `messageInProgress` in `lib/values.ts`.
+
+Three MUST checks need a real installation. For **PANA-2**, open a guest chat card, edit and return to the screen. For **PANA-3**, check the installed host, URLs, chat and logs for credential exposure with controlled data. For **SIZE-1**, check the final action above the composer with a phone keyboard open. The local results do not establish these behaviors.
+
+## Spec
+
+Review against [#13](https://github.com/juanelojga/pana-clay-replacement/issues/13) found four local defects. The [message tests](../../com.juanelojga.leads/tests/backend/test_messages.py) now exercise all four. No extra scope was identified.
+
+| Requirement | Finding and retest |
+| --- | --- |
+| #148 “Neither scope includes Do not contact matches.” | A Formula could generate a blocked address while the Verified address was different. `backend/contacts.py` now screens calculated addresses and domains. Tests cover both exports, decisions and queued drafts when inputs change. |
+| #141 “Exclude unsourced values and formulas.” | Changing a linked company name in `backend/app.py` retained the previous name’s source. Only changed values now lose that source. A new claim excludes the unsupported fact. |
+| #135 “Keep existing Only run if protections.” | Editing the brief's condition let an input be removed while an unfinished run still used it. Column removal now preserves the original dependency through Stop and Resume. |
+| #146 “Unchanged text does not reset approval.” | An expired claim or removal of an empty result could reset a decision. `backend/work.py` and `backend/app.py` now distinguish an empty result from replacement of saved wording. Tests cover both outcomes. |
+
+**Review totals** · Standards had eight corrected MUST findings, one refactoring and three pending checks. The highest impact was granting access without confirmation. Spec had four corrected findings. The highest impact was exporting a blocked calculated address. Live gates are recorded separately below.
+
 ## Phase 1 acceptance
 
 [#181](https://github.com/juanelojga/pana-clay-replacement/issues/181) · **Open.** This table follows [PRD §10](prd.md#10-phase-1-is-accepted-when) in order. “Local pass” covers the specified behavior in controlled data. Earlier Development observations refer to the linked records and predate Step 4.
@@ -103,7 +141,7 @@ QUICK=1 AXE_PATH="" PREVIEW_BROWSER=webkit node tests/e2e/step4.e2e.mjs
 | 7 | Stop, restart and resume safely | **Local pass.** Recovery tests cover worker loss, stale claims, handoff and previously billed work. Completed results and paid work survive. |
 | 8 | Wrong token, balance, budget and provider failures | **Local pass.** Simulated failures and recovery in the people preview and provider tests. |
 | 9 | Verified requires a check | **Local pass.** Offline and manual entries remain Probable. A simulated check and [earlier real checks](treg-check.md) confirm the positive path. |
-| 10 | Human decisions, history and Undo | **Partial.** Local revision and actor checks pass. [Earlier owner chat](approval-pilots.md#development-results) refused approval. Juan to verify first replies and guest cards on the new build. |
+| 10 | Human decisions, history and Undo | **Partial.** Local revision and actor checks pass. Juan to repeat the [approval rehearsal](approval-pilots.md#isolated-development-check--125) on the new build, including first replies and guest cards. |
 | 11 | No sending | **Pass by inspection.** No send event, provider or control. The instructions decline outreach and offer approved export. |
 | 12 | Suppression and deletion | **Local pass.** Both CSV scopes, cross-table block and deletion, case-insensitive reimport and visibility of counts. |
 | 13 | Private tables on screen and in chat | **Partial.** Local role, deep link and handler checks pass. Juan and an authorized guest to try both clients in #131 and #180. |

@@ -170,9 +170,25 @@ export type Drafts = {
   create: Record<number, ReturnType<typeof newDraft>>;
   columns: Record<string, ReturnType<typeof columnDraft>>;
   rows: Record<number, Record<number, string>>;
-  edits: Record<number, { column: number; value: string }>;
+  edits: Record<number, { table: number; column: number; value: string }>;
   names: Record<string, string>;
 };
+
+/** Prune only drafts that no longer belong to a visible table. */
+export function retainDrafts(drafts: Drafts, visible: ReadonlySet<number>, canCreate: boolean) {
+  for (const group of [drafts.rows, drafts.runs, drafts.filters, drafts.create]) {
+    for (const key of Object.keys(group)) {
+      const table = Number(key);
+      if (!visible.has(table) && !(table === 0 && canCreate)) delete group[table];
+    }
+  }
+  for (const [id, edit] of Object.entries(drafts.edits))
+    if (!visible.has(edit.table)) delete drafts.edits[Number(id)];
+  for (const key of Object.keys(drafts.columns))
+    if (!visible.has(Number(key.split('-')[0]))) delete drafts.columns[key];
+  for (const key of Object.keys(drafts.names))
+    if (!visible.has(Number(key.split('-').at(-1)))) delete drafts.names[key];
+}
 
 function tokens(lines: string, unfinished = '') {
   const values = lines

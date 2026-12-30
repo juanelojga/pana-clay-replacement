@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { emails, when } from './values';
+  import { emails, messageInProgress, when } from './values';
   import ApprovalBadge from './ApprovalBadge.svelte';
   import { tick, type Snippet } from 'svelte';
   import { focus } from './design';
@@ -29,7 +29,7 @@
       ? 'This person is on Do not contact.'
       : draft && store.hasUnsavedEdit(row.id, draft.column_id, draft.value)
         ? 'Save or cancel the message edit before approving.'
-        : draft && ['queued', 'working', 'paused'].includes(draft.state)
+        : messageInProgress(draft)
           ? 'Wait for the message or stop the run before approving.'
           : email && store.hasUnsavedEdit(row.id, email.column_id, email.value)
             ? 'Save or cancel the email edit before approving.'

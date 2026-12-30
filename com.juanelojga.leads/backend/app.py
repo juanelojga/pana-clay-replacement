@@ -44,6 +44,7 @@ from research import (
     MAX_VALUE,
     RESEARCH_TYPES,
     check_answer,
+    connection_required,
     finite,
     grouped_people,
     research_settings,
@@ -712,7 +713,11 @@ def column_definition(
         return name, json.dumps({"formula": text}), ""
     if kind in RESEARCH_TYPES:
         settings = research_settings(
-            kind, settings, table(conn, table_id)["kind"], connected=connected(conn)
+            kind,
+            settings,
+            table(conn, table_id)["kind"],
+            connected=connected(conn),
+            admin=trick.caller.admin,
         )
         if kind == "message_draft" and condition:
             rule = decode(condition, "That Only run if condition is not valid.")
@@ -759,6 +764,7 @@ def column_added() -> Result:
         )
         if trick.payload("type") == "formula":
             formulas.expressions(columns(conn, table_id))
+            reset_blocked(conn, ContactList(conn, trick.data_dir))
         return {"id": col_id, "draft": trick.payload("type") in RESEARCH_TYPES}
 
 
@@ -1383,17 +1389,19 @@ def cell_edited() -> Result:
                     "UPDATE lead_rows SET company_name=? WHERE company_row_id=?", (value, row_id)
                 )
                 conn.execute(
-                    """UPDATE cells SET value=?,date=?
+                    """UPDATE cells SET value=?,date=?,source=''
                     WHERE row_id IN (SELECT id FROM lead_rows WHERE company_row_id=?)
-                    AND column_id IN (SELECT id FROM columns WHERE builtin='company')""",
-                    (value, now(), row_id),
+                    AND column_id IN (SELECT id FROM columns WHERE builtin='company')
+                    AND value<>?""",
+                    (value, now(), row_id, value),
                 )
-        if (
-            col["type"] == "email"
+        screen_changed_inputs(
+            conn,
+            col["table_id"],
+            address=col["type"] == "email"
             or col["builtin"] == "domain"
-            or (col["type"] == "text" and "@" in value)
-        ):
-            reset_blocked(conn, ContactList(conn, trick.data_dir))
+            or (col["type"] == "text" and "@" in value),
+        )
         if col["type"] in RESEARCH_TYPES:
             for run_id in protect_manual_answer(conn, row_id, col["id"]):
                 recount(conn, run_id)
@@ -1498,6 +1506,8 @@ def column_changed() -> Result:
         if values[0] != col["name"]:
             formulas.rename(conn, col, values[0])
         formulas.expressions(columns(conn, col["table_id"]))
+        if col["type"] == "formula":
+            reset_blocked(conn, ContactList(conn, trick.data_dir))
     return None
 
 
@@ -1564,11 +1574,22 @@ def column_removed() -> Result:
             for c in cols
         ):
             raise Fail("Another column's Only run if uses this column. Change that first.")
+        # A message run checks its original condition again at claim and save,
+        # even if its column was edited or the run was stopped for a handoff.
+        if conn.execute(
+            """SELECT 1 FROM runs WHERE table_id=? AND kind='message_draft' AND state<>'finished'
+            AND json_extract(nullif(json_extract(request,'$.condition'),''),'$.column_id')=?
+            LIMIT 1""",
+            (col["table_id"], col["id"]),
+        ).fetchone():
+            raise Fail(
+                "An unfinished message run uses this column. Finish it before removing the column."
+            )
         if col["type"] in {"work_email", "message_draft"}:
             for (row_id,) in conn.execute(
                 """SELECT row_id FROM cells JOIN lead_rows ON lead_rows.id=cells.row_id
-                   WHERE column_id=? AND approval<>'pending'""",
-                (col["id"],),
+                   WHERE column_id=? AND approval<>'pending' AND (? OR value<>'')""",
+                (col["id"], col["type"] == "work_email"),
             ).fetchall():
                 reset_decision(conn, row_id, message=col["type"] == "message_draft")
         # Keep receipts attributable to a run even after the owner removes the
@@ -2031,8 +2052,8 @@ def company_search_started() -> Result:
         refresh_balance()
     with work_db(query=False) as conn:
         if paid and not connected(conn):
-            raise Fail("Connect treg before using it to fill gaps.")
-        price = spending.quote(conn, 0, maximum if paid else 0)
+            raise Fail(connection_required(admin=trick.caller.admin))
+        price = spending.quote(conn, 0, maximum if paid else 0, admin=trick.caller.admin)
         target = table(conn, table_id)
         if target["kind"] != "companies":
             raise Fail("Company search works on company tables only.")
@@ -2179,8 +2200,9 @@ def work_db(*, query: bool) -> Iterator[DB]:
             stamp = end.isoformat(timespec="milliseconds").replace("+00:00", "Z")
             failed = expire_claims(conn, run_id, claimed, stamp)
             if kind in {"work_email", "message_draft"}:
-                for row_id in failed:
-                    reset_decision(conn, row_id, stamp, message=kind == "message_draft")
+                for row_id, had_value in failed:
+                    if kind == "work_email" or had_value:
+                        reset_decision(conn, row_id, stamp, message=kind == "message_draft")
             deadlines[run_id] = stamp
         for run_id, stamp in deadlines.items():
             recount(conn, run_id, finished_at=stamp)
@@ -2599,6 +2621,8 @@ def resume_revision(conn: DB, run: sqlite3.Row) -> str:
         run["id"],
         run["scope"],
         run["state"],
+        run["worker"],
+        run["started_by"],
         run["request"],
         table(conn, run["table_id"])["name"],
         column(conn, run["column_id"])["name"],
@@ -2741,13 +2765,18 @@ def resume_cost(run: sqlite3.Row) -> int:
 
 
 def approve_resume(conn: DB, run: sqlite3.Row) -> None:
+    admin = trick.caller.admin
     if conn.execute(
         "SELECT 1 FROM treg_calls WHERE run_id=? AND state='unknown' AND outcome='unavailable'",
         (run["id"],),
     ).fetchone():
         raise Fail(
             "treg could not return a result for this call. "
-            "Check the charge in treg before starting another run."
+            + (
+                "Check the charge in treg before starting another run."
+                if admin
+                else "Ask the owner to check the charge before starting another run."
+            )
         )
     if conn.execute(
         """SELECT 1 FROM treg_calls WHERE run_id=? AND
@@ -2756,13 +2785,25 @@ def approve_resume(conn: DB, run: sqlite3.Row) -> None:
     ).fetchone():
         raise Fail(
             "A treg call is over 24 hours old and its cost is unknown. "
-            "Check it in treg before starting another run."
+            + (
+                "Check it in treg before starting another run."
+                if admin
+                else "Ask the owner to check the charge before starting another run."
+            )
         )
     config = spending.settings(conn)
     if not connected(conn) or config["problem"] == "token":
-        raise Fail("treg is still not connected. Connect it on the treg screen, then resume.")
+        raise Fail(
+            "treg is still not connected. Connect it on the treg screen, then resume."
+            if admin
+            else "Ask the owner to reconnect treg, then resume."
+        )
     if config["balance"] == 0:
-        raise Fail("The treg balance is still empty. Add credit in treg, then resume.")
+        raise Fail(
+            "The treg balance is still empty. Add credit in treg, then resume."
+            if admin
+            else spending.SHARED_EMPTY
+        )
     unknown = conn.execute(
         """SELECT coalesce(sum(max_cost),0) FROM treg_calls
         WHERE run_id=? AND (state='unknown' OR
@@ -2773,6 +2814,8 @@ def approve_resume(conn: DB, run: sqlite3.Row) -> None:
     if run["paused_reason"] == "budget" and (left is None or left < resume_cost(run) - unknown):
         raise Fail(
             "This month's budget is still used up. Raise it on the treg screen, then resume."
+            if admin
+            else "This month's budget is used up. Ask the owner to raise it or wait for next month."
         )
     plan = resume_plan(conn, run, left)
     if issue := spending.lower_limit(
@@ -2881,7 +2924,7 @@ def price_run(conn: DB, plan: RunPlan, *, paid: bool, email: bool) -> None:
     if paid and email:
         checks = (len(plan.rows) - len(plan.stored)) * MAX_CANDIDATES
         checks += sum(map(len, plan.stored.values())) + lookups
-    plan.price = spending.quote(conn, checks, lookups)
+    plan.price = spending.quote(conn, checks, lookups, admin=trick.caller.admin)
 
 
 def run_selection(col: sqlite3.Row, scope: str, row_ids: str) -> set[int] | None:
@@ -3559,6 +3602,7 @@ def answers_saved() -> Result:
             finally:
                 conn.execute("RELEASE one_answer")
         if saved:
+            screen_changed_inputs(conn, run["table_id"])
             activity(conn, run_id)
             run = recount(conn, run_id)
         else:
@@ -3997,7 +4041,22 @@ def skip_blocked(conn: DB, contacts: ContactList, run_id: int | None = None) -> 
         recount(conn, affected_id)
 
 
+def screen_changed_inputs(conn: DB, table_id: int, *, address: bool = False) -> None:
+    # Changes to a company can also change the Company cell on its linked people.
+    if (
+        address
+        or conn.execute(
+            """SELECT 1 FROM columns c JOIN lead_tables t ON t.id=c.table_id
+        WHERE c.type='formula' AND (t.id=? OR t.company_table_id=?) LIMIT 1""",
+            (table_id, table_id),
+        ).fetchone()
+    ):
+        reset_blocked(conn, ContactList(conn, trick.data_dir))
+
+
 def reset_blocked(conn: DB, contacts: ContactList) -> int:
+    if not contacts.entries:
+        return 0
     skip_blocked(conn, contacts)
     ids = [r[0] for r in conn.execute("SELECT id FROM lead_rows WHERE approval='approved'")]
     blocked = contacts.blocked_rows(conn, ids)

@@ -2,6 +2,7 @@
 
 import json
 from typing import Any
+from unittest.mock import patch
 
 from test_approval import on_person
 from test_people import Linked
@@ -137,6 +138,19 @@ class Messages(Linked):
             self.assertTrue(fact["source"].startswith("https://") and fact["date"])
             self.assertNotIn(fact["id"], {f["id"] for f in b["facts"]})
 
+    def test_company_edits_cannot_inherit_a_source_for_a_different_name(self) -> None:
+        self.people()
+        source = self.cell(6, 2)["source"]
+        self.assertTrue(source)
+        old = self.cell(6, 2)["value"]
+        self.assertTrue(self.edit(1, old, 1)["ok"])
+        self.assertEqual(self.cell(6, 2)["source"], source)
+        self.assertTrue(self.edit(1, "Unsourced name", 1)["ok"])
+        self.assertEqual(self.cell(6, 2)["value"], "Unsourced name")
+        self.assertEqual(self.cell(6, 2)["source"], "")
+        run = self.start(self.draft()["id"])
+        self.assertNotIn("Unsourced name", json.dumps(self.claim(run)["items"]))
+
     def test_mixed_batch_citations_replay_and_export(self) -> None:
         email = self.people(2)
         self.event("column_saved", id=email)
@@ -196,6 +210,119 @@ class Messages(Linked):
         self.assertEqual(row["approval"], "pending")
         self.assertEqual(row["decisions"][0]["action"], "reset_by_edit")
         self.assertEqual(self.cell(message, 3)["facts_used"], [])
+
+    def test_formula_addresses_are_screened_on_edit_approval_drafting_and_both_exports(
+        self,
+    ) -> None:
+        email = self.people(2)
+        self.event("column_saved", id=email)
+        for row in (3, 4):
+            self.edit(email, f"real{row}@permitted.example", row)
+            self.approve(row)
+        self.edit(4, "maya", 3)
+        self.edit(4, "lee", 4)
+        alias = self.add_column(
+            "Alias", "formula", {"formula": 'JOIN({Name}, "@stop.example")'}, table_id=2
+        )["id"]
+        message = self.draft()["id"]
+        result = self.event("do_not_contact_added", entries='["MAYA@stop.example"]', reason="")
+        self.assertEqual(result["unapproved"], 1)
+        self.assertTrue(self.query("get_row", id=3)["row"]["blocked"])
+        self.error(
+            on_person(self, "person_approved", 3, accept_risk=True),
+            "This person is on Do not contact.",
+        )
+        self.assertEqual(
+            self.preview(message)["skipped"], [{"reason": "Do not contact", "count": 1}]
+        )
+        for scope in ("all", "approved"):
+            export = self.query("export_table", table_id=2, scope=scope)
+            self.assertEqual((export["exported"], export["left_out"]), (1, 1))
+            self.assertNotIn("maya@stop.example", json.dumps(export))
+        self.assertTrue(self.edit(4, "maya", 4)["ok"])
+        self.assertEqual(self.query("get_row", id=4)["row"]["approval"], "pending")
+        self.assertTrue(self.change(alias, "Alias", {"formula": '"allowed@safe.example"'})["ok"])
+        self.approve(4)
+        self.assertTrue(self.change(alias, "Alias", {"formula": '"maya@stop.example"'})["ok"])
+        self.assertEqual(self.query("get_row", id=4)["row"]["approval"], "pending")
+        self.assertEqual(self.query("export_table", table_id=2, scope="all")["rows"], [])
+
+    def test_expiry_and_removing_empty_messages_leave_decisions_alone(self) -> None:
+        email = self.people(2)
+        self.event("column_saved", id=email)
+        for row in (3, 4):
+            self.edit(email, f"person{row}@example.org", row)
+            self.approve(row)
+        message = self.draft()["id"]
+        with patch("app.now") as clock:
+            clock.return_value = "2026-12-30T00:00:00.000Z"
+            run = self.start(message)
+            first = self.claim(run)["items"]
+            self.save(run, {"work_id": first[0]["work_id"], "not_found": True})
+            for minute in (10, 20):
+                clock.return_value = f"2026-12-30T00:{minute}:00.000Z"
+                self.assertEqual(self.claim(run)["items"][0]["row_id"], 4)
+            clock.return_value = "2026-12-30T00:30:00.000Z"
+            self.assertEqual(self.cell(message, 4)["state"], "failed")
+            self.assertEqual(self.query("get_row", id=4)["row"]["approval"], "approved")
+            self.assertTrue(self.event("column_removed", id=message)["ok"])
+        for row in (3, 4):
+            person = self.query("get_row", id=row)["row"]
+            self.assertEqual(person["approval"], "approved")
+            self.assertEqual(len(person["decisions"]), 1)
+
+    def test_expiry_or_removal_that_erases_text_resets_a_decision_once(self) -> None:
+        email = self.people(2)
+        self.event("column_saved", id=email)
+        message = self.draft()["id"]
+        self.event("column_saved", id=message)
+        run = self.start(message)
+        jobs = self.claim(run)["items"]
+        self.save(
+            run,
+            *[
+                {
+                    "work_id": job["work_id"],
+                    "value": "Hello Maya",
+                    "facts_used": [job["facts"][0]["id"]],
+                }
+                for job in jobs
+            ],
+        )
+        for row in (3, 4):
+            self.edit(email, f"person{row}@example.org", row)
+            self.approve(row)
+        with patch("app.now") as clock:
+            clock.return_value = "2026-12-30T00:00:00.000Z"
+            run = self.start(message, scope="selected", row_ids='{"ids":[3]}', redo=True)
+            for minute in (0, 10, 20):
+                clock.return_value = f"2026-12-30T00:{minute:02}:00.000Z"
+                self.assertEqual(self.claim(run)["items"][0]["row_id"], 3)
+            clock.return_value = "2026-12-30T00:30:00.000Z"
+            self.assertEqual(self.query("get_row", id=3)["row"]["approval"], "pending")
+            self.assertEqual(self.query("get_row", id=4)["row"]["approval"], "approved")
+            self.assertTrue(self.event("column_removed", id=message)["ok"])
+        for row in (3, 4):
+            history = self.query("get_row", id=row)["row"]["decisions"]
+            self.assertEqual([item["action"] for item in history], ["reset_by_edit", "approved"])
+
+    def test_frozen_run_condition_keeps_its_input_until_finished(self) -> None:
+        self.people()
+        flag = self.add_column("Flag", "formula", {"formula": '"Yes"'}, table_id=2)["id"]
+        message = self.draft({"column_id": flag, "op": "is", "value": "Yes"})["id"]
+        run = self.start(message)
+        self.assertTrue(self.change(message, "Greeting", BRIEF)["ok"])
+        for state in ("running", "stopped"):
+            if state == "stopped":
+                self.assertTrue(self.event("run_stopped", id=run)["ok"])
+            self.error(
+                self.event("column_removed", id=flag),
+                "An unfinished message run uses this column. Finish it before removing the column.",
+            )
+        self.assertTrue(self.event("run_resumed", id=run)["ok"])
+        job = self.claim(run)["items"][0]
+        self.assertTrue(self.save(run, {"work_id": job["work_id"], "not_found": True})["finished"])
+        self.assertTrue(self.event("column_removed", id=flag)["ok"])
 
     def test_screen_at_claim_and_save_and_keep_a_late_manual_edit(self) -> None:
         email = self.people(5)

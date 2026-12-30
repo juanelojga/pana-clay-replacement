@@ -35,13 +35,18 @@ def review_revision(
     return revision.hexdigest()
 
 
-def expire_claims(conn: sqlite3.Connection, run_id: int, claimed: str, stamp: str) -> list[int]:
+def expire_claims(
+    conn: sqlite3.Connection, run_id: int, claimed: str, stamp: str
+) -> list[tuple[int, bool]]:
+    """Return failed rows and whether their failure replaced a value."""
     expired = conn.execute(
         """UPDATE work SET attempts=attempts+1, claimed_at=NULL,
             data=CASE WHEN attempts+1>=? THEN '{}' ELSE data END,
             state=CASE WHEN attempts+1>=? THEN 'failed' ELSE 'pending' END
             WHERE run_id=? AND state='claimed' AND row_id IS NOT NULL AND claimed_at=?
-            RETURNING row_id,column_id,state""",
+            RETURNING row_id,column_id,state,EXISTS(
+                SELECT 1 FROM cells WHERE cells.row_id=work.row_id
+                AND cells.column_id=work.column_id AND value<>'') AS had_value""",
         (MAX_ATTEMPTS, MAX_ATTEMPTS, run_id, claimed),
     ).fetchall()
     conn.executemany(
@@ -49,7 +54,7 @@ def expire_claims(conn: sqlite3.Connection, run_id: int, claimed: str, stamp: st
         VALUES(?,?,'','failed',?)""",
         ((row["row_id"], row["column_id"], stamp) for row in expired if row["state"] == "failed"),
     )
-    return [row["row_id"] for row in expired if row["state"] == "failed"]
+    return [(row["row_id"], bool(row["had_value"])) for row in expired if row["state"] == "failed"]
 
 
 def claim_rows(

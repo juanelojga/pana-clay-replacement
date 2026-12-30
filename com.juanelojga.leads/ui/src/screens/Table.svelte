@@ -276,7 +276,7 @@
           {hasFilters
             ? 'Try another search or clear your filters.'
             : store.viewer
-              ? 'Rows will appear here when an Editor adds them.'
+              ? 'Rows will appear here when an Editor adds them. Ask Pana “Which columns are in this table?”'
               : table.kind === 'companies'
                 ? 'Ask Pana: Add Atlas at atlas.example to ' + table.name
                 : 'Ask Pana: Add Alex to ' + table.name}

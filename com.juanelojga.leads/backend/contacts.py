@@ -14,6 +14,7 @@ from enum import IntEnum
 from pathlib import Path
 from typing import NamedTuple
 
+import formulas
 from pana_trick import Fail
 
 KEY_BYTES = 32
@@ -493,5 +494,9 @@ class ContactList:
             if self.matches(address) or any(
                 self.matches(c["email"]) for c in json.loads(candidates)
             ):
+                blocked.add(row)
+        for row, value in formulas.contact_values(conn, selected):
+            matches = self.matches(value) if "@" in value else self.domains(value)
+            if matches:
                 blocked.add(row)
         return blocked

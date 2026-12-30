@@ -1,4 +1,4 @@
-import { SvelteMap, SvelteURLSearchParams } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet, SvelteURLSearchParams } from 'svelte/reactivity';
 import { emailFilters } from './values';
 import { tick } from 'svelte';
 import {
@@ -22,7 +22,7 @@ import {
   type TregStatusReply,
   type Limits,
 } from './api';
-import { newDraft, columnKey, refreshColumn, type Drafts } from './drafts';
+import { newDraft, columnKey, refreshColumn, retainDrafts, type Drafts } from './drafts';
 
 export type Route = {
   screen: 'tables' | 'access' | 'contacts' | 'treg' | 'new' | 'table' | 'column' | 'row' | 'add';
@@ -145,7 +145,7 @@ export class Leads {
   #load: Promise<void> | null = null;
   #scroll: Position | undefined;
   // Keep searches and selections in memory. History records only a numeric reference.
-  #views: ReturnType<typeof freshView>[] = [];
+  #views: ({ table: number; view: ReturnType<typeof freshView> } | undefined)[] = [];
   #arrive = true;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #keys = new SvelteMap<string, string>();
@@ -154,6 +154,13 @@ export class Leads {
   }
 
   #identity(data: ListTablesReply) {
+    // A refusal may be for a linked table. Reconcile against the new table list
+    // rather than losing work on unrelated tables or keeping revoked drafts.
+    const visible = new SvelteSet(data.items.map((table) => table.id));
+    retainDrafts(this.drafts, visible, data.can_create);
+    this.#views = this.#views.map((saved) =>
+      saved && visible.has(saved.table) ? saved : undefined,
+    );
     this.me = data.me;
     this.canCreate = data.can_create;
     this.pricing = data.pricing ?? null;
@@ -176,18 +183,20 @@ export class Leads {
       this.contactPage = { ok: true, items: [] };
     }
   }
-  #refused(why: string) {
+  #refused(why: string, shareGone = false) {
     if (why === viewerOnly && this.route.table) {
       this.notice = why;
       void this.refresh();
       return;
     }
-    // Never leave a revoked record or a history selection available on Back.
-    this.#views = [];
+    // Whole-trick revocation has no authorized drafts to restore.
+    if (shareGone || (this.route.screen === 'tables' && !this.ready)) {
+      this.#views = [];
+      this.drafts = freshDrafts();
+    }
     this.#keys.clear();
     this.view = freshView();
     this.tableGeneration++;
-    this.drafts = freshDrafts();
     this.row = null;
     this.table = null;
     this.columns = [];
@@ -231,7 +240,7 @@ export class Leads {
       focus: document.activeElement?.id ?? '',
     };
     if (this.route.table && destination.table !== this.route.table)
-      position.viewId = this.#views.push(this.view) - 1;
+      position.viewId = this.#views.push({ table: this.route.table, view: this.view }) - 1;
     history.replaceState({ leads: $state.snapshot(this.route), position }, '');
   }
   attachColumn(id: number) {
@@ -250,7 +259,7 @@ export class Leads {
   #go(route: Route, position?: Position) {
     clearTimeout(this.#timer);
     if (route.table !== this.route.table) {
-      this.view = this.#views[position?.viewId ?? -1] ?? freshView();
+      this.view = this.#views[position?.viewId ?? -1]?.view ?? freshView();
       this.table = null;
       this.row = null;
       this.columns = [];
@@ -620,7 +629,7 @@ export class Leads {
     } else void this.refresh();
   }
   watch() {
-    const stopAccess = this.api.watchAccess((why) => this.#refused(why));
+    const stopAccess = this.api.watchAccess((why, shareGone) => this.#refused(why, shareGone));
     history.scrollRestoration = 'manual';
     const entry = history.state as Entry | null;
     const params = new SvelteURLSearchParams(location.search);

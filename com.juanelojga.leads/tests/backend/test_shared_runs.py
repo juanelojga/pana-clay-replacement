@@ -9,7 +9,7 @@ import treg
 from test_access import ADMIN, EDITOR, OTHER_WORKER, PRIVATE, READ_ONLY, VIEWER, Shared
 from test_messages import BRIEF
 from test_people import PEOPLE
-from test_treg import candidate, foreground
+from test_treg import MOCK, candidate, foreground
 
 SEARCH: dict[str, Any] = {
     "table_id": 1,
@@ -198,7 +198,7 @@ class Research(Shared):
         email = self.people()
         self.grant(table_id=2)
         run = self.begin_as(email)["run_id"]
-        self.revoke()
+        self.assertEqual(self.revoke()["stopped"], 1)
         self.assertEqual(self.history(2)["state"], "stopped")
         self.error(self.guest("run_resumed", id=run), PRIVATE)
         self.grant()
@@ -314,6 +314,35 @@ class Research(Shared):
         report.assert_not_called()
         self.assertEqual(self.history(1)["lookups"], 1)
         self.assertEqual(self.guest("pending_work")["finished"], [])
+
+    def test_editors_get_actionable_treg_recovery_without_owner_controls(self) -> None:
+        args = {**SEARCH, "try_treg": True, "expected_cost": 0.06}
+        self.assertIn(
+            "Ask the owner to connect treg", self.guest("company_search_started", **args)["error"]
+        )
+        self.assertIn(
+            "Ask the owner to connect treg",
+            self.guest(
+                "column_added",
+                table_id=1,
+                name="Contacts",
+                type="find_people",
+                settings=json.dumps({**PEOPLE, "try_treg": True}),
+                only_run_if="",
+            )["error"],
+        )
+        self.assertTrue(self.event("treg_connected", token=MOCK)["ok"])
+        self.assertIn("Ask the owner to set", self.guest("company_search_started", **args)["error"])
+        self.connect("mock-empty")
+        self.assertIn(
+            "Ask the owner to add credit", self.guest("company_search_started", **args)["error"]
+        )
+        self.connect()
+        run = self.guest("company_search_started", **args)["run_id"]
+        self.event("run_stopped", id=run)
+        self.connect("mock-empty")
+        self.assertIn("Ask the owner to add credit", self.guest("run_resumed", id=run)["error"])
+        self.assertEqual(self.history(1)["state"], "stopped")
 
     def test_hidden_settings_do_not_leak_when_limits_change(self) -> None:
         self.connect()

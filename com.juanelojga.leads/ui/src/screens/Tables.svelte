@@ -150,9 +150,11 @@
           make your own.
         {:else}No tables are shared with you yet. Ask the owner to share one.{/if}
       </p>
-      {#if store.owner}<p class="pana-empty-state__description">
-          Ask Pana: Find 50 hospital software companies in Texas
-        </p>{/if}
+      <p class="pana-empty-state__description">
+        {#if store.owner}Ask Pana “Find 50 hospital software companies in Texas”
+        {:else if store.canCreate}Ask Pana “Create a company table called Potential partners”
+        {:else}Ask Pana “Which tables can I open?”{/if}
+      </p>
     </div>
   </div>
 {:else}
@@ -233,7 +235,11 @@
   data-purpose="form"
   aria-labelledby="name-title"
   onclose={() => {
-    if (editing) focus('actions-' + editing.id);
+    if (editing) {
+      const action = document.getElementById('actions-' + editing.id);
+      if (action && !action.matches(':disabled')) action.focus();
+      else focus('table-' + editing.id);
+    }
     editing = null;
   }}
 >

@@ -276,7 +276,7 @@ const fold = (text: string) =>
 
 export function createApi(trick: TrickSdk) {
   // Events and queries (including previews and exports) must retire a revoked view.
-  let accessChanged: ((why: string) => void) | undefined;
+  let accessChanged: ((why: string, shareGone?: boolean) => void) | undefined;
   async function request<T extends Result>(pending: Promise<T>): Promise<T> {
     try {
       return await call(pending);
@@ -291,7 +291,7 @@ export function createApi(trick: TrickSdk) {
         /\b410\b/.test(error.message) &&
         !(error instanceof HandlerError)
       )
-        accessChanged?.(privateTable);
+        accessChanged?.(privateTable, true);
       throw error;
     }
   }
@@ -319,7 +319,7 @@ export function createApi(trick: TrickSdk) {
 
   return {
     trickId: trick.id,
-    watchAccess(listener: (why: string) => void) {
+    watchAccess(listener: (why: string, shareGone?: boolean) => void) {
       accessChanged = listener;
       return () => {
         if (accessChanged === listener) accessChanged = undefined;

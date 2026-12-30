@@ -32,21 +32,78 @@
     return data.tables.find((t) => t.id === table.id)?.people.find((p) => p.email === email);
   }
 
-  async function grant(table: AccessTable, email: string, role: GrantRole, adding = false) {
+  let actingOn = $state<{ table: number; email: string }>();
+  const stoppedRuns = 'Their runs on this table stop.';
+
+  async function stillCurrent(table: AccessTable, email: string, route: Leads['route']) {
+    const latest = await store.api.listAccess();
+    if (route !== store.route) return false;
+    const target = latest.tables.find((t) => t.id === table.id);
+    const previous = table.people.find((p) => p.email === email)?.role;
+    if (
+      target?.name !== table.name ||
+      target.people.find((p) => p.email === email)?.role !== previous
+    ) {
+      store.access = latest;
+      issue = 'Access changed. Review the table and role before trying again.';
+      return false;
+    }
+    return true;
+  }
+
+  async function grant(
+    table: AccessTable,
+    email: string,
+    role: GrantRole,
+    opener?: HTMLSelectElement,
+  ) {
     if (blocked) return;
+    const address = email.trim().toLowerCase();
+    const adding = !opener;
     const route = store.route;
-    store.busy = adding ? 'grant' : 'change';
     invalid = issue = feedback = '';
+    if (!/^[^@\s,;<>]+@[^@\s]+\.[^@\s.]+$/.test(address)) {
+      invalid = 'Enter an email like name@example.com.';
+      await tick();
+      focus('access-email');
+      return;
+    }
+    const before = savedRole(table, address)?.role;
+    const next = role === 'editor' ? 'Editor' : 'Viewer';
+    const downgrade = before === 'editor' && role === 'viewer';
+    const permission =
+      role === 'editor'
+        ? 'They can read, export, edit, approve people and run research using the owner’s budget.'
+        : 'They can read and export the table.';
+    const consequences = downgrade
+      ? ' ' + stoppedRuns + ' Any Find people runs that need to write here also stop.'
+      : '';
+    if (
+      !(await store.confirm(
+        'Give ' + address + ' ' + next + ' access to ' + label(table) + '?',
+        permission +
+          consequences +
+          (role === 'editor' && visits[address]?.permission === 'read'
+            ? ' Their read-only Pana share limits them to Viewer until it changes.'
+            : ''),
+        before ? 'Change to ' + next : 'Grant ' + next + ' access',
+        downgrade,
+      ))
+    )
+      return;
+    if (route !== store.route || blocked) return;
+    actingOn = { table: table.id, email: address };
+    store.busy = adding ? 'grant' : 'change';
     try {
+      if (!(await stillCurrent(table, address, route))) return;
       const result = await store.api
-        .accessGranted({ table_id: table.id, email, role })
+        .accessGranted({ table_id: table.id, email: address, role })
         .catch((err: unknown) => {
           if (err instanceof HandlerError) throw err;
           // The host may have committed before the connection dropped.
           return null;
         });
       if (route !== store.route) return;
-      const address = email.trim().toLowerCase();
       await store.refresh();
       if (route !== store.route) return;
       const saved = savedRole(table, address);
@@ -74,9 +131,14 @@
       else issue = why;
     } finally {
       store.busy = '';
+      actingOn = undefined;
       await tick();
-      if (route === store.route && (adding || issue))
-        focus(issue ? 'access-result' : 'access-email');
+      if (route === store.route) {
+        if (issue) focus('access-result');
+        else if (adding) focus('access-email');
+        else if (opener?.isConnected) opener.focus();
+        else focus('access-result');
+      }
     }
   }
 
@@ -87,26 +149,18 @@
     if (
       !(await store.confirm(
         'Remove ' + email + ' from ' + label(table) + '?',
-        'Their runs on this table stop.',
+        stoppedRuns +
+          ' Their Find people and Work email runs that need this table also stop. Their Pana share and any full access stay in place.',
         'Remove access',
       ))
     )
       return;
     if (route !== store.route || blocked) return;
+    actingOn = { table: table.id, email };
     store.busy = 'remove-access';
     invalid = issue = feedback = '';
     try {
-      const latest = await store.api.listAccess();
-      if (route !== store.route) return;
-      const target = latest.tables.find((t) => t.id === table.id);
-      if (
-        target?.name !== table.name ||
-        target.people.find((p) => p.email === email)?.role !== person.role
-      ) {
-        store.access = latest;
-        issue = 'Access changed. Review the table and role before removing access.';
-        return;
-      }
+      if (!(await stillCurrent(table, email, route))) return;
       const { stopped } = await store.api.accessRemoved({ table_id: table.id, email });
       if (route !== store.route) return;
       feedback =
@@ -131,6 +185,7 @@
       else issue = message(err, "Couldn't confirm removal. Check access and try again.");
     } finally {
       store.busy = '';
+      actingOn = undefined;
       await tick();
       if (route === store.route) focus('access-result');
     }
@@ -151,7 +206,7 @@
       onsubmit={(event) => {
         event.preventDefault();
         if (current)
-          void grant(current, draft.email, draft.role === 'editor' ? 'editor' : 'viewer', true);
+          void grant(current, draft.email, draft.role === 'editor' ? 'editor' : 'viewer');
       }}
     >
       <Field
@@ -184,7 +239,7 @@
       <p class="secondary">
         Viewers can read and export. Editors can also make changes, run research and approve people.
         Changing an Editor to Viewer stops their runs on that table. A read-only share in Pana
-        limits access to Viewer.
+        limits access to Viewer. Anyone with full access can still open every table.
       </p>
       <div class="actions">
         <button
@@ -201,15 +256,20 @@
     <div class="pana-empty-state" role="status">
       <div class="pana-empty-state__text">
         <h2 class="pana-empty-state__title">No tables yet</h2>
-        <p class="pana-empty-state__description">Create a table to give teammates access.</p>
+        <p class="pana-empty-state__description">
+          Ask Pana “Create a company table called Hospitals” or use New table.
+        </p>
       </div>
-      <button
-        type="button"
-        class="pana-button pana-button--primary"
-        onclick={() => store.open({ screen: 'new' })}
-      >
-        New table
-      </button>
+      <div class="pana-empty-state__actions">
+        <button
+          type="button"
+          id="access-new-table"
+          class="pana-button pana-button--primary"
+          onclick={() => store.open({ screen: 'new' })}
+        >
+          New table
+        </button>
+      </div>
     </div>
   {/if}
 </div>
@@ -245,7 +305,11 @@
       <div class="pana-empty-state" role="status">
         <div class="pana-empty-state__text">
           <h2 class="pana-empty-state__title">No teammates yet</h2>
-          <p class="pana-empty-state__description">Use the form above to add a Viewer or Editor.</p>
+          <p class="pana-empty-state__description">
+            Use the form above to add a Viewer or Editor. Ask Pana “Who can see {label(
+              data.tables[0],
+            )}?”
+          </p>
         </div>
       </div>
     {/if}
@@ -263,6 +327,7 @@
           >
             {#each table.people as person (person.email)}
               {@const visit = visits[person.email]}
+              {@const active = actingOn?.table === table.id && actingOn?.email === person.email}
               <li class="pana-list__item">
                 <div class="pana-list__content">
                   <span class="pana-list__title">{person.email}</span>
@@ -279,7 +344,9 @@
                   {/if}
                 </div>
                 <span class="pana-list__end">
+                  {#if active && store.busy === 'change'}<span role="status">Saving…</span>{/if}
                   <select
+                    aria-busy={active && store.busy === 'change'}
                     class="pana-selector"
                     aria-label="Role for {person.email} on {label(table)}"
                     disabled={blocked}
@@ -288,7 +355,12 @@
                       const next = event.currentTarget.value;
                       event.currentTarget.value = person.role;
                       if (next !== person.role)
-                        void grant(table, person.email, next === 'editor' ? 'editor' : 'viewer');
+                        void grant(
+                          table,
+                          person.email,
+                          next === 'editor' ? 'editor' : 'viewer',
+                          event.currentTarget,
+                        );
                     }}
                   >
                     {#each roles as role (role.value)}<option value={role.value}>
@@ -300,9 +372,10 @@
                     class="pana-button pana-button--secondary pana-button--sm"
                     disabled={blocked}
                     aria-label="Remove {person.email} from {label(table)}"
+                    aria-busy={active && store.busy === 'remove-access'}
                     onclick={() => remove(table, person)}
                   >
-                    Remove
+                    {active && store.busy === 'remove-access' ? 'Removing…' : 'Remove'}
                   </button>
                 </span>
               </li>
@@ -336,7 +409,14 @@
       {/each}
     </ul>
   {:else}
-    <p role="status">No teammates have opened Pana Leads yet.</p>
+    <div class="pana-empty-state pana-empty-state--compact" role="status">
+      <div class="pana-empty-state__text">
+        <h2 class="pana-empty-state__title">No teammate visits yet</h2>
+        <p class="pana-empty-state__description">
+          Once a teammate opens Pana Leads, ask Pana “Who has visited Pana Leads?”
+        </p>
+      </div>
+    </div>
   {/if}
 </div>
 

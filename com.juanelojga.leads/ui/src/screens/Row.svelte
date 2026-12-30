@@ -22,7 +22,7 @@
     removeError = $state('');
   async function begin(c: RowDetail['cells'][number]) {
     problem = '';
-    store.drafts.edits[row.id] = { column: c.column_id, value: c.value };
+    store.drafts.edits[row.id] = { table: row.table_id, column: c.column_id, value: c.value };
     await tick();
     focus('value');
   }

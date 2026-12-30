@@ -116,7 +116,16 @@
         </tbody>
       </table>
     {:else if preview}
-      <p class="secondary">The formula is valid. Add a row to see a result.</p>
+      <div class="pana-empty-state pana-empty-state--compact" role="status">
+        <div class="pana-empty-state__text">
+          <h2 class="pana-empty-state__title">The formula is valid</h2>
+          <p class="pana-empty-state__description">
+            Add a row to see a result. Ask Pana “Add {store.table?.kind === 'people'
+              ? 'Alex'
+              : 'Atlas at atlas.example'} to {store.table?.name}”.
+          </p>
+        </div>
+      </div>
     {:else if loading}
       <div class="pana-skeleton" aria-hidden="true" style="--pana-skeleton-height: 32px"></div>
     {/if}

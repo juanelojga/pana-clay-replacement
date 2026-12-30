@@ -118,6 +118,11 @@ it('shows the cited source by the decision and preserves an in-place message edi
   expect(results.textContent).toContain('Hello Sam');
   expect(results.textContent).toContain('Facts used');
   expect(results.querySelector('a')?.getAttribute('href')).toBe('https://atlas.example/team');
+  await click('Remove column');
+  const removal = await screen.findByRole('alertdialog');
+  expect(removal.textContent).toContain('Pending');
+  expect(removal.textContent).toContain('approved export');
+  await click('Cancel');
   sample.unmount();
   await api.columnSaved({ id });
   history.replaceState(null, '', '/?row=2');

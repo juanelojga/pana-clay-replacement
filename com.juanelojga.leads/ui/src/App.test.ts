@@ -32,7 +32,7 @@ it('keeps tables through a failed refresh and retries initial errors', async () 
 it('creates a table, keeping typed fields and focusing an invalid name', async () => {
   const api = setup();
   render(App, { api });
-  await screen.findByText(/Ask Pana: Find 50/);
+  await screen.findByText(/Ask Pana.*Find 50 hospital software companies in Texas/);
   await click('New table');
   expect(history.state.leads.screen).toBe('new');
   await input('Table name', '  ');

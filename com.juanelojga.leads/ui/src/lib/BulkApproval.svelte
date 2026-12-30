@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { focus } from './design';
+  import { messageInProgress } from './values';
   import { reviewedRows } from './remove';
   import { message, type Leads } from './leads.svelte';
   import type { Column, Counts } from './api';
@@ -29,7 +30,7 @@
         ? 'Do not contact'
         : row.approval === 'approved'
           ? 'Already approved'
-          : text && ['queued', 'working', 'paused'].includes(text.state)
+          : messageInProgress(text)
             ? 'Message in progress'
             : !cell?.value || cell.email_status !== 'verified'
               ? 'Email is not Verified'

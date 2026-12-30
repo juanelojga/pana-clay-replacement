@@ -34,6 +34,8 @@
       store.table?.name,
       identity,
       run.state,
+      run.worker,
+      run.started_by,
       run.left,
       run.stalled,
       run.description,
@@ -72,6 +74,26 @@
         plan?.research === false
           ? ' No new Pana research.'
           : ' Pana uses your research allowance for the remaining research.';
+      const owner = store.table?.role === 'owner';
+      const actor = owner ? 'owner' : store.me?.email;
+      const worker = run.worker === 'owner' ? 'the owner' : run.worker;
+      const starter = run.started_by === 'owner' ? 'the owner' : run.started_by;
+      const assignment =
+        run.worker === actor
+          ? ''
+          : actor || run.worker === 'owner'
+            ? (owner && store.me?.email ? ' The owner’s Pana will' : ' Your Pana will') +
+              ' take over from ' +
+              worker +
+              '.'
+            : ' Current worker · ' + worker + '. Your Pana will handle the remaining work.';
+      const report = run.max_cost
+        ? ' Any paid completion notice goes to ' + starter + ' while they have access.'
+        : '';
+      const decisions =
+        run.kind === 'message_draft'
+          ? ' A changed message returns the person to Pending and removes them from the approved export. Nothing is sent.'
+          : '';
       const available =
         typeof plan?.budget_left === 'number'
           ? ' ' + money(plan.budget_left) + " of this month's budget is left after reservations."
@@ -98,8 +120,11 @@
             left +
             ' left. Original request ' +
             quotedRequest(run.description) +
+            assignment +
             research +
-            spending,
+            spending +
+            report +
+            decisions,
           cost ? 'Resume for up to ' + money(cost) : 'Resume ' + left,
           false,
         ))

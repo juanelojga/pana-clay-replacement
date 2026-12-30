@@ -187,10 +187,19 @@
     if (!col || store.busy) return;
     const { name, id } = col;
     const tableName = store.table?.name;
+    const affected =
+      col.type === 'message_draft'
+        ? 'a message'
+        : col.type === 'work_email'
+          ? 'a work email result'
+          : '';
+    const decisions = affected
+      ? ' People with ' + affected + ' return to Pending and leave the approved export.'
+      : '';
     if (
       !(await store.confirm(
         'Remove “' + name + '”?',
-        'This removes the column and all its values from “' + store.table?.name + '”.',
+        'This removes the column and all its values from “' + tableName + '”.' + decisions,
         'Remove column',
       ))
     )

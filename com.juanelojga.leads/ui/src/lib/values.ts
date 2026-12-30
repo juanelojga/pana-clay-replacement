@@ -1,5 +1,9 @@
 import type { Column, Cell, ColumnType, LeadRow, RunSummary } from './api';
 
+export function messageInProgress(cell?: Cell) {
+  return !!cell && ['queued', 'working', 'paused'].includes(cell.state);
+}
+
 export function progressText(run: RunSummary) {
   if (run.confirmed !== undefined && run.candidates !== undefined) {
     return (

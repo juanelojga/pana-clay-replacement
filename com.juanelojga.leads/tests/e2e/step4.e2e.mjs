@@ -112,6 +112,22 @@ await preview(
     }
     const grant = (table_id, role, email = editor) =>
       event('access_granted', { table_id, email, role });
+    await goto();
+    await button('Access').click();
+    await heading('Access');
+    await text('No tables yet');
+    await audit('access-no-tables', false);
+    await page.getByRole('radio', { name: 'Last visits' }).click();
+    await text('No teammate visits yet');
+    await audit('empty-visits', false);
+    await button('New table').focus();
+    await page.keyboard.press('Enter');
+    await heading('New table');
+    await page.goBack();
+    await heading('Access');
+    await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'New table');
+    await focusIs(button('New table'));
+
     const table = 'E2E clinics';
     const people = 'E2E clinics people';
     const companies = (await event('table_created', { name: table, kind: 'companies' })).id;
@@ -187,7 +203,32 @@ await preview(
       await focusIs(label('Teammate email'));
       await label('Teammate email').fill(editor);
       await button('Give access').click();
+      await focusIs(dialog.getByRole('button', { name: 'Cancel' }));
+      await audit('confirm-grant');
+      if (!process.env.PREVIEW_BROWSER) {
+        await page.keyboard.press('Shift+Tab');
+        await focusIs(button('Grant Viewer access'));
+        await page.keyboard.press('Tab');
+        await focusIs(dialog.getByRole('button', { name: 'Cancel' }));
+      }
+      await button('Grant Viewer access').click();
       await text("Hasn't opened Pana Leads yet");
+      const roleField = label('Role for ' + editor + ' on ' + people);
+      await roleField.selectOption('editor');
+      await text(/using the owner’s budget/);
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+      assert.equal(await roleField.inputValue(), 'viewer');
+      await roleField.selectOption('editor');
+      await button('Change to Editor').click();
+      await text(/is now an Editor/);
+      await page.waitForFunction(() => document.activeElement?.tagName === 'SELECT');
+      await focusIs(roleField);
+      await roleField.selectOption('viewer');
+      await text(/Find people runs/);
+      await audit('confirm-downgrade');
+      await button('Change to Viewer').click();
+      await text(/is now a Viewer/);
       await grant(team, 'viewer', invited);
       await refresh();
       await text(invited);

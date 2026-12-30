@@ -3,6 +3,7 @@
 import json
 from typing import Any
 
+from app import trick
 from test_app import LeadsTest
 
 
@@ -252,7 +253,7 @@ class Formulas(LeadsTest):
             "The rows to run changed. Check the confirmation again.",
         )
 
-    def test_full_table_paging_and_stable_ties(self) -> None:
+    def fill_table(self) -> None:
         self.add("Size", "formula", formula='IF({Employees} >= 4990, "Large", "Small")')
         self.add("Group", "formula", formula='JOIN({Size}, " group")')
         upload = self.event("import_started", table_id=1)["import_id"]
@@ -277,6 +278,9 @@ class Formulas(LeadsTest):
             )["imported"],
             4998,
         )
+
+    def test_full_table_paging_and_stable_ties(self) -> None:
+        self.fill_table()
         page = self.query("list_rows", table_id=1, search="large group", sort=6, direction="desc")
         self.assertEqual(page["total"], 5000)
         self.assertEqual([row["id"] for row in page["items"]], list(range(4993, 5001)))
@@ -288,6 +292,40 @@ class Formulas(LeadsTest):
             self.query("export_table", table_id=1, scope="all", offset=4500)["rows"][-1][-1],
             "Large group",
         )
+
+    def test_viewer_export_rescreens_calculated_addresses_across_all_pages(self) -> None:
+        self.fill_table()
+        self.add("Contact", "formula", formula='JOIN({Name}, "@contact.example")')
+        email = "reader@team.example"
+        self.event("access_granted", table_id=1, email=email, role="editor")
+        entries = json.dumps([f"row{i}@contact.example" for i in range(0, 4998, 5)])
+        self.event("do_not_contact_added", entries=entries, reason="Requests")
+
+        def page(offset: int) -> dict[str, Any]:
+            return trick.call(
+                "export_table",
+                app_support=self.data,
+                env={
+                    "TRICK_CALLER_ROLE": "guest",
+                    "TRICK_CALLER_EMAIL": email,
+                    "TRICK_CALLER_PERMISSION": "read",
+                },
+                params={"table_id": "1", "scope": "all", "offset": str(offset)},
+            )
+
+        pages = [page(offset) for offset in range(0, 4000, 500)]
+        self.assertEqual({(p["exported"], p["left_out"]) for p in pages}, {(4000, 1000)})
+        self.assertEqual(len({p["revision"] for p in pages}), 1)
+        self.assertEqual(
+            [row[0] for p in pages for row in p["rows"]],
+            ["Atlas", "Birch"] + [f"Row{i}" for i in range(4998) if i % 5],
+        )
+        self.event("cell_edited", row_id=3, column_id=1, value="Released")
+        after = page(4000)
+        self.assertEqual((after["exported"], after["left_out"]), (4001, 999))
+        self.assertNotEqual(after["revision"], pages[0]["revision"])
+        self.event("access_removed", table_id=1, email=email)
+        self.error(page(0), "You don't have access to that table.")
 
     def test_escaped_names_and_bounded_results(self) -> None:
         self.assertTrue(self.change(3, "Company } site")["ok"])

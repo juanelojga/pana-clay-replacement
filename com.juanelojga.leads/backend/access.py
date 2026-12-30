@@ -297,11 +297,11 @@ def stop_work(conn: DB, table_id: int, email: str, stamp: str) -> int:
             (kind='find_people' AND table_id=(SELECT company_table_id FROM lead_tables WHERE id=?))
             OR (kind='work_email' AND table_id=(SELECT id FROM lead_tables WHERE company_table_id=?)
                 AND NOT EXISTS (SELECT 1 FROM access WHERE table_id=? AND email=?)))
-        RETURNING id,table_id""",
+        RETURNING id""",
         (stamp, email, table_id, table_id, table_id, table_id, email),
     ).fetchall()
     clear_claims(conn, stopped)
-    return sum(row["table_id"] == table_id for row in stopped)
+    return len(stopped)
 
 
 def clear_claims(conn: DB, stopped: list[sqlite3.Row]) -> None:

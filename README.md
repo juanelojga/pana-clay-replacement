@@ -2,9 +2,11 @@
 
 [Pana Leads](com.juanelojga.leads/SKILL.md) builds searchable tables of companies and people. Start with a search, CSV, pasted rows or manual entries. Score companies, find people in specific roles and research their work emails. Pana and the screen use the same tables and handlers.
 
+[Step 4](docs/clay-replacement/step-4.md) adds live formulas, message drafts with sources, and Viewer and Editor roles for each table. Changing a message returns a decided person to Pending. Only a person can approve on screen. Sharing has been tested locally with simulated guests. Real guest delivery and rollout are pending.
+
 A domain can appear only once per company table. For example, `WWW.Atlas.Example` and `atlas.example` identify the same company. Enter a hostname such as `atlas.example`, without a protocol or path.
 
-Without treg, researched addresses stay **Probable**. A connected owner can check them and opt into paid lookups for missing results. Each paid run needs approval for its maximum. See [People and emails](docs/clay-replacement/people-emails.md), the [connection and pilot notes](docs/clay-replacement/treg-check.md) and the [product requirements](docs/clay-replacement/prd.md). The trick sends no outreach.
+Without treg, researched addresses stay **Probable**. Once the owner connects treg, the owner and table Editors can check addresses and opt into paid lookups against the owner's budget. Each paid run needs approval for its maximum. See [People and emails](docs/clay-replacement/people-emails.md), the [connection and pilot notes](docs/clay-replacement/treg-check.md) and the [product requirements](docs/clay-replacement/prd.md). The trick sends no outreach.
 
 ## Setup
 
@@ -23,7 +25,7 @@ npm run trick:dev -- com.juanelojga.leads      # live UI and temporary mock host
 npm run trick:preview -- com.juanelojga.leads  # built UI and real SQLite handlers
 ```
 
-Both modes use temporary local data and an offline treg fixture. Under **Tables → treg**, use `mock` to connect locally or `mock-slow` to see checks in progress. Never enter a real credential in a local build. To exercise the full research flow with synthetic Pana answers, run the [browser rehearsal](docs/clay-replacement/people-emails.md#repeat-the-local-check).
+Both modes use temporary local data and an offline treg fixture. Under **Tables → treg**, use `mock` to connect locally or `mock-slow` to see checks in progress. Never enter a real credential in a local build. To exercise the full research flow with synthetic Pana answers, run the [people and email rehearsal](docs/clay-replacement/people-emails.md#repeat-the-local-check) or the [Step 4 checks](docs/clay-replacement/step-4.md#repeating-the-checks) for shared tables, drafts and exports.
 
 ## Build and verify
 

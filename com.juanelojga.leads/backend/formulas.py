@@ -283,6 +283,30 @@ def calculated_rows(
                 yield row_id, by_name[name], result, "done", ""
 
 
+def contact_values(conn: sqlite3.Connection, selected: str) -> Iterator[tuple[int, str]]:
+    """Screen live addresses, including a batch of rows spanning several tables."""
+    rows = conn.execute(
+        """SELECT table_id,id FROM lead_rows WHERE id IN (SELECT value FROM json_each(?))
+           AND table_id IN (SELECT table_id FROM columns WHERE type='formula')
+           ORDER BY table_id,id""",
+        (selected,),
+    )
+    for table_id, group in groupby(rows, key=operator.itemgetter(0)):
+        cols = conn.execute("SELECT * FROM columns WHERE table_id=?", (table_id,)).fetchall()
+        for row, _, value, state, _ in calculated_rows(conn, cols, [item[1] for item in group]):
+            if state != "done" or "." not in value:
+                continue
+            address = value.strip().lower()
+            try:
+                if "@" in address:
+                    validate_email(address)
+                else:
+                    address = normalize_domain(address)
+            except Fail:
+                continue
+            yield row, address
+
+
 def prepare_values(conn: sqlite3.Connection, cols: list[sqlite3.Row]) -> None:
     """Index the calculated values for this query only, before filtering or paging."""
     if not any(c["type"] == "formula" for c in cols):
